@@ -1,6 +1,17 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.29
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.30
+
+### Changed
+- Free camera: /photo, and VanaCam's window where an install has it
+- Shadows: Night time's rows apply with a placed sun or a held Time of Day too
+- Player light: lit through the night whatever Night is; Darkness goes to 2
+- Logs: a stats report opens Explorer only for the player; old logs deleted at start
+- Stone Relief: a kerb stone on its own is left out
+- Reflect Effects: trace the floors' rays at the effects' layer's size
+- Multibox: each PlayOnline closes behind its own game
+
+## 0.9.29
 
 ### Changed
 - True Sky: only Ru'Aun Gardens is Sky, so Al'Taieu keeps its clouds overhead

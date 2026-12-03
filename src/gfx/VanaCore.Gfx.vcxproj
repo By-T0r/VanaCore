@@ -91,6 +91,7 @@
     <ClInclude Include="d3d8_cap.h" />
     <ClInclude Include="d3d8_fightwatch.h" />
     <ClInclude Include="d3d8_casters.h" />
+    <ClInclude Include="d3d8_env.h" />
     <ClInclude Include="d3d8_water.h" />
     <ClInclude Include="d3d8_water_fill.h" />
     <ClInclude Include="d3d8_water_bake.h" />

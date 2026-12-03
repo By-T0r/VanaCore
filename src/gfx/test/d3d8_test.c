@@ -1064,6 +1064,102 @@ static void test_device_lost(void)
     call(vb, D_Release, 0);
 }
 
+/* The scene's ambient and fog, voted for by its draws (d3d8_env.h, on a copy of its own here): the pair most drawn with is the
+ * scene's whichever draw comes first, held while it's out of view for a moment, given up once another is clearly ahead */
+#include "d3d8_env.h"
+
+typedef struct EnvPair
+{
+    float ambient[4], fogcolor[4];
+    int fogged;
+} EnvPair;
+
+static void env_cast(GfxScene* sc, const EnvPair* p, int n)
+{
+    for (int i = 0; i < n; ++i)
+        env_vote(sc, p->ambient, p->fogcolor, 10.0f, 100.0f, p->fogged);
+}
+
+static int env_is(const GfxScene* sc, const EnvPair* p)
+{
+    return fabsf(sc->ambient[0] - p->ambient[0]) < 1e-4f && fabsf(sc->fogcolor[0] - p->fogcolor[0]) < 1e-4f &&
+           (sc->fog[2] != 0.0f) == (p->fogged != 0);
+}
+
+static void test_env_vote(void)
+{
+    /* Port Jeuno by day: the square's pair, and the one an object under a roof has; a draw with no fog */
+    const EnvPair out = { { 0.46f, 0.46f, 0.46f, 0.0f }, { 0.37f, 0.36f, 0.39f, 0.0f }, 1 };
+    const EnvPair in = { { 0.24f, 0.24f, 0.24f, 0.0f }, { 0.06f, 0.06f, 0.07f, 0.0f }, 1 };
+    const EnvPair bare = { { 0.9f, 0.9f, 0.9f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, 0 };
+    GfxScene sc;
+    memset(&sc, 0, sizeof sc);
+    memset(&g_env, 0, sizeof g_env), g_env.pick = -1;
+    uint32_t frame = 100;
+
+    /* the first scene: the first draw's at once, a fogged one's over it, then the most drawn with */
+    env_cast(&sc, &bare, 1);
+    CHECK(env_is(&sc, &bare), "env: the first draw's pair isn't the scene's at once");
+    env_cast(&sc, &in, 1);
+    CHECK(env_is(&sc, &in), "env: the first fogged draw's pair doesn't go over an unfogged one's");
+    env_cast(&sc, &out, 20);
+    CHECK(env_is(&sc, &in), "env: a later draw changed the scene's pair before the scene ended");
+    env_pick(&sc, frame++);
+    CHECK(env_is(&sc, &out), "env: the scene's pair isn't the one most drawn with");
+    for (int i = 0; i < 100; ++i)
+        env_cast(&sc, &out, 20), env_cast(&sc, &in, 4), env_pick(&sc, frame++);
+
+    /* the camera turns: the roofed object is drawn first for a dozen scenes (what flickered) */
+    int held = 1;
+    for (int i = 0; i < 13; ++i)
+    {
+        env_cast(&sc, &in, 4);
+        held &= env_is(&sc, &out);
+        env_cast(&sc, &out, 20);
+        env_pick(&sc, frame++);
+        held &= env_is(&sc, &out);
+    }
+    CHECK(held, "env: the scene's pair followed the first draw");
+
+    /* the square out of view: held for ENV_GONE scenes short of one, then the other's */
+    for (uint32_t i = 0; i + 1 < ENV_GONE; ++i)
+        env_cast(&sc, &in, 4), env_pick(&sc, frame++), held &= env_is(&sc, &out);
+    CHECK(held, "env: the scene's pair was given up before %u scenes without a draw", ENV_GONE);
+    env_cast(&sc, &in, 4), env_pick(&sc, frame++);
+    CHECK(env_is(&sc, &in), "env: the scene's pair was kept after %u scenes without a draw", ENV_GONE);
+    /* ... and back in view, still well ahead: the scene's again */
+    env_cast(&sc, &in, 4), env_cast(&sc, &out, 20), env_pick(&sc, frame++);
+    CHECK(env_is(&sc, &out), "env: the pair most drawn with didn't come back");
+
+    /* another pair drawn with as much is not ahead; one drawn with five times as much takes over, not in one scene */
+    const EnvPair cave = { { 0.10f, 0.12f, 0.15f, 0.0f }, { 0.70f, 0.20f, 0.20f, 0.0f }, 1 };
+    for (int i = 0; i < 300; ++i)
+        env_cast(&sc, &cave, 20), env_cast(&sc, &out, 20), env_pick(&sc, frame++), held &= env_is(&sc, &out);
+    CHECK(held, "env: a pair drawn with as much took the scene");
+    memset(&g_env, 0, sizeof g_env), g_env.pick = -1;
+    for (int i = 0; i < 100; ++i)
+        env_cast(&sc, &out, 20), env_pick(&sc, frame++);
+    int scenes = 0;
+    while (scenes < 1000 && env_is(&sc, &out))
+        env_cast(&sc, &cave, 20), env_cast(&sc, &out, 4), env_pick(&sc, frame++), scenes++;
+    CHECK(scenes > 10 && scenes < 300, "env: a pair clearly ahead took over after %d scenes", scenes);
+
+    /* the hour moves the colours: the same pair, as it is now */
+    EnvPair dusk = cave;
+    const int was = g_env.pick;
+    for (int i = 0; i < 30; ++i)
+    {
+        dusk.ambient[0] += 0.01f, dusk.fogcolor[0] -= 0.01f;
+        env_cast(&sc, &dusk, 20), env_pick(&sc, frame++);
+    }
+    CHECK(env_is(&sc, &dusk) && g_env.pick == was, "env: the pair's colours weren't followed as they moved");
+
+    /* the world not drawn for a while (a zone change): the new place's at once */
+    frame += ENV_GAP;
+    env_cast(&sc, &in, 4), env_pick(&sc, frame++);
+    CHECK(env_is(&sc, &in), "env: another zone's pair waited on the last one's votes");
+}
+
 /* renderer=d3d9's IDirect3D8 (d3d9_test.cpp) */
 void* vanacore_d3d9_test_create(void);
 #endif
@@ -1105,6 +1201,8 @@ static int run_tests(uint32_t d3d, const char* name, int d3d12)
         test_background_depth();
     if (d3d12)
         test_character_light();
+    if (d3d12)
+        test_env_vote();
     if (d3d12 && !gfx_selected_d3d11())
         test_device_lost();
 #endif

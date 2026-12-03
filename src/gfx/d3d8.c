@@ -4176,6 +4176,7 @@ static struct
     uint32_t composites;
 } g_scene;
 #include "d3d8_fightwatch.h" /* fw_draw, fw_scene, fw_cap_once: the fight watch's record of each frame's lighting */
+#include "d3d8_env.h" /* env_vote, env_pick: the scene's ambient and fog, voted for by its draws */
 
 static uint32_t g_scene_shown[2]; /* d3d8_scene_shown */
 
@@ -4285,6 +4286,7 @@ static void scene_finish(const char* why)
         !g_scene.world_done)
     {
         g_wf.slots = d3d8_sun_pick(&g_scene.s, g_scene.frame);
+        env_pick(&g_scene.s, g_scene.frame); /* the ambient and fog its draws voted for (d3d8_env.h) */
         fw_scene(&g_scene.s);
         memcpy(g_scene.s.focus, g_focus, sizeof g_focus);
         memcpy(g_scene.s.zonelines, g_zonelines, sizeof(float) * 8 * g_nzonelines);
@@ -4763,16 +4765,16 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
         return;
     }
     scene_view(d, s, sc); /* (d3d8_casters.h) */
-    /* the fog and ambient from the frame's first depth-writing fixed-function draw, a fogged one (the world) over any other:
+    /* the fog and ambient from the frame's depth-writing fixed-function draws, a fogged one's (the world) over any other's:
      * the sun, its flare and the sky come later with no fog, and taking theirs made the effects' fog come and go with the
-     * camera's angle */
+     * camera's angle. Each such draw votes, and the scene ends with the pair most drawn with (env_pick, d3d8_env.h): the
+     * first one's alone changed with the game's draw order as the camera turned */
     uint32_t rank = d->fs.fog ? 2u : 1u;
-    if (!d->vs.prog && s->xf[3][11] != 0.0f && d->depth.zwrite && rank > g_scene.cam_rank)
+    if (!d->vs.prog && s->xf[3][11] != 0.0f && d->depth.zwrite)
     {
-        g_scene.cam_rank = rank;
-        memcpy(sc->ambient, d->u.ambient, 16);
-        memcpy(sc->fogcolor, d->u.fogcolor, 16);
-        sc->fog[0] = d->u.params[2], sc->fog[1] = d->u.params[3], sc->fog[2] = d->fs.fog ? 1.0f : 0.0f;
+        if (rank > g_scene.cam_rank)
+            g_scene.cam_rank = rank;
+        env_vote(sc, d->u.ambient, d->u.fogcolor, d->u.params[2], d->u.params[3], d->fs.fog);
     }
     /* the sun: the directional light the world's lit draws use most (sun_vote, d3d8_sun_pick) */
     if (d->vs.nlights && d->depth.zwrite && !d->vs.rhw && !water_layer_made) /* (a water layer's lights are borrowed) */

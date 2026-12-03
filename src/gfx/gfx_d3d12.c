@@ -7080,6 +7080,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  }\n"
     "  return float4(s / w, c.a);\n"
     "}\n"
+    RT_BLUR_HLSL /* (gfx_d3d12_rt_hlsl.h: fx_rtblur, the ray traced layer's blur, refl_rt_blur) */
     /* a layer at a scene pixel from the four nearest texels of input k, each weighted by how near its distance (input kd, the
      * occlusion's depth) is to the pixel's, as ao_at: an edge's reflection stays on its own side */
     /* (the reflections' texels are one jittered ray each at the occlusion's size: the four nearest, bilinear, left the edges of a
@@ -7104,7 +7105,12 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "    some = some || any(lt[j] != 0.0);\n"
     "  }\n"
     "  if (!some) return float4(0.0, 0.0, 0.0, 0.0);\n"
-    RT_BLUR_HLSL /* (gfx_d3d12_rt_hlsl.h: the ray traced layer's blur, refl_rt_blur) */
+    /* (the ray traced layer blurred, refl_rt_blur: fx_rtblur's passes made it, fx_refl's input 8, the layer's size) */
+    "#ifdef ZL_LATE\n"
+    "  if (u.rtx.x > 0.5 && !sharp) {\n"
+    "    [unroll] for (int b = 0; b < 9; ++b) lt[b] = texel(8, clamp(n0 + int2(b % 3 - 1, b / 3 - 1), int2(0, 0), hi));\n"
+    "  }\n"
+    "#endif\n"
     "  float4 s = float4(0.0, 0.0, 0.0, 0.0);\n"
     "  float w = 0.0, best = 0.0;\n"
     "  [unroll] for (int n = 0; n < 9; ++n) {\n"
@@ -7914,6 +7920,7 @@ static const char* fx_words(const char* entry)
         { "fx_gi", "Bounce light" },
         { "fx_gitemp", "Bounce light temporal filter" },
         { "fx_giblur", "Bounce light blur" },
+        { "fx_rtblur", "Reflections blur" },
         { "fx_elx", "Glow effects lighting" },
         { "fx_elc", "Glow effects lighting composite" },
         { "fx_lamp", "Lamp lights" },
@@ -8030,13 +8037,14 @@ enum
     FX_DLSSR,
     FX_CMASK,
     FX_GLOWG,
+    FX_RTBLUR,
     FX_NPS,
 };
 
 static const char* const FX_ENTRY[FX_NPS] = { "fx_ao", "fx_blur", "fx_bright", "fx_down", "fx_gauss", "fx_raymask", "fx_rays",
     "fx_comp", "fx_mip", "fx_smooth", "fx_focus", "fx_dofprep", "fx_dofblur", "fx_dofcomp", "fx_fxaa", "fx_temporal", "fx_linz",
     "fx_zmip", "fx_glowb", "fx_glowc", "fx_dlssz", "fx_dlssmv", "fx_dlssc", "fx_post", "fx_refl", "fx_lowpass", "fx_clarity", "fx_ssr", "fx_gi", "fx_gitemp", "fx_giblur",
-    "fx_elx", "fx_elc", "fx_els", "fx_lamp", "fx_lampb", "fx_zlate", "fx_dlssd", "fx_dlssg", "fx_dlssm", "fx_dlssr", "fx_cmask", "fx_glowg" };
+    "fx_elx", "fx_elc", "fx_els", "fx_lamp", "fx_lampb", "fx_zlate", "fx_dlssd", "fx_dlssg", "fx_dlssm", "fx_dlssr", "fx_cmask", "fx_glowg", "fx_rtblur" };
 
 #define FX_FORMATS 8
 
@@ -8079,6 +8087,7 @@ static struct
     uint32_t nfmt;
     FxTex src, ao0, ao1, b1a, b1b, b2a, b2b, ra, rb, sm;
     FxTex rl;      /* the reflections' layer, at the occlusion's size (fx_ssr) */
+    FxTex rlb[2];  /* ... blurred (rt_blur_pass: refl_rt_blur), across then down */
     FxTex cmask;   /* the characters' mask (cmask_pass), R8, the scene's size: white where a character's draw marked the stencil */
     uint64_t cmask_serial; /* the frame it was made for */
     FxTex amask[2]; /* ... taken small and blurred for an aura's glow (zl_run), across then down */
@@ -8684,6 +8693,7 @@ static void fx_build(void)
     ok = ok && (g_fx.pso[FX_GI] = fx_make_pso(g_fx.ps[FX_GI], DXGI_FORMAT_R16G16B16A16_FLOAT)) != NULL;
     ok = ok && (g_fx.pso[FX_GITEMP] = fx_make_pso(g_fx.ps[FX_GITEMP], DXGI_FORMAT_R16G16B16A16_FLOAT)) != NULL;
     ok = ok && (g_fx.pso[FX_GIBLUR] = fx_make_pso(g_fx.ps[FX_GIBLUR], DXGI_FORMAT_R16G16B16A16_FLOAT)) != NULL;
+    ok = ok && (g_fx.pso[FX_RTBLUR] = fx_make_pso(g_fx.ps[FX_RTBLUR], DXGI_FORMAT_R16G16B16A16_FLOAT)) != NULL;
     ok = ok && (g_fx.pso[FX_ELX] = fx_make_pso(g_fx.ps[FX_ELX], DXGI_FORMAT_R16G16B16A16_FLOAT)) != NULL;
 #ifdef VANACORE
     /* left NULL, the spell lights are off and the rest of the light from the effects is as it was */
@@ -16703,7 +16713,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
                 }
                 tex_state(color, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 int32_t refl_in[9] = { depth->srv, g_fx.src.srv, ssr ? g_fx.rl.srv : -1, gi ? gi_out->srv : -1, g_fx.lz[rl_lv].srv, -1, -1,
-                    -1, -1 };
+                    -1, rt_blur_pass(&u, ssr, rl_lv) }; /* (8: the traced layer blurred, refl_rt_blur) */
                 int refl_n = 5;
 #ifdef VANACORE
                 /* the characters' mask (cmask_pass, this frame's) as input 7: the bounce light is the world's, not on them, and the
@@ -16723,7 +16733,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
                 mfx_refl_in(ssr, refl_in, &refl_n, &u, s);
 #endif
                 gpu_part(GP_REFL);
-                fx_draw(target_view(color, 0, 0), color->w, color->h, g_fx.by_fmt[fmt].refl, vp, &u, refl_in, refl_n, 0, 0);
+                fx_draw(target_view(color, 0, 0), color->w, color->h, g_fx.by_fmt[fmt].refl, vp, &u, refl_in, 9, 0, 0);
 #ifdef VANACORE
                 if (ssr)
                     mfx_begin(color, s);
@@ -17462,7 +17472,7 @@ int gfx_shutdown(void)
     g_dlss.pend_serial = g_dlss.noted = g_dlss.out_serial = g_dlss.ran_serial = g_dlss.prev_serial = 0;
     g_fgn.nheld = 0;
     FxTex* fx[] = { &g_fx.src, &g_fx.ao0, &g_fx.ao1, &g_fx.b1a, &g_fx.b1b, &g_fx.b2a, &g_fx.b2b, &g_fx.ra, &g_fx.rb, &g_fx.sm,
-        &g_fx.rl, &g_fx.cmask, &g_fx.amask[0], &g_fx.amask[1], &g_fx.gi, &g_fx.gic, &g_fx.lz[0], &g_fx.lz[1], &g_fx.lz[2], &g_fx.lz[3], &g_fx.glow[0], &g_fx.glow[1],
+        &g_fx.rl, &g_fx.rlb[0], &g_fx.rlb[1], &g_fx.cmask, &g_fx.amask[0], &g_fx.amask[1], &g_fx.gi, &g_fx.gic, &g_fx.lz[0], &g_fx.lz[1], &g_fx.lz[2], &g_fx.lz[3], &g_fx.glow[0], &g_fx.glow[1],
         &g_fx.glow_kept, &g_fx.cl[0], &g_fx.cl[1], &g_fx.nrl[0], &g_fx.nrl[1], &g_fx.nrl[2], &g_fx.nrm[0], &g_fx.nrm[1], &g_fx.pp,
         &g_fx.up1[0], &g_fx.up1[1], &g_fx.sky[0], &g_fx.sky[1], &g_skymap[0], &g_skymap[1], &g_fx.meas, &g_fx.d0, &g_fx.d1,
         &g_fx.foc[0], &g_fx.foc[1], &g_fx.hist[0], &g_fx.hist[1], &g_fx.gih[0], &g_fx.gih[1], &g_nd, &g_nh, &g_mo.t, &g_mo.m, &g_mfx.w, &g_mfx.c, &g_mfx.r, &g_bd.t[0], &g_bd.t[1], &g_bd.t[2], &g_bd.t[3], &g_bd.t[4] };

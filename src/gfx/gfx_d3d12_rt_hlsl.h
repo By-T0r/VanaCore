@@ -387,30 +387,44 @@
 
 #define RT_BLUR_HLSL \
     /* the ray-traced reflections' blur (refl_rt_blur, u.rtx.x texels): a Gaussian (sigma half the radius) over the layer's texels, \
-     * each still weighted by how near its distance is to the pixel's, so it doesn't run across an edge; where the 3x3 above has \
-     * nothing it ends, so the blur doesn't spread past where the reflection does; none on a character's wet gloss (sharp) */ \
-    "  if (u.rtx.x > 0.5 && !sharp) {\n" \
-    "    float rr_ = u.rtx.x;\n" \
-    "    float stp = max(1.0, rr_ * 0.25);\n" \
-    "    int nr = rr_ < 4.0 ? int(ceil(rr_)) : 4;\n" \
-    "    float inv = -2.0 / (rr_ * rr_);\n" \
-    "    float2 jit = rr_ < 4.0 ? float2(0.0, 0.0) : (float2(frac(sin(dot(uv, float2(12.9898, 78.233))) * 43758.5453), frac(sin(dot(uv, float2(39.3468, 11.135))) * 24634.6345)) - 0.5) * stp;\n" \
-    "    float4 bs = float4(0.0, 0.0, 0.0, 0.0);\n" \
-    "    float bw_ = 0.0, bbest = 0.0;\n" \
-    "    [loop] for (int oy = -nr; oy <= nr; ++oy) {\n" \
-    "      [loop] for (int ox = -nr; ox <= nr; ++ox) {\n" \
-    "        float2 off = float2(ox, oy) * stp + jit;\n" \
-    "        int2 p2 = clamp(n0 + int2(round(off)), int2(0, 0), hi);\n" \
-    "        float gw = exp(dot(off, off) * inv);\n" \
-    "        float td2 = texel(kd, min(int2((float2(p2) + 0.5) * dmap), int2(dsz) - 1)).r * u.hand.x;\n" \
-    "        float dw2 = td2 > 0.0 ? 1.0 / (1e-3 + abs(td2 - dist) / dist) : 1e-3;\n" \
-    "        bs += texel(k, p2) * (gw * dw2); bw_ += gw * dw2; bbest = max(bbest, dw2);\n" \
-    "      }\n" \
-    "    }\n" \
-    "    if (!(bw_ > 0.0)) return float4(0.0, 0.0, 0.0, 0.0);\n" \
-    "    return (bs / bw_) * saturate((bbest - 4.0) / 6.0);\n" \
+     * each weighted by how near its distance (input 1, the depth level of the layer's size) is to the texel's own, so it doesn't \
+     * run across an edge. A pass of its own at the layer's size, along one direction (the pass's: across, then down: input 0 the \
+     * layer, then the first pass's): a texel for each step out to the radius, 12 a side at most (wider: further apart, and \
+     * jittered). Going down, a texel with nothing in the 3x3 of the layer itself (input 2) is left empty, so the blur doesn't \
+     * spread past where the reflection does. fx_refl reads the result as its input 8 (lay_at), but not for a character's wet \
+     * gloss or a wall's in the rain (sharp: those take the layer itself). \
+     * (Till 2026-12-03 lay_at did it for each pixel of the scene as it laid the layer over: 9 x 9 taps of the layer and as \
+     * many of the depth, 1.3 ms of the frame's 22 at 2560x1600 with a radius of 5, Upper Jeuno) */ \
+    "float4 fx_rtblur(FO i) : SV_Target {\n" \
+    "  int2 p = int2(i.pos.xy), dir = fdir();\n" \
+    "  float2 lsz = size_of(0), dsz = size_of(1), dmap = dsz / lsz;\n" \
+    "  int2 hi = int2(lsz) - 1, dhi = int2(dsz) - 1;\n" \
+    "  if (dir.y != 0) {\n" \
+    "    bool some = false;\n" \
+    "    [unroll] for (int j = 0; j < 9; ++j)\n" \
+    "      some = some || any(texel(2, clamp(p + int2(j % 3 - 1, j / 3 - 1), int2(0, 0), hi)) != 0.0);\n" \
+    "    if (!some) return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "  }\n" \
-    ""
+    "  float4 c = texel(0, p);\n" \
+    "  float dist = texel(1, min(int2((float2(p) + 0.5) * dmap), dhi)).r * u.hand.x;\n" \
+    "  if (!(dist > 0.0)) return c;\n" \
+    "  float rr = max(u.rtx.x, 1.0);\n" \
+    "  int nr = int(min(ceil(rr), 12.0));\n" \
+    "  float stp = rr / float(nr), inv = -2.0 / (rr * rr);\n" \
+    "  float jit = stp > 1.0 ? (frac(sin(dot(float2(p), float2(12.9898, 78.233))) * 43758.5453) - 0.5) * stp : 0.0;\n" \
+    /* (the texel itself: at its own distance, the weight a tap at that distance has) */ \
+    "  float4 s = c * 1e3;\n" \
+    "  float w = 1e3;\n" \
+    "  [loop] for (int n = -nr; n <= nr; ++n) {\n" \
+    "    if (n == 0) continue;\n" \
+    "    float off = float(n) * stp + jit;\n" \
+    "    int2 q = clamp(p + dir * int(round(off)), int2(0, 0), hi);\n" \
+    "    float td = texel(1, min(int2((float2(q) + 0.5) * dmap), dhi)).r * u.hand.x;\n" \
+    "    float k = exp(off * off * inv) * (td > 0.0 ? 1.0 / (1e-3 + abs(td - dist) / dist) : 1e-3);\n" \
+    "    s += texel(0, q) * k; w += k;\n" \
+    "  }\n" \
+    "  return s / w;\n" \
+    "}\n"
 
 /* fx_zlate (after the game's last effect, before its interface): the game's effects in the reflections (gfx_d3d12_rtfx.h). The
  * rays are sent at the effects' layer's size, one for each 2 x 2 of the scene's pixels, in a pass of their own (mfx_half), and

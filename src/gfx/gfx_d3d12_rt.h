@@ -223,6 +223,28 @@ static int rt_sky_input(int32_t* ssr_in, int* ssr_n)
     return 1;
 }
 
+/* The ray-traced reflections' layer blurred (refl_rt_blur; u->rtx[0], texels of the layer): fx_rtblur across it and then down, each
+ * at the layer's size against the depth level of that size (lz[rl_lv]). The result's heap slot, fx_refl's input 8 (lay_at
+ * reads it while u->rtx[0] says so); -1 with no reflections (ssr 0) or no blur asked for, and without the targets, where u->rtx[0] goes to 0 and fx_refl
+ * lays the layer as it is. Timed with the lay-over (GP_REFL): it was part of it */
+static int32_t rt_blur_pass(FxU* u, int ssr, int rl_lv)
+{
+    if (!ssr || u->rtx[0] < 0.5f)
+        return -1;
+    if (!g_fx.pso[FX_RTBLUR] || !fx_tex(&g_fx.rlb[0], g_fx.rl.fmt, g_fx.rl.w, g_fx.rl.h) ||
+        !fx_tex(&g_fx.rlb[1], g_fx.rl.fmt, g_fx.rl.w, g_fx.rl.h))
+    {
+        u->rtx[0] = 0.0f;
+        return -1;
+    }
+    gpu_part(GP_REFL);
+    int32_t in[3] = { g_fx.rl.srv, g_fx.lz[rl_lv].srv, -1 };
+    fx_pass(&g_fx.rlb[0], FX_RTBLUR, u, in, 3, 1, 0);
+    in[0] = g_fx.rlb[0].srv, in[2] = g_fx.rl.srv;
+    fx_pass(&g_fx.rlb[1], FX_RTBLUR, u, in, 3, 0, 1);
+    return g_fx.rlb[1].srv;
+}
+
 /* The reflections' layer's size: with the ray tracing on, 25 to 100% of the scene's each way (refl_rt_res; half by default: a ray in
  * each pixel through the zone's tree was 8 ms a frame at 3440x1440, 2026-11-26, and what they show is soft). The composite reads it
  * by the nearest depth of its texels (lay_at), against the depth level nearest its size: that level's index */

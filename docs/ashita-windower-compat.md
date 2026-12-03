@@ -604,7 +604,10 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
 - **Packets**: `incoming chunk` and `outgoing chunk` (id, original, modified, injected, blocked), on
   VanaCore's `packet_in`/`packet_out`, which an addon only listens for once it registers one of
   these. A handler returning `true` blocks the packet, one returning a string changes it to that
-  (the handlers after see it as `modified`). `windower.packets.inject_incoming`/`inject_outgoing`
+  (the handlers after see it as `modified`). A packet an addon or plugin added (`injected`) goes
+  whatever a Windower addon's or plugin's handler returns, as in Windower (its Hook.dll drops the
+  answer for those): the handlers after are told `blocked`, and a change to it is kept.
+  `windower.packets.inject_incoming`/`inject_outgoing`
   (`vana.packets.inject`) and `last_incoming`/`last_outgoing` (`vana.packets.last`: the last packet
   of each id each way, kept whether anything listens or not).
 - **`pack`** (`require('pack')`, and `string.pack`/`string.unpack` from the start): Windower's

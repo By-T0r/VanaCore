@@ -854,6 +854,9 @@ bool on_packet(bool incoming, std::uint16_t id, std::uint32_t size, const std::u
     alignas(4) std::uint8_t current[0x200] = {};
     const size_t length = std::min<size_t>(size, 0x1FC);
     std::memcpy(original, data, length);
+    // A packet a plugin or addon added goes whatever the plugins answer, as in Windower (addons::on_packet has how it
+    // was read): they're told of each other's blocks, and what they change is kept.
+    const bool was_blocked = blocked;
     for (Plugin* plugin : snapshot()) {
         std::memset(current, 0, sizeof(current));
         std::memcpy(current, modified, length);
@@ -871,7 +874,7 @@ bool on_packet(bool incoming, std::uint16_t id, std::uint32_t size, const std::u
     }
     process_unloads();
     record_packet(incoming, id, modified, static_cast<std::uint32_t>(length));
-    return blocked;
+    return injected ? was_blocked : blocked;
 }
 
 } // namespace vanacore::windower

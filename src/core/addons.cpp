@@ -465,6 +465,9 @@ void raise(Addon& addon, const char* event)
         report_call(addon, event, error);
 }
 
+// on_packet: the addon being asked can't keep this packet back (a Windower addon, of a packet that was added)
+bool g_block_unheeded = false;
+
 // Raises 'packet_in' (`incoming`) or 'packet_out' in the addon, with the table Ashita's addons have (see on_packet): true
 // if the packet is blocked, by it or before (`blocked`). What it changes in e.data_modified is copied to `modified`.
 bool raise_packet(Addon& addon, bool incoming, std::uint16_t id, std::uint32_t size, const std::uint8_t* data,
@@ -522,8 +525,9 @@ bool raise_packet(Addon& addon, bool incoming, std::uint16_t id, std::uint32_t s
     } else {
         report_call(addon, incoming ? "packet_in" : "packet_out", error);
     }
-    addon_trace::packet_delivered(addon.context.name, incoming, id, size, blocked && !was_blocked);
-    if (incoming && blocked && !was_blocked)
+    // (g_block_unheeded: its answer doesn't keep the packet back, see on_packet)
+    addon_trace::packet_delivered(addon.context.name, incoming, id, size, !g_block_unheeded && blocked && !was_blocked);
+    if (incoming && !g_block_unheeded && blocked && !was_blocked)
         packetwatch::blocked("addon " + addon.context.name, id);
     if (!addon.crashed)
         luaL_unref(L, LUA_REGISTRYINDEX, event);
@@ -3174,10 +3178,23 @@ bool on_packet(bool incoming, std::uint16_t id, std::uint32_t size, const std::u
     if (g_depth != 0)
         return blocked; // a packet while Lua runs (an addon's own call): not into Lua again
     enter_thread("a packet");
+    // Windower sends a packet an addon or plugin added whatever its handlers answer: Hook.dll's worker for added packets
+    // (0x1006CE10) drops the plugins' result, where its walk of a buffer (0x100712B0) takes a blocked packet out. FastFollow
+    // "blocks" every cast to send it again 0.1 s later; in Windower the cast GearSwap adds goes out all the same, between
+    // the precast and the midcast gear. So a Windower addon's block of an added packet is told to the Windower addons
+    // after it (LuaCore gives each the ones before it) and to nothing else.
+    bool windower_blocked = false;
     for (size_t i = 0; i < g_addons.size(); ++i) {
         Addon& addon = *g_addons[i];
         if (addon.unload_requested || !addon.packets)
             continue;
+        if (injected && addon.context.flavour == lua_api::Flavour::Windower) {
+            g_block_unheeded = true;
+            windower_blocked = raise_packet(addon, incoming, id, size, data, modified, chunk_size, chunk, injected,
+                                            blocked || windower_blocked);
+            g_block_unheeded = false;
+            continue;
+        }
         // Ashita runs an addon's handler for the packet it adds inside its Add...Packet call, where addons like
         // LuAshitacast (which block a cast and add it again once the gear is changed) have a flag that ignores it.
         // VanaCore adds it to the next buffer, with the flag long cleared, so the addon is left out here instead.

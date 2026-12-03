@@ -269,7 +269,7 @@
     "        if (bvh_trace(ow, hdw, max(hl - ht_, 0.05), hl + ht_, rti.y, rti.z, true, ct, cb_) > 0.0 && (g_bvh.Load(rti.z + ct * 40u + 36u) & 0x20000u) == 0u) nearer = false;\n" \
     "      }\n" \
     "      if (th > 0.0 && !nearer) {\n" \
-    "        float lm = luma_at(px).x;\n" \
+    "        float lm = luma_at(px, true).x;\n" \
     "        rthit = true;\n" \
     "        rtw = 1.0 - smoothstep(0.5 * rtmax, rtmax, th);\n" \
     "        rtc = lerp(c.rgb, float3(lm, lm, lm), 0.5) * 0.8;\n" \

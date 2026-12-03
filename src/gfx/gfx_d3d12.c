@@ -6678,14 +6678,15 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
      * them on (fx_comp: the same lookup at the same pixel and distance): a shadow's edge read as a step in the floor and bent
      * the reflection along it, and the whole shadow read as a crack and lost its reflection. y the shadows' light there (1 in
      * the sun): the shadows' layer is at the occlusion's size, so right on an edge the division leaves a thin line, and fx_ssr
-     * eases the bump off where the light changes across its taps */
-    "float2 luma_at(float2 q) {\n"
+     * eases the bump off where the light changes across its taps. whole false, the bump's four neighbours: the shadows by one
+     * filtered read of their layer, not ao_at's four by distance and the depth (each tap six reads; that ease covers the rest) */
+    "float2 luma_at(float2 q, bool whole) {\n"
     "  q = clamp(q, u.vp.xy, u.vp.xy + u.vp.zw - 1.0);\n"
     "  float l = dot(texel(1, int2(q)).rgb, LUMA), sh = 1.0;\n"
     "  if (u.shadow.x > 0.0 || u.smap.x > 0.0) {\n"
-    "    float d = dist_at(q);\n"
+    "    float d = whole ? dist_at(q) : 1.0;\n"
     "    if (d < 1e5) {\n"
-    "      float3 os = ao_at(2, (q - u.vp.xy) / u.vp.zw, d);\n"
+    "      float3 os = whole ? ao_at(2, (q - u.vp.xy) / u.vp.zw, d) : tap(2, (q - u.vp.xy) / u.vp.zw).xzw;\n"
     "      sh = max(lerp(1.0, os.y, u.smap.x) * lerp(1.0, os.z, u.shadow.x), 0.15);\n"
     "      l /= sh;\n"
     "    }\n"
@@ -6809,7 +6810,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  float k = ign(px, u.refl2.w);\n"
     /* the floor's own brightness with the sun's shadows divided out (luma_at: l0.x), so a shadow doesn't change how much the floor
      * reflects: the picture's luma is low in a shadow, which made the reflection strongest there and end at the shadow's edge */
-    "  float2 l0 = luma_at(px);\n"
+    "  float2 l0 = luma_at(px, true);\n"
     "  float wet = u.refl.y, luma = l0.x;\n"
     "  float3 lay = float3(0.0, 0.0, 0.0);\n"
     "  float w = 0.0;\n"
@@ -6846,8 +6847,8 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  float bump = u.elight2.y * bump_fade(P, dist);\n"
     "  if (bump > 0.0) {\n"
     "    float s = max(floor(u.vp.z / u.size.z + 0.5), 1.0);\n"
-    "    float2 br = luma_at(px + float2(s, 0.0)), bl = luma_at(px - float2(s, 0.0));\n"
-    "    float2 bu = luma_at(px - float2(0.0, s)), bd = luma_at(px + float2(0.0, s)), bc = l0;\n"
+    "    float2 br = luma_at(px + float2(s, 0.0), false), bl = luma_at(px - float2(s, 0.0), false);\n"
+    "    float2 bu = luma_at(px - float2(0.0, s), false), bd = luma_at(px + float2(0.0, s), false), bc = l0;\n"
     "    float shi = max(max(max(br.y, bl.y), max(bu.y, bd.y)), bc.y), slo = min(min(min(br.y, bl.y), min(bu.y, bd.y)), bc.y);\n"
     "    bump *= 1.0 - smoothstep(0.1, 0.6, (shi - slo) / shi);\n"
     "    float lr = br.x, ll = bl.x, lu = bu.x, ld = bd.x;\n"

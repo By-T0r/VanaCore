@@ -633,10 +633,9 @@ bool on_key(WPARAM key, LPARAM flags)
 bool on_mouse(int type, int x, int y, WPARAM wparam)
 {
     bool blocked = false;
-    // A left press (or double click) reaches the callbacks only with Shift held: plugins' windows
-    // (Minimap) move with Shift + left drag, and a plain click stays the game's. Releases always come.
-    const bool left_press = type == WM_LBUTTONDOWN - WM_MOUSEFIRST || type == WM_LBUTTONDBLCLK - WM_MOUSEFIRST;
-    if (has_input(InputDevice::Mouse) && !(left_press && (GetKeyState(VK_SHIFT) & 0x8000) == 0)) {
+    // Every message reaches the callbacks, a plain left press too, as in Ashita: a plugin with windows
+    // of its own (XIUI+) hit-tests there and returns TRUE for what it takes; the rest stays the game's.
+    if (has_input(InputDevice::Mouse)) {
         const UINT message = WM_MOUSEFIRST + static_cast<UINT>(type);
         each_input(InputDevice::Mouse, "its mouse callback", [&](const InputCallback& callback) {
             int px = x, py = y;

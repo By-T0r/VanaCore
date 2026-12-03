@@ -445,6 +445,8 @@ function windower.ffxi.get_player()
         status = entity.status,
         in_combat = entity.status == 1,
         target_index = target ~= nil and target.active and target.index ~= 0 and target.index or nil,
+        -- locked on to the target: an addon that keeps the lock on sends /lockon whenever this is false (Silmaril)
+        target_locked = target ~= nil and target.active and target.locked or false,
         vitals = {
             hp = member.hp, mp = member.mp, tp = member.tp, hpp = member.hpp, mpp = member.mpp,
             max_hp = stats.hp_max, max_mp = stats.mp_max,

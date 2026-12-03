@@ -515,7 +515,8 @@ typedef struct GfxScene
      * whatever night is): [graphics.effects] day_night_warmth adds this times itself to the colour grade's warmth */
     float day_night;
     /* how far into the night the clock is, as night but whatever [graphics.effects] night is (0 indoors, and while the clock
-     * isn't known): the player's light darkens round its pool by day only (gfx_player_light), not at night with Night off */
+     * isn't known): the player's light lights its pool by this and darkens round it by day only (gfx_player_light), with Night
+     * on or off */
     float night_clock;
     /* the world's directional and ambient light raised by this share each, 0 none (d3d8_sun.c d3d8_brighten: night_bright,
      * night_bright_ambient, day_bright, indoor_bright): the shadows' sun_direct measures the light as it is drawn, so a moon made

@@ -495,7 +495,7 @@ void gfx_fx_set(const char* key, float v)
     else if (!strcmp(key, "moon_brightness"))
         g_gfx_moon_bright = v == v ? v : 1.0f;
     else if (!strcmp(key, "night"))
-        g_gfx_night = v == v ? fminf(fmaxf(v, 0.0f), 1.0f) : 0.0f;
+        g_gfx_night = v == v ? fminf(fmaxf(v, 0.0f), 2.0f) : 0.0f;
     else if (!strcmp(key, "night_bright"))
         g_gfx_night_bright = v == v ? fminf(fmaxf(v, 0.0f), 3.0f) : 0.0f;
     else if (!strcmp(key, "night_bright_ambient"))

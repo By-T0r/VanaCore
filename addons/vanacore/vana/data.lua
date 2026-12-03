@@ -2321,7 +2321,7 @@ TIPS.rows = {
     -- Lighting (was Day & Night)
     ['graphics.effects.ambient_force'] = 'The least light anything gets, day and night, indoors and out, so nothing is too dark to see. 0 is off. '
         .. 'Higher lifts the darkest places; 1 lights everything fully, with no shading. As Windower\'s game_forceambientlight.',
-    ['graphics.effects.night'] = 'How dark the night gets outdoors. 1 is the darkest.',
+    ['graphics.effects.night'] = 'How dark the night gets outdoors. 2 is the darkest: little but the lamps and your own light left.',
     ['graphics.effects.night_moon'] = 'How far the night picture turns a cool moonlit blue. Lamps, fires and spells keep their colour.',
     ['graphics.effects.night_bright'] = 'How strongly the moon lights what faces it, as the sun does by day. Its shadows come with it.',
     ['graphics.effects.night_bright_ambient'] = 'Raises the night\'s light everywhere, in the shade too. Too much washes the picture out.',
@@ -2334,7 +2334,7 @@ TIPS.rows = {
     ['graphics.effects.elight_lamp_radius'] = 'How far the light of a lamp reaches, in yalms.',
     ['graphics.effects.elight_lamp_soft'] = 'How soft the edges of shadows in the light of a lamp or a spell are. 0 is sharp.',
     ['graphics.effects.elight_lamp_shadow'] = 'How dark the shadows are that characters and walls cast in the light of a lamp. 0 is none.',
-    ['graphics.effects.player_light'] ='How bright the light round you is: at night with Dark night on, and indoors (DirectX 12), where it casts shadows.',
+    ['graphics.effects.player_light'] ='How bright the light round you is: at night, and indoors (DirectX 12), where it casts shadows.',
     ['graphics.effects.player_light_radius'] = 'How wide the pool of light round you is.',
     ['graphics.effects.player_light_warm'] = 'The light\'s colour: 0 is white, 1 a torch\'s orange.',
     ['graphics.effects.player_light_day'] = 'By day, how much darker the world round the pool is, so the light still shows. 0 is no pool by day.',
@@ -3237,7 +3237,7 @@ TIPS.panels = {
     ['Sun strength'] = 'A stronger sun outdoors by day: what faces it is lit brighter and the shade stays as it is. '
         .. 'Lower Bloom\'s threshold as well for a blown-out look.',
     ['Indoor brightness'] = 'Brightens Mog Houses, caves, dungeons and other zones with no sun in the sky. Outdoor zones are left as they are.',
-    ['Player light'] = 'A light over your character. At night it lights the ground round you, with Dark night on only. '
+    ['Player light'] = 'A light over your character. At night it lights the ground round you, whatever Night is set to. '
         .. 'By day the world round you darkens a little instead, so the pool still shows.',
     ['Temperature'] = 'Tints the picture warmer by day and cooler at night, outdoors. It works through the Colour grade, so that must be on too.',
     ['Moon'] = 'The moon in the sky.',
@@ -4332,7 +4332,7 @@ local TABS = {
             local night = { dark = effect_sub('Dark night', 'night', 0, 0.5), bright = effect_sub('Bright night', 'night_bright', 0, 1) }
             night.dark.show_if = function () return false end
             night.bright.show_if = night.dark.show_if
-            night.sliders = { slider('Darkness', FX, 'night', 0.5, 0, 1, 0.05), slider('Moonlight colour', FX, 'night_moon', 0, 0, 1, 0.05),
+            night.sliders = { slider('Darkness', FX, 'night', 0.5, 0, 2, 0.05), slider('Moonlight colour', FX, 'night_moon', 0, 0, 1, 0.05),
                               slider('Moon strength', FX, 'night_bright', 1, 0, 3, 0.05),
                               slider('General lighting', FX, 'night_bright_ambient', 0, 0, 3, 0.05) }
             night.pick = function () -- 1 Off, 2 Dark, 3 Bright (both on, from a hand-edited ini: Dark)
@@ -4639,8 +4639,8 @@ local TABS = {
                 night.head,
                 night.columns,
                 -- a light hung over the player, shining down: a pool round them (gfx_d3d12.c player_light, both renderers);
-                -- Strength lights the pool at night with Dark night on only (it gives back the light Dark night took: gfx_shared.c
-                -- gfx_player_light); by day the world round it goes darker (Darken around); at night without Dark night, nothing
+                -- Strength lights the pool at night, Night Off, Dark or Bright (more with Dark night on, where it gives back the
+                -- light Dark night took: gfx_shared.c gfx_player_light); by day the world round it goes darker (Darken around)
                 effect_sub('Player light', 'player_light', 0, 1),
                 slider('Strength', FX, 'player_light', 1, 0, 2, 0.05),
                 slider('Radius', FX, 'player_light_radius', 8, 3, 20, 0.5, '%.1f'),

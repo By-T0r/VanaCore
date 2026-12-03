@@ -132,7 +132,7 @@ int gfx_dlss_cpu_sync_wanted(void);
 
 /* VanaCore's player light ([graphics.effects] player_light, the composite's player_light): a light hung over the player, shining
  * down, a pool of light round them: through the Vana'diel night it lights the pool, by day what is round the pool goes darker.
- * From the scene `s` (its focus, view, night for the light, night_clock for the darkening: Night off at night does neither)
+ * From the scene `s` (its focus, view, night_clock for the light and the darkening, whatever Night is; night for the light's gain: more with Dark night on)
  * and the settings (strength 0 off, to 2; radius of the pool in world units; warm 0 white to 1 a torch's orange; day how dark round the pool by day, 0 to 1): plight = the player's feet in view space, w the
  * pool's radius (0: none this frame: off, no player); plight2 = its colour times its gain (0 by day), w the share of the light
  * taken off round the pool (0 at night). The light hangs max(0.8 radius, 3) over them. */

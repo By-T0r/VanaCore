@@ -8,7 +8,7 @@
  * night). The game lights its night mostly by the ambient - Batallia Downs at 02:00: the moon 0.18 and the ambient 0.24, against
  * the day's sun 1.06 and ambient 0.38 - so a zone at night looked flat and lit. The ambient (the draw's and each light's) is
  * taken down to 1 - 0.75 night and the sun's and moon's light (the directional lights) to 1 - 0.35 night: the slopes the moon
- * lights stand out from those it doesn't. The lamps' and torches' own lights (point and spot) are left, their pools as bright,
+ * lights stand out from those it doesn't. night goes to 2: from 1 the ambient on down from 0.25 to 0.05, the moon's from 0.65 to 0.15. The lamps' and torches' own lights (point and spot) are left, their pools as bright,
  * and what the game draws unlit (flames, windows, effects, the sky, the moon) is as it was. A lit draw into the world's scene
  * only (not a menu's 3D preview), or VanaCore's water with the world's lights (water_shade). After scene_note: the effects'
  * ambient (the shadows' share of the light, sun_direct) stays the game's. The moonlight's colour is laid last (night_moon).
@@ -36,7 +36,9 @@ static void night_light(GfxDraw* d)
     if (!to || (to != g_scene.rt && !(is_character(d, 0) && scene && rt->width == scene->width && rt->height == scene->height &&
                                         !memcmp(g_dev.cur.xf[2], g_scene.s.view, 64))))
         return;
-    ka *= 1.0f - 0.75f * n, kd *= 1.0f - 0.35f * n;
+    /* past 1 (Darkness to 2, 2026-12-03) what is left goes on down, to 0.05 of the ambient and 0.15 of the moon's at 2 */
+    ka *= n <= 1.0f ? 1.0f - 0.75f * n : 0.25f - 0.20f * (n - 1.0f);
+    kd *= n <= 1.0f ? 1.0f - 0.35f * n : 0.65f - 0.50f * (n - 1.0f);
     for (int c = 0; c < 3; ++c)
         d->u.ambient[c] *= ka;
     /* the game's own point lights are left, but for Dark interiors where the lamp lights stand in for them (gfx_shared.h): a Mog

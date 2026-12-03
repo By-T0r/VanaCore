@@ -134,7 +134,7 @@ names.
 | `remove_blue_magic_spell(index)` | yes | packet 0x102, see [Findings](#the-extended-job-packet-0x102) |
 | `reset_attachments()` | yes | packet 0x102 |
 | `reset_blue_magic_spells()` | yes | packet 0x102 |
-| `run(x, y)` / `run(true)` / `run()` | yes | the auto-follow structure |
+| `run(x, y)` / `run(radian)` / `run(true)` / `run()` | yes | the auto-follow structure |
 | `set_attachment(id[, slot])` | yes | packet 0x102 |
 | `set_blue_magic_spell(id, slot)` | yes | packet 0x102 |
 | `set_equip(index, slot, bag)` | yes | packet 0x050 |

@@ -869,14 +869,17 @@ local function stop_running(address)
     memory.write_float(address + 20, 0)
 end
 
--- run(x, y): runs along that direction (any length) until told otherwise; run(true) runs the way the player faces;
--- run(false) or run() stops.
+-- run(x, y): runs along that direction (any length) until told otherwise; run(radian): along that heading (as an
+-- entity's heading and turn's angle: Silmaril's run to a target and its follow); run(true) runs the way the player
+-- faces; run(false) or run() stops.
 function windower.ffxi.run(x, y)
     local address = auto_follow()
     if address == nil then
         return
     end
-    if x == true then
+    if type(x) == 'number' and y == nil then
+        x, y = math.cos(x), -math.sin(x)
+    elseif x == true then
         local _, me = party_and_me()
         local entity = me ~= nil and game.entity(me) or nil
         if entity == nil then

@@ -423,13 +423,14 @@ void gfx_fx_rebuild(void) { g_backend->fx_rebuild(); }
 
 /* [graphics.effects] the shadows by day and by night. sun (the strength) and sun_casters are the day's; sun_moon_strength and
  * sun_moon_casters the night's: from 18:00 to 06:00 outdoors, the hours the game lights the world by the moon (gfx_sun_hours,
- * d3d8_sun.c), while sun_moon ("Shadows at night") is on and the sun isn't placed by hand (sun_free). The back end is handed the
+ * d3d8_sun.c), while sun_moon ("Shadows at night") is on - with the sun placed by hand too (sun_free: till 2026-12-03 that kept
+ * the day's pair all night, and Night time's rows did nothing at a held 23:45). The back end is handed the
  * hour's pair as sun and sun_casters and draws as it always has; the hand-over at 18:00 and 06:00 falls in the dip that hides the
  * light's turn (gfx_shared.c night_turns), and the maps are drawn again for new casters (sun_map's g_still). The day's strength
  * at 0 (the Shadows switch off: graphics.cpp sets it 0) is no shadows at night either. A NaN (the key not in the settings) is
  * handed on as it is: the back end's default for the day's key (0.6, everything casting), the night's the same */
-enum { SH_DAY, SH_DAY_CASTERS, SH_NIGHT, SH_NIGHT_CASTERS, SH_MOON, SH_FREE, SH_KEYS };
-static const char* const SH_KEY[SH_KEYS] = { "sun", "sun_casters", "sun_moon_strength", "sun_moon_casters", "sun_moon", "sun_free" };
+enum { SH_DAY, SH_DAY_CASTERS, SH_NIGHT, SH_NIGHT_CASTERS, SH_MOON, SH_KEYS };
+static const char* const SH_KEY[SH_KEYS] = { "sun", "sun_casters", "sun_moon_strength", "sun_moon_casters", "sun_moon" };
 static float g_sh[SH_KEYS]; /* as set */
 static float g_sh_sent[2];  /* the strength and casters the back end was last handed */
 static int g_sh_init, g_sh_night; /* g_sh_night: the clock's night, outdoors (gfx_sun_hours) */
@@ -452,8 +453,7 @@ static void sun_hours_push(int force)
 {
     sh_init();
     const int day_on = !(g_sh[SH_DAY] <= 0.0f);                              /* (NaN: 0.6) */
-    const int free_sun = g_sh[SH_FREE] == g_sh[SH_FREE] && g_sh[SH_FREE] != 0.0f; /* (NaN: off) */
-    const int night = g_sh_night && g_sh[SH_MOON] != 0.0f && !free_sun;    /* (sun_moon NaN: on) */
+    const int night = g_sh_night && g_sh[SH_MOON] != 0.0f;                  /* (sun_moon NaN: on) */
     float strength = g_sh[SH_DAY], casters = g_sh[SH_DAY_CASTERS];
     if (night)
         strength = day_on ? g_sh[SH_NIGHT] : 0.0f, casters = g_sh[SH_NIGHT_CASTERS];

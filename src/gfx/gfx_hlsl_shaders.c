@@ -327,8 +327,10 @@ int gfx_hlsl_vs1(Sb* b, const GfxVsKey* k, const uint32_t* t)
     sb_printf(b, "  oD0 = saturate(oD0);\n");
     gfx_hlsl_baked(b, "oD0");
     /* ... and the game's bump mapping (d3d8_night.h baked_light: mat_e.w -2), which gives its pixel shader the light's colour in oT2 and
-     * what lies under it in oT3: scaled, and the second raised */
-    sb_printf(b, "  if (u.mat_e.w < -1.5) {\n    oT2.rgb = saturate(oT2.rgb * u.mat_e.x);\n    oT3.rgb = saturate(oT3.rgb * u.mat_e.x);\n"
+     * what lies under it in oT3: scaled, by what Dark night leaves of each too (mat_s.x the light's, mat_s.y the ambient's), and the
+     * second raised */
+    sb_printf(b, "  if (u.mat_e.w < -1.5) {\n    oT2.rgb = saturate(oT2.rgb * u.mat_e.x * u.mat_s.x);\n"
+                 "    oT3.rgb = saturate(oT3.rgb * u.mat_e.x * u.mat_s.y);\n"
                  "    oT3.rgb = saturate(oT3.rgb + max(u.mat_e.y - max(oT3.r, max(oT3.g, oT3.b)), 0.0));\n  }\n");
     sb_printf(b, "  o.d = oD0;\n  o.s = saturate(oD1);\n  o.fog = oFog.x;\n  o.ez = oPos.w;\n");
     if (k->cpos)

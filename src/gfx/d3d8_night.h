@@ -21,10 +21,19 @@
  * channel by the same amount, until its brightest is at least that (its tint kept), by day and night, indoors and out -
  * Windower's game_forceambientlight, Ashita's /ambient, which put a fixed ambient on everything the game lights, so dark places
  * show; at 1 the vertex colours are lit full */
+/* What night leaves of the light: `kd` of the sun's and moon's, `ka` of the ambient, 1 each by day, indoors and with it off. Past 1
+ * (Darkness to 2, 2026-12-03) what is left goes on down, to 0.05 of the ambient and 0.15 of the moon's at 2 */
+static void night_dim(float* kd, float* ka)
+{
+    const float n = g_gfx_night * d3d8_night();
+    *ka = n <= 1.0f ? 1.0f - 0.75f * n : 0.25f - 0.20f * (n - 1.0f);
+    *kd = n <= 1.0f ? 1.0f - 0.35f * n : 0.65f - 0.50f * (n - 1.0f);
+}
+
 static void night_light(GfxDraw* d)
 {
     const float n = g_gfx_night * d3d8_night(), least = g_gfx_ambient_force;
-    float kd, ka;
+    float kd, ka, nd, na;
     d3d8_brighten(&kd, &ka);
     if (!(n > 0.0f || kd != 1.0f || ka != 1.0f || least > 0.0f) || d->vs.rhw || !(d->vs.lighting || d->vs.nlights))
         return;
@@ -36,9 +45,8 @@ static void night_light(GfxDraw* d)
     if (!to || (to != g_scene.rt && !(is_character(d, 0) && scene && rt->width == scene->width && rt->height == scene->height &&
                                         !memcmp(g_dev.cur.xf[2], g_scene.s.view, 64))))
         return;
-    /* past 1 (Darkness to 2, 2026-12-03) what is left goes on down, to 0.05 of the ambient and 0.15 of the moon's at 2 */
-    ka *= n <= 1.0f ? 1.0f - 0.75f * n : 0.25f - 0.20f * (n - 1.0f);
-    kd *= n <= 1.0f ? 1.0f - 0.35f * n : 0.65f - 0.50f * (n - 1.0f);
+    night_dim(&nd, &na);
+    ka *= na, kd *= nd;
     for (int c = 0; c < 3; ++c)
         d->u.ambient[c] *= ka;
     /* the game's own point lights are left, but for Dark interiors where the lamp lights stand in for them (gfx_shared.h): a Mog
@@ -62,13 +70,20 @@ static void night_light(GfxDraw* d)
  * to ambient_force's least, each channel by the same amount. The world's own solid draws, and the decals over them (zbias: a path
  * over its ground), not what else is blended (the sky's clouds) or adds light, nor a character. An unlit draw's material is read by
  * nothing, and its emissive's place in the uniforms carries this, its alpha -1 to say so (a material's is never under 0), -2 on the
- * game's bump mapping (a pixel shader of its own: the zone's rock, with Bump Mapping on), whose light isn't in its colour. */
+ * game's bump mapping (a pixel shader of its own: the zone's rock, with Bump Mapping on), whose light isn't in its colour. That
+ * light is the sun's or the moon's and the ambient, worked out by the game's own vertex shader where night_light reaches nothing:
+ * with Bump Mapping on a zone's stone stayed as bright under Dark night as with it off (a player, 2026-12-03). What night leaves
+ * of each (night_dim) goes in the specular's place, x the light's and y the ambient's, 1 each on the rest. */
 static void baked_light(GfxDraw* d)
 {
     if (d->vs.lighting || d->vs.rhw)
         return;
+    const int bump = d->fs.prog && d->vs.prog;
     const float up = g_gfx_indoor_bright * 0.2f * d3d8_inside(), scale = (1.0f + 3.0f * up) * (1.0f - 0.85f * d3d8_indoor_dark());
-    if ((scale == 1.0f && !(g_gfx_ambient_force > 0.0f)) || d->is_char || !d->depth.zenable)
+    float nd = 1.0f, na = 1.0f;
+    if (bump)
+        night_dim(&nd, &na);
+    if ((scale == 1.0f && !(g_gfx_ambient_force > 0.0f) && nd == 1.0f) || d->is_char || !d->depth.zenable)
         return;
     if (d->pipe.blend ? d->pipe.dst != 6 || !d->zbias : !d->depth.zwrite) /* (6: D3DBLEND_INVSRCALPHA) */
         return;
@@ -76,5 +91,6 @@ static void baked_light(GfxDraw* d)
     const Obj* rt = obj(g_dev.rt);
     if (!rt || !g_scene.rt || surface_gpu(rt, &face, &level) != g_scene.rt)
         return;
-    d->u.mat_e[0] = scale, d->u.mat_e[1] = g_gfx_ambient_force, d->u.mat_e[3] = d->fs.prog && d->vs.prog ? -2.0f : -1.0f;
+    d->u.mat_e[0] = scale, d->u.mat_e[1] = g_gfx_ambient_force, d->u.mat_e[3] = bump ? -2.0f : -1.0f;
+    d->u.mat_s[0] = nd, d->u.mat_s[1] = na;
 }

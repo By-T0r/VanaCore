@@ -9,7 +9,8 @@
 namespace vanacore::discord {
 
 // `ini` (vanacore.ini): [discord] enabled and name, read now, and again by reload whenever vanacore.ini changes. enabled
-// is on by default; 0 clears the activity and lets go of Discord. The application is CatsEyeXI's, fixed.
+// is on by default; 0 clears the activity and lets go of Discord. The application is CatsEyeXI's, fixed; for PlayOnline
+// as installed (client::retail) the activity is named "VanaCore - FFXI" in place of it.
 void install(const wchar_t* ini);
 void reload(const wchar_t* ini);
 

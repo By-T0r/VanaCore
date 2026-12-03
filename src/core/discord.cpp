@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "client.hpp" // retail
 #include "compat/ashita/host.hpp" // resource_string: the zones' and jobs' names, from the game's DATs
 #include "game.hpp"
 #include "json.hpp"
@@ -29,6 +30,9 @@ namespace {
 constexpr char kAppId[] = "1560327334966337547";
 constexpr char kArt[] = "logo";          // the application's art the activity shows
 constexpr char kArtText[] = "CatsEyeXI"; // what resting the mouse on it says
+// PlayOnline as installed ([client] retail=1) isn't CatsEyeXI: the activity's own name, shown in place of the
+// application's, and what the art says. A Discord that doesn't take an activity's name shows the application's.
+constexpr char kRetailName[] = "VanaCore - FFXI";
 constexpr ULONGLONG kReadMs = 2000;      // how often the game is read while Discord is there
 constexpr ULONGLONG kIdleReadMs = 15000; // and while it isn't: who is logged in, for the start time
 constexpr ULONGLONG kMinSendMs = 5000;   // between activities: Discord takes about 5 in 20 s
@@ -177,10 +181,14 @@ std::string job(std::uint8_t id, std::uint8_t level)
 }
 
 // The activity for `game`: details the character and its jobs ("Name (WAR75/NIN37)", "WAR75/NIN37" with name=0), state
-// its zone; at the character select, "Character select". Timed from the login, else the game's start.
+// its zone; at the character select, "Character select". Timed from the login, else the game's start. Named
+// kRetailName for PlayOnline as installed.
 json::Value activity(const Game& game, bool show_name)
 {
     json::Value out = json::Value::make_object();
+    const bool retail = client::retail();
+    if (retail)
+        out["name"] = kRetailName;
     if (game.in_world) {
         std::string jobs = job(game.main_job, game.main_level);
         if (const std::string sub = job(game.sub_job, game.sub_level); !jobs.empty() && !sub.empty())
@@ -200,7 +208,7 @@ json::Value activity(const Game& game, bool show_name)
         out["timestamps"]["start"] = game.start;
     json::Value& assets = out["assets"];
     assets["large_image"] = kArt;
-    assets["large_text"] = kArtText;
+    assets["large_text"] = retail ? kRetailName : kArtText;
     return out;
 }
 

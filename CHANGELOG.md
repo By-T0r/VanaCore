@@ -1,6 +1,11 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.31
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.32
+
+### Changed
+- Login: the server key check is off unless [server] keycheck=1, and 2.1.1 is the version reported first
+
+## 0.9.31
 
 ### New
 - Windower addons: a packet an addon added goes out whatever another's handler returns

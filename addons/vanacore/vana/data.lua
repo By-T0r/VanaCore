@@ -3313,7 +3313,7 @@ local COMMANDS = {
     { 'cancel', 'Take an effect off you', '/cancel <status name or id> takes a status effect off you: /cancel invisible, /cancel 69.' },
     { 'freecam', 'Fly the camera', '/freecam [on|off]: the camera leaves your character and flies with W A S D and the mouse.\n'
                                    .. '/freecam float makes it glide; /freecam weather rain and /freecam time dusk show a weather '
-                                   .. 'or an hour on your screen only.' },
+                                   .. 'or an hour on your screen only. /photo is the same.' },
     { 'freelook', 'Turn the camera freely', '/freelook [on|off]: the camera turns without turning your character.' },
     { 'fillmode', 'Wireframe or point world', '/fillmode switches between wireframe and solid; /fillmode solid, wireframe or point sets one (DirectX 11 and 12). The interface stays solid.' },
     { 'exit', 'Close the game', "Closes the game as /shutdown does (Ashita's /exit)." },

@@ -765,6 +765,15 @@ const Source* locate(const std::string& name, const Source* only, std::string& d
     return nullptr;
 }
 
+// VanaCam (addons\vanacore\vanacam, from CatsAndBoats/cexi-addons: the launcher's VanaCore build has it) is the free
+// camera's window where an install has it, in place of the freecam addon: /freecam and /photo open it, and a boot.txt's
+// /addon load freecam loads it.
+bool has_vanacam()
+{
+    std::string display;
+    return locate("vanacam", source_named("vanacore"), display) != nullptr;
+}
+
 // The zone-in packet (0x00A) of the login boot.txt's addons waited for ([addons] delay.login), to an Ashita addon that
 // loaded after it: on Ashita it would have loaded at the title screen and seen it, and logincmd (which runs a
 // character's profile when a zone-in names the character) does nothing without it. Only while the character is still in
@@ -1252,6 +1261,23 @@ bool stays_as_is(const std::string& action, const std::string& name, bool loaded
     return action == "load" && is_own_default(name) && loaded && !typed;
 }
 
+// The freecam addon's name means VanaCam where the install has it (an existing boot.txt's line, a habit), unless the
+// freecam addon itself is the one loaded (it's unloaded by its own name).
+void vanacam_names(std::vector<std::string>& names)
+{
+    for (std::string& name : names)
+        if (name == "freecam" && find("freecam") == nullptr && has_vanacam())
+            name = "vanacam";
+}
+
+// VanaCam answers to boot.txt's freecam line too: switched on or off by hand, that line goes, so it isn't loaded twice at
+// start, nor again after it was switched off.
+void vanacam_boot_line(const std::string& action, const std::string& name, bool typed)
+{
+    if (typed && name == "vanacam" && action != "reload")
+        persist_boot("freecam", false);
+}
+
 void addon_command(const std::vector<std::string>& parts, bool typed)
 {
     const std::string action = parts.size() > 1 ? lower(parts[1]) : "";
@@ -1319,6 +1345,7 @@ void addon_command(const std::vector<std::string>& parts, bool typed)
     const Source* only = names.size() > 1 ? source_named(names.back()) : nullptr;
     if (only != nullptr)
         names.pop_back();
+    vanacam_names(names);
     if ((action != "load" && action != "unload" && action != "reload") || names.empty()) {
         say("/addon load <name> [vanacore|ashita|windower], /addon unload <name>, /addon reload <name>, /addon list, "
             "/addon unloadall, /addon kill <name>, /addon exec <name> <lua>, /addon info <name>, /addon link <name>, "
@@ -1336,6 +1363,7 @@ void addon_command(const std::vector<std::string>& parts, bool typed)
         Addon* addon = find(name);
         if (stays_as_is(action, name, addon != nullptr, typed))
             continue;
+        vanacam_boot_line(action, name, typed);
         if (action == "load") {
             if (load(name, only) && typed)
                 persist_boot(name, true);
@@ -1974,6 +2002,56 @@ void cancel_command(std::string_view line)
     packets::inject(false, 0x0F1, sizeof packet, packet);
 }
 
+// /freecam [on|off] (/photo is the same): the camera detached from the character, flown with the keyboard and mouse while
+// the character stands still (camera.cpp); alone, the other way. Returns whether the line was taken.
+bool freecam_command(const std::string& command, const std::vector<std::string>& parts)
+{
+    const std::string option = parts.size() > 1 ? lower(parts[1]) : "";
+    // The camera's window is an addon: VanaCam where the install has it, else the freecam addon. Switched on when it's
+    // needed and isn't loaded, as /addon load does, so it's in boot.txt from then on (an install from before 0.8.276
+    // has no line for it)
+    const bool vanacam = has_vanacam();
+    const char* window = vanacam ? "vanacam" : "freecam";
+    const bool camera_word = option.empty() || option == "on" || option == "1" || option == "off" || option == "0";
+    const bool float_word = option == "float" || option == "floaty";
+    // The window's own words (its sequencer, the binds R and P make, its Weather and Time...) are left to it: every
+    // other word with VanaCam (its shutter, orbit, spots, looks...), the freecam addon's ten without
+    const bool window_word =
+        vanacam ? !camera_word && !float_word
+                : option == "window" || option == "open" || option == "close" || option == "key" || option == "play" ||
+                      option == "stop" || option == "rewind" || option == "seq" || option == "weather" || option == "time";
+    if (window_word) {
+        if (vanacam && find(window) == nullptr) {
+            addon_command({"/addon", "load", window, "vanacore"}, true);
+            say("VanaCam is switched on now: " + command + " " + option + " again does it.");
+            return true;
+        }
+        return false;
+    }
+    // /freecam float [on|off]: the free camera glides and turns with some lag
+    if (float_word) {
+        const std::string value = parts.size() > 2 ? lower(parts[2]) : "";
+        const int floaty = camera::free_cam_float(value == "on" || value == "1" ? 1 : value == "off" || value == "0" ? 0 : -1);
+        say(floaty ? "Floaty free camera on: it glides and turns with some lag ([camera] freecam.lag sets how much). "
+                     "/freecam float again turns it off."
+                   : "Floaty free camera off: it moves and turns at once.");
+        return true;
+    }
+    const int want = option == "on" || option == "1" ? 1 : option == "off" || option == "0" ? 0 : -1;
+    if (want != 0 && find(window) == nullptr)
+        addon_command({"/addon", "load", window, "vanacore"}, true);
+    const int on = camera::free_cam(want);
+    if (on == -1)
+        say_error("The free camera couldn't be found in the game.");
+    else if (on == -2)
+        say_error("The free camera needs a character in the world.");
+    else
+        say(on ? "Free camera on (your character stands still): W A S D fly, E or Space up, Q or C down, Shift fast, wheel "
+                 "for speed, right button or arrows to look. /freecam again returns."
+               : "Free camera off.");
+    return true;
+}
+
 bool vanacore_command(std::string_view line)
 {
     if (binds::command(line))
@@ -2115,39 +2193,8 @@ bool vanacore_command(std::string_view line)
                    : "Free look off: you walk the way the camera faces.");
         return true;
     }
-    // /freecam [on|off]: the camera detached from the character, flown with the keyboard and mouse while the character stands
-    // still (camera.cpp); alone, the other way
-    if (command == "//freecam" || command == "/freecam") {
-        const std::string option = parts.size() > 1 ? lower(parts[1]) : "";
-        // the freecam addon's own (its window and sequencer, the binds R and P make, and its Weather and Time): left to it
-        if (option == "window" || option == "open" || option == "close" || option == "key" || option == "play" ||
-            option == "stop" || option == "rewind" || option == "seq" || option == "weather" || option == "time")
-            return false;
-        // /freecam float [on|off]: the free camera glides and turns with some lag
-        if (option == "float" || option == "floaty") {
-            const std::string value = parts.size() > 2 ? lower(parts[2]) : "";
-            const int floaty = camera::free_cam_float(value == "on" || value == "1" ? 1 : value == "off" || value == "0" ? 0 : -1);
-            say(floaty ? "Floaty free camera on: it glides and turns with some lag ([camera] freecam.lag sets how much). "
-                         "/freecam float again turns it off."
-                       : "Floaty free camera off: it moves and turns at once.");
-            return true;
-        }
-        const int want = option == "on" || option == "1" ? 1 : option == "off" || option == "0" ? 0 : -1;
-        // The window is the freecam addon's, off on an install from before 0.8.276 (its boot.txt has no line for it):
-        // switched on with the camera, as /addon load does, so it's in boot.txt from then on
-        if (want != 0 && find("freecam") == nullptr)
-            addon_command({"/addon", "load", "freecam", "vanacore"}, true);
-        const int on = camera::free_cam(want);
-        if (on == -1)
-            say_error("The free camera couldn't be found in the game.");
-        else if (on == -2)
-            say_error("The free camera needs a character in the world.");
-        else
-            say(on ? "Free camera on (your character stands still): W A S D fly, E or Space up, Q or C down, Shift fast, wheel "
-                     "for speed, right button or arrows to look. /freecam again returns."
-                   : "Free camera off.");
-        return true;
-    }
+    if (command == "//freecam" || command == "/freecam" || command == "/photo")
+        return freecam_command(command, parts);
     // Ashita's /fillmode <solid|wireframe|point> (or 3, 2, 1: a D3DFILLMODE): how the world is drawn (graphics.cpp); alone,
     // switches between wireframe and solid (point goes back to solid), so one bind does both; an unknown word says which
     // is on. The game's interface and VanaCore's own windows stay solid, so the game can still be played in it.

@@ -12,10 +12,11 @@ namespace vanacore::login {
 // A bootloader version, as the login server checks it (major.minor).
 using Version = std::array<int, 3>;
 
-// The version VanaCore reports first: xiloader 3.0.0's protocol. A LandSandBoat login server wants 2.0.x until
-// 2026-02-12, 2.1.x (trust tokens) to 2026-09-26, 2.2.x (the profile server) to 2026-11-05, then 3.0.x (the lobby's
-// data and view over TLS). The login only differs in 2.1's optional fields, which VanaCore always sends.
-inline constexpr Version kVersion = {3, 0, 0};
+// The version VanaCore reports first: xiloader 2.1.1's (CatsEyeXI's); a server that wants another VanaCore speaks is
+// then asked with that (send's negotiate). A LandSandBoat login server wants 2.0.x until 2026-02-12, 2.1.x (trust
+// tokens) to 2026-09-26, 2.2.x (the profile server) to 2026-11-05, then 3.0.x (the lobby's data and view over TLS).
+// The login only differs in 2.1's optional fields, which VanaCore always sends.
+inline constexpr Version kVersion = {2, 1, 1};
 
 // The login server's port (xiloader's --authport)
 inline constexpr std::uint16_t kAuthPort = 54231;

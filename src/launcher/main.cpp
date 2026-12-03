@@ -450,6 +450,7 @@ LoginArguments login_arguments(int argc, wchar_t** argv, const vanacore::Setting
     options.password = settings.password;
     options.otp = settings.otp;
     options.trust = settings.trust;
+    options.key_check = settings.key_check;
     options.pinned_key = narrow(settings.fingerprint);
     if (!settings.language.empty())
         login.language = region(settings.language), login.language_chosen = true;

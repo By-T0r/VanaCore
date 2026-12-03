@@ -78,11 +78,25 @@ bool changed_key(const Options& options, const std::string& known, const std::st
     return false;
 }
 
+// True if the server's key is held to anything: [server] keycheck=1, or a key asked for by name (fingerprint=)
+bool key_held(const Options& options)
+{
+    return options.key_check || !options.pinned_key.empty();
+}
+
 // xiloader 3.0's check of the server's key, before anything is sent: the first key seen is kept, later ones are held to
-// it (or to [server] fingerprint=)
+// it (or to [server] fingerprint=). Off unless [server] keycheck=1 or a key is asked for: the record then only follows
+// the server's key, with nothing said, so a check turned on later starts from the key the server has now
 bool check_key(const Options& options, const std::string& presented, std::wstring& message)
 {
     const std::string known = trust::known_key(options.dir, record_name(options));
+    if (!key_held(options)) {
+        if (known != presented) {
+            out::note(L"the login server's key on record follows it: " + ascii(presented) + L" (keycheck=0)");
+            trust::remember_key(options.dir, record_name(options), presented);
+        }
+        return true;
+    }
     switch (trust::judge(known, presented, options.pinned_key, loopback(options))) {
     case trust::Verdict::Known:
         return true;
@@ -474,8 +488,12 @@ bool diagnose_login(const Options& options, Result& result)
         return false;
     }
     out::say(stdout, L"Login server " + where + L": TLS works. Its key: " + ascii(result.server_key), out::kGrey);
-    const trust::Verdict verdict = trust::judge(known, result.server_key, options.pinned_key, loopback(options));
-    if (verdict == trust::Verdict::Changed || verdict == trust::Verdict::PinMismatch)
+    const trust::Verdict verdict = key_held(options)
+                                       ? trust::judge(known, result.server_key, options.pinned_key, loopback(options))
+                                       : trust::Verdict::Known;
+    if (!key_held(options))
+        out::say(stdout, L"  Its key isn't checked ([server] keycheck=0).", out::kGrey);
+    else if (verdict == trust::Verdict::Changed || verdict == trust::Verdict::PinMismatch)
         out::say(stderr, L"  Not the key " + std::wstring(verdict == trust::Verdict::Changed ? L"on record, " : L"asked for, ") +
                              ascii(verdict == trust::Verdict::Changed ? known : trust::normalize(options.pinned_key)) +
                              L": a login would be refused.", out::kRed);

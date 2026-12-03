@@ -52,6 +52,7 @@ Settings load_settings(const std::wstring& vanacore_dir, const std::wstring& ini
     settings.data_port = port(L"dataport");
     settings.view_port = port(L"viewport");
     settings.profile_port = port(L"profileport");
+    settings.key_check = GetPrivateProfileIntW(L"server", L"keycheck", 0, ini.c_str()) != 0;
     settings.fingerprint = ini_read(ini, L"server", L"fingerprint");
     settings.hairpin = GetPrivateProfileIntW(L"server", L"hairpin", 0, ini.c_str()) != 0;
     return settings;

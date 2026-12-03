@@ -29,14 +29,16 @@ struct Settings {
     std::wstring user;       // [server] user=       the login's (--user); with a bootloader, empty: it asks
     std::wstring password;   // [server] password=   the login's (--password); never log it
     std::wstring login_version; // [server] loginversion= the version VanaCore's login reports (2.0.1);
-                                //                        default: its own, 3.0.0
+                                //                        default: its own, 2.1.1
     std::uint16_t auth_port = 0; // [server] authport=   the login server's port (xiloader's --authport); 0: 54231
     std::uint16_t data_port = 0; // [server] dataport=   the lobby's data port; 0: 54230
     std::uint16_t view_port = 0; // [server] viewport=   the lobby's view port; 0: 54001
     std::uint16_t profile_port = 0; // [server] profileport= the server's PlayOnline profile server's port (2.2 and
                                     //                     up); 0: 51220
-    std::wstring fingerprint;    // [server] fingerprint= the key the login server must present (SHA256:...); default: the
-                                 //                      one on record (login\servers.ini), the first seen kept
+    bool key_check = false;      // [server] keycheck=1  the login server is held to the key on record
+                                 //                      (login\servers.ini); 0: the record only follows the server's key
+    std::wstring fingerprint;    // [server] fingerprint= the key the login server must present (SHA256:...), whatever
+                                 //                      keycheck says; default: none
     bool hairpin = false;        // [server] hairpin=1   xiloader's hairpin fix: the map server's packets go to the login
                                  //                      server's address (a server on this network naming its public one)
     // From --json only (xiloader's settings file)

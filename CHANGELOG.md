@@ -1,6 +1,21 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.32
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.33
+
+### Changed
+- Windower: get_player() has target_locked
+- Effects: a spell's heat haze is drawn from one copy of the scene (Valor Minuet's frame rate dip)
+- Fog: the scene's ambient and fog are the pair most of its draws use, not the first draw's
+- Reflections: the fake bump's four neighbour taps read the shadows' layer once, filtered
+- Reflections: the ray traced layer's blur is two passes at the layer's size, not 81 taps a pixel in the lay-over
+- Ashita plugins: a plain left click reaches their mouse callbacks (XIUI+'s windows and buttons)
+- Discord: PlayOnline as installed shows as "VanaCore - FFXI"
+- Windower: run(radian) runs along that heading (Silmaril's movement)
+
+### Fixed
+- Dark night: the game's Bump Mapping no longer leaves a zone's stone at full light
+
+## 0.9.32
 
 ### Changed
 - Login: the server key check is off unless [server] keycheck=1, and 2.1.1 is the version reported first

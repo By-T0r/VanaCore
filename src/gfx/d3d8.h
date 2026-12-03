@@ -86,6 +86,9 @@ void d3d8_set_fill_mode(int mode);
 void d3d8_set_untextured(int on);
 /* [graphics] relief: a pack's paving depth, kerbs and world-laid paving on (vanacore_gfx_set_relief) */
 void d3d8_set_relief(int on);
+/* [graphics] effects.grab: the game's screen-grab particles (a spell's heat haze) drawn from one copy of the scene a frame, no
+ * render target changed for each (d3d8_grab.h; vanacore_gfx_set_grab); 0 as the game draws them */
+void d3d8_set_grab(int on);
 /* While VanaCore's caster pass has the game draw a piece of the zone whatever its camera sees (vanacore_gfx_seek), the piece
  * (nonzero), else 0: its draws go to the sun's maps alone (GfxDraw.sought, seek_note), never into the scene, each marked with the
  * piece and its place among the piece's draws (GfxDraw.piece, piece_draw) */

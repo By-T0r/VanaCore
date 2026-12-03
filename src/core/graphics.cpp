@@ -1114,6 +1114,17 @@ void apply_live(When when)
         said = relief;
         vanacore_gfx_set_relief(relief ? 1 : 0);
     }
+    // [graphics] effects.grab=0|1 (on by default): the game's screen-grab particles (a spell's heat haze: Valor Minuet's) drawn from
+    // one copy of the scene a frame, no render target changed for each (src/gfx/d3d8_grab.h); 0 as the game draws them
+    {
+        const bool grab = flag(L"effects.grab", true);
+        static bool said = true;
+        if (grab != said && when != When::Quiet)
+            log::write(grab ? L"Graphics: screen-grab particles drawn from one copy of the scene (effects.grab)"
+                            : L"Graphics: screen-grab particles drawn as the game draws them (effects.grab)");
+        said = grab;
+        vanacore_gfx_set_grab(grab ? 1 : 0);
+    }
     // [graphics] grass*: Mass Grass (apply_grass)
     apply_grass(when);
     // [graphics] snow=0|1 (off by default): footprints pressed into ground the zone's collision calls snow, where players, NPCs and

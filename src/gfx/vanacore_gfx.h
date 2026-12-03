@@ -165,6 +165,10 @@ void vanacore_gfx_set_untextured(int on);
 /* [graphics] relief (Stone Relief, experimental): 1 gives a texture pack's paving its depth (the parallax from its height maps), its
  * kerbs where one paving meets another and its world-laid paving (d3d8_kerb.h); 0 (the default) none of them */
 void vanacore_gfx_set_relief(int on);
+/* [graphics] effects.grab: 1 (the default) draws the game's screen-grab particles - a spell's heat haze, each one the scene
+ * under it copied into a small target and laid back bent - from one copy of the scene a frame, with no render target changed
+ * for each (d3d8_grab.h: Valor Minuet has some 31 a target, and cost 3 ms of GPU a frame on 8); 0 as the game draws them */
+void vanacore_gfx_set_grab(int on);
 
 /* The grass (VanaCore.ini [graphics] grass*): tufts on the zone's grass-textured ground near the player. enabled; textures the hex hashes of the ground textures that are grass (""
  * any mostly green one); radius how far from the player; density tufts to a square unit of ground; height how tall,

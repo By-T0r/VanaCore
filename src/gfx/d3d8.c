@@ -124,6 +124,7 @@ static uint32_t g_water_kept_n; /* of them, kept for the water pass (d3d8_water.
 static void water_pass(GfxTex* color, GfxTex* depth, const GfxScene* s);
 static void rain_pass(GfxTex* color, GfxTex* depth, const GfxScene* s);
 static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s); /* d3d8_weather.h: snow, dust, leaves, embers... */
+static void grab_present(void), grab_lost(void); /* d3d8_grab.h: the game's screen-grab particles */
 static void look_fog(GfxDraw* d);   /* d3d8_weather_look.h: a borrowed weather's fog */
 static void look_light(GfxDraw* d); /* ... and light */
 static void rain_set_zone(int zone);
@@ -1424,6 +1425,7 @@ static void IDirect3DDevice8_Present(Guest* g)
     g_bg_count = 0;
     wc_present();
     g_glow_laid = 0; /* tinted copies with no shrinking or solid copy after them: the next frame's are another glow's */
+    grab_present();
     cap_present();
     kerb_present();
     scene_present();
@@ -3632,6 +3634,7 @@ void d3d8_device_lost(void)
     grass_device_lost();
     water_device_lost();
     rain_mask_lost();
+    grab_lost();
     floors_device_lost();
     snow_device_lost();
     zonemesh_device_lost();
@@ -5976,6 +5979,8 @@ static void uncentre_half_pixels(GfxDraw* d)
     }
 }
 
+#include "d3d8_grab.h" /* the game's screen-grab particles drawn from one copy of the scene (grab_draw) */
+
 static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t indices, uint32_t index_size,
     uint32_t up_data, uint32_t up_stride, uint32_t n)
 {
@@ -6097,6 +6102,8 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
         return;
 #endif
     wc_cut_draw(d, g_chat_drawing); /* [client] window.corners: a window's contents kept inside them (d3d8_corners.h) */
+    if (grab_draw(d, nverts)) /* a screen-grab particle's copy, held, or its fan, drawn from the scene's copy (d3d8_grab.h) */
+        return;
     apply_targets();
 #ifdef VANACORE
     if (sky == 2)

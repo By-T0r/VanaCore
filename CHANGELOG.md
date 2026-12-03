@@ -1,6 +1,11 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.30
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.31
+
+### New
+- Windower addons: a packet an addon added goes out whatever another's handler returns
+
+## 0.9.30
 
 ### Changed
 - Free camera: /photo, and VanaCam's window where an install has it

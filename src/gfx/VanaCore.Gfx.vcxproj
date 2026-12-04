@@ -143,6 +143,8 @@
     <ClInclude Include="gfx_d3d12_mo_fill.h" />
     <ClInclude Include="gfx_d3d12_rt_hlsl.h" />
     <ClInclude Include="gfx_d3d12_rays_hlsl.h" />
+    <ClInclude Include="gfx_d3d12_snow_hlsl.h" />
+    <ClInclude Include="gfx_d3d12_snowprints_hlsl.h" />
     <ClInclude Include="gfx_d3d12_wet_hlsl.h" />
     <ClInclude Include="gfx_d3d12_copies.h" />
     <ClInclude Include="gfx_d3d12_measure.h" />

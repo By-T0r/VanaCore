@@ -658,6 +658,7 @@ const unsigned char* vanacore_gfx_occl_result(unsigned* gen, unsigned* seq, unsi
 }
 unsigned vanacore_gfx_occl_gen(void) { return g_gfx_occl.gen; }
 void vanacore_gfx_set_characters(const float* xyzr, unsigned count) { d3d8_set_characters(xyzr, count); }
+void vanacore_gfx_set_character_players(const unsigned char* players, unsigned count) { d3d8_set_character_players(players, count); }
 void vanacore_gfx_set_zone_lights(const float* lights, unsigned count, const float* places, unsigned nplaces)
 {
     gfx_zone_lights_set(lights, count, places, nplaces);
@@ -821,7 +822,8 @@ void vanacore_gfx_set_weather(unsigned weather, int known) { d3d8_set_weather(we
 void vanacore_gfx_set_zone_weathers(uint32_t mask) { d3d8_set_zone_weathers(mask); }
 void vanacore_gfx_set_weather_fx(const VanaWeather* in)
 {
-    WeatherSettings s = { in->on, { 0 }, in->preview, in->wind_dir, in->wind, in->drift, in->fixed };
+    WeatherSettings s = { in->on, { 0 }, in->preview, in->wind_dir, in->wind, in->drift, in->fixed,
+                          in->settle, in->settle_cover, in->settle_chars, in->settle_build, in->settle_melt, in->prints, in->prints_fill, in->paths, in->paths_fill, in->relief };
     for (int i = 0; i < WX_KINDS; ++i)
         s.amount[i] = in->amount[i];
     d3d8_set_weather_fx(&s);

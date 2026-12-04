@@ -2330,7 +2330,10 @@ void track_focus()
     // the characters and fixtures (home points, lamps) within 60 yalms: an effect on a character (a spell, an ability)
     // lights its surroundings at [graphics.effects] elight_actor's share; one on a fixture as any other
     static float places[256 * 4];
-    vanacore_gfx_set_characters(places, index != 0 ? game::entity_places(places, 256, 60.0f) : 0);
+    static unsigned char players[256]; // ... and which are players: only they wear paths in the settled snow
+    const unsigned nplaces = index != 0 ? game::entity_places(places, 256, 60.0f, players) : 0;
+    vanacore_gfx_set_characters(places, nplaces);
+    vanacore_gfx_set_character_players(players, nplaces);
 }
 
 void on_frame()

@@ -73,4 +73,12 @@
     "    sum += t.rgb * w, ws += w;\n" \
     "  }\n" \
     "  return max(sum / max(ws, 1e-6), float3(0.0, 0.0, 0.0));\n" /* (one texel alone can be under 0, fx_lamp: the rays' share off it) */ \
+    "}\n" \
+    /* the layer's light `la` as fx_elc adds it to a surface that is `have` with what came before it: eased, in its own colour, \
+     * so the surface's brightest channel ends at 0.8 at most. It had no ceiling and grows with the surface's brightness, so \
+     * pale ground under a lamp - settled snow most of all - went past white to flat white, every channel (Lower Jeuno at \
+     * night, 2026-12-04). Dark and middling ground, far from the ceiling, is lit as before */ \
+    "float3 light_ease(float3 la, float3 have) {\n" \
+    "  float lm = max(la.r, max(la.g, la.b)), room = max(0.8 - max(have.r, max(have.g, have.b)), 0.03);\n" \
+    "  return la / pow(1.0 + pow(lm / room, 4.0), 0.25);\n" \
     "}\n"

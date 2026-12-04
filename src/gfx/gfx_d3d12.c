@@ -55,6 +55,7 @@
 #include "gfx_d3d12_rays_hlsl.h" /* the god rays' (FX_RAYS_HLSL) */
 #include "gfx_d3d12_slight_hlsl.h" /* the spell lights' (FX_SLIGHT_HLSL) */
 #include "gfx_d3d12_lamp_hlsl.h" /* the light they and the lamps give (FX_LAMP_HLSL) */
+#include "gfx_d3d12_snow_hlsl.h" /* the settling snow in the composite (FX_HLSL: SNOW_U_HLSL, SNOW_PROTO_HLSL, SNOW_COAT_HLSL, SNOW_REFL_HLSL, and SNOW_FUNCS_HLSL in its last part) */
 #include "gfx_d3d12_wet_hlsl.h" /* the rain's wet gloss (FX_HLSL: WET_FACTORS_HLSL, FLOOR_NORMAL_HLSL, WET_LAYER_HLSL, WET_GLOSS_HLSL) */
 #ifdef VANACORE
 #include "../dlss/dlss_ipc.h"
@@ -3651,7 +3652,7 @@ static ID3D12PipelineState* pipeline(const GfxDraw* d, GfxTex* ds)
     if (g_nout && k.lib.fs.nmap) /* the detail pass: the bent normal and z into the detail target, tested against the scene's depth */
     {
         k.lib.fs.nmap = k.lib.fs.nmap == 3 ? 5 : 4, k.lib.fs.pom_shadow = 0; /* (5: the maps' Y turned over, as lit) */
-        k.lib.fs.pom = (uint8_t)gfx_pom_refl_on(&k.lib.fs, g_fxs.refl, g_fxs.pom, g_fxs.pom_refl); /* (the parallax: pom_refl) */
+        k.lib.fs.pom = (uint8_t)gfx_pom_refl_on(&k.lib.fs, g_fxs.refl, g_fxs.pom, g_fxs.pom_refl, g_snow_relief); /* (the parallax: pom_refl) */
         k.color = (uint32_t)DXGI_FORMAT_R16G16B16A16_FLOAT;
         memset(&k.pipe, 0, sizeof k.pipe);
         k.pipe.write_mask = 15;
@@ -5056,6 +5057,7 @@ static const char FX_HLSL_1[] =
     "  float4 llc3;   // ... x a light's radius (its shadows' softness), yz its layer's size, w 1 with the characters' map standing for all of them (no capsules); llc2.w 1 with the layer (fx_elc's input 8)\n"
     "  float4 lcol[24];  // ... the zone's own lights' colours, w how far each reaches\n"
     "  float4 lsm[10];   // ... the characters' shadow map's squares (input 11, lamp_maps): its light * 16 + its character + 1, 0 none; the fraction its strength\n"
+    SNOW_U_HLSL
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -6597,7 +6599,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
      * brightness (1 at 0.12), so a lamp still shows on dark ground; what it gives always falls as the surface does. It was multiplied by
      * what Dark interiors had taken off the scene instead, and a cave whose shading is baked, which that takes little off,
      * grew brighter the darker it was set (Crawlers' Nest, 2026-12-01: 75 to 124 of 255) */
-    "  if (u.llc2.w > 0.0) add += light_layer(rp, dist) * (s * pow(0.12 / clamp(b, 0.03, 1.0), 0.4) + u.llc2.y);\n"
+    "  if (u.llc2.w > 0.0) add += light_ease(light_layer(rp, dist) * (s * pow(0.12 / clamp(b, 0.03, 1.0), 0.4) + u.llc2.y), c.rgb + add);\n"
     "  if (dbg) return float4(saturate(e + add), c.a);\n"
     "  return float4(c.rgb + add, c.a);\n"
     "}\n"
@@ -6724,7 +6726,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     /* the reflections' layer, at the occlusion's size (u.size.zw): the reflected colour times its weight, plus the sun's glint
      * (rgb), the weight in a: laid over as c * (1 - a) + rgb. The floor: a wet surface, more mirror-like the lower it's seen
      * from (Fresnel), and darker materials more than pale ones */
-    "float4 fx_ssr(FO i) : SV_Target {\n"
+    SNOW_PROTO_HLSL "float4 fx_ssr(FO i) : SV_Target {\n"
     "  float2 px = floor(u.vp.xy + i.uv * u.vp.zw) + 0.5;\n"
     "  float z = view_z(texel(0, int2(px)).r);\n"
     "  if (z == 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n"
@@ -6799,6 +6801,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     /* (seen at the lowest angles, where it's most a mirror: a cut at 0.05, about 3 degrees, left the far floor bare from a low
      * camera, a line across it that came nearer as the camera went down) */
     "  if (!(flat_ > 0.0 && NoV > 0.002)) return float4(0.0, 0.0, 0.0, 0.0);\n"
+    SNOW_REFL_HLSL /* (no reflection under the settling snow: gfx_d3d12_snow_hlsl.h) */
     FLOOR_NORMAL_HLSL /* (gfx_d3d12_wet_hlsl.h: the smooth normal from here on) */
     "  flat_ *= smoothstep(0.002, 0.012, NoV);\n"
     "  float k = ign(px, u.refl2.w);\n"
@@ -7294,6 +7297,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  float4 c = texel(6, px);\n"
     "  int dbg = int(u.grade.w);\n"
     "  float z = view_z(texel(2, px).r);\n"
+    SNOW_COAT_HLSL /* (the settling snow, under the occlusion, the shadows and the fog: gfx_d3d12_snow_hlsl.h) */
     "  float3 os = float3(1.0, 1.0, 1.0);\n"
     "  if (u.ao.y > 0.0 || u.shadow.x > 0.0 || u.smap.x > 0.0) os = ao_at(1, i.uv, z * u.hand.x);\n"
     /* what glows (a lamp's glass, a lit doorway: near white in a colour) is light, not a surface: the occlusion leaves it, as
@@ -7345,7 +7349,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "    pm = lerp(1.0 - u.plight2.w, 1.0, pm);\n"
     "  }\n"
     GFX_FX_NM_SHADOW_HLSL /* the bumps' sun light taken off where the shadows have the sun blocked (gfx_pom.h) */
-    "  c.rgb *= lerp(1.0, o, u.ao.y) * (sun + pl) * pm;\n"
+    "  c.rgb *= lerp(1.0, o, u.ao.y * (1.0 - snowk)) * (sun + pl * snow_pl(c.rgb, pl, snowk)) * pm;\n"
     /* the cel look's bands on the world (the sky's gradient stays), then its lines, under the fog */
     "  if (z != 0.0 && u.toon2.y > 0.0) c.rgb = band(c.rgb);\n"
     "  if (u.toon.x > 0.0) {\n"
@@ -7438,7 +7442,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  c.rgb = moon_grade(post_grade(c.rgb));\n"
     "  return c;\n"
     "}\n";
-static const char FX_HLSL_3[] = FX_LAMP_HLSL /* (gfx_d3d12_lamp_hlsl.h: the lamps' and the spells' light, fx_lamp and fx_lampb) */
+static const char FX_HLSL_3[] = SNOW_FUNCS_HLSL FX_LAMP_HLSL /* (gfx_d3d12_lamp_hlsl.h: the lamps' and the spells' light, fx_lamp and fx_lampb) */
     /* VanaCore's DLSS inputs, at (0, 0) of targets the size of the scene's viewport (input 0 the scene's depth):
      * the depth as it is, and each pixel's motion, in render pixels to where it was the frame before - the
      * camera's alone, through its view and projection then (u.reproj); the sky's as if far off. With dlss_motion
@@ -7963,7 +7967,8 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (outline_grass): share of the lines' strength, width, threshold, fade */
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4]; // cppcheck-suppress unusedStructMember ; the lamp lights (the same; lsm: LAMP_TILES / 4)
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; the lamp lights (the same; lsm: LAMP_TILES / 4)
+        snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4]; /* the settling snow (snow_coat_u, gfx_d3d12_snow_hlsl.h) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -8948,7 +8953,7 @@ static int nout_wanted(const GfxDraw* d)
     if (g_fxs.fx == 0.0f || !gfx_nmap_lit(&d->fs, g_fxs.normalmap) || g_rt_face || g_rt_level || !depth_attachment())
         return 0;
     if (!(g_fxs.normalmap_refl >= 0.5f && g_fxs.refl > 0.0f) && !(g_fxs.normalmap_fx >= 0.5f) &&
-        !gfx_pom_refl_on(&d->fs, g_fxs.refl, g_fxs.pom, g_fxs.pom_refl))
+        !gfx_pom_refl_on(&d->fs, g_fxs.refl, g_fxs.pom, g_fxs.pom_refl, g_snow_relief))
         return 0;
     if (d->fs.prog)
         return d->vs.prog != 0;
@@ -16100,6 +16105,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
             }
         }
         gfx_watch_value("reflections: the rain's wetness", u.rain[0]);
+        snow_coat_u(&u, s); /* the settling snow (gfx_d3d12_floors.h) */
         gfx_watch_value("occlusion: strength (eased in)", u.ao[1]);
         /* few samples a frame, more noise: the bounce light's smoothing reaches twice as far apart (u.bounce.z) and its history
          * weighs more (fx_gitemp) the fewer there are */
@@ -16570,7 +16576,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
                 comp_in[9] = g_fx.smapv.srv, comp_n = 10;
             }
             /* ... or, for Render visual 19 with the stencil's mask, that, the eleventh; for 27, the far map itself */
-            if (use_cm && ((int)g_fxs.debug == 19 || u.rays[3] > 0.0f))
+            if (use_cm && cmask_in_comp(&u))
                 comp_in[10] = g_fx.cmask.srv, comp_n = 11;
             if ((int)g_fxs.debug == 27 && g_fx.smap.res)
             {

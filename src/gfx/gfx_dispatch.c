@@ -377,6 +377,8 @@ void gfx_scene_rain_mask(GfxTex* mask, float wet, float reflect, float puddles)
     g_backend->scene_rain_mask(mask, wet, reflect, puddles);
 }
 int gfx_scene_rain_mask_wanted(void) { return g_backend->scene_rain_mask_wanted(); }
+void gfx_scene_snow(float world, float chars, GfxTex* shelter, const float* at, const float* ents) { g_backend->scene_snow(world, chars, shelter, at, ents); }
+int gfx_scene_snow_prints(GfxTex* prints, GfxTex* paths, const float* at) { return g_backend->scene_snow_prints(prints, paths, at); }
 float gfx_seek_reach(float* stretch) { return g_backend->seek_reach(stretch); }
 int gfx_sun_record(const char* path, uint32_t max_mb) { return g_backend->sun_record(path, max_mb); }
 void gfx_glow(GfxTex* src, const float tint[4])

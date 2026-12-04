@@ -45,6 +45,8 @@ int d3d8_mover_box(int slot, float* box);
 void d3d8_set_focus(float x, float y, float z, int known);
 /* the characters and fixtures near the player, 4 floats each (vanacore_gfx_set_characters) */
 void d3d8_set_characters(const float* xyzr, unsigned count);
+/* ... and which of them are players, a byte each (vanacore_gfx_set_character_players; d3d8_snowprints.h) */
+void d3d8_set_character_players(const unsigned char* players, unsigned count);
 /* the zone's lines, count boxes of 8 floats (vanacore_gfx_set_zonelines), their colour and strength, style, glow,
  * the line's height, their size and how far their ends fade */
 void d3d8_set_zonelines(const float* boxes, uint32_t count, const float color[4], uint32_t style, int glow, float height,
@@ -139,7 +141,8 @@ void d3d8_set_weather(unsigned weather, int known);
 void d3d8_set_zone_weathers(uint32_t mask);
 /* [graphics] weather* (d3d8_weather.h): particles in the air in the weathers other than rain. amount: the kinds, in order fire (hot
  * spell, heat wave), earth (dust and sand storms), wind (wind, gales), ice (snow, blizzards), light (auroras, stellar glare), dark
- * (gloom, darkness), 0 none to 3; preview a weather (0x057's id) shown whatever the server's, -1 none */
+ * (gloom, darkness), 0 none to 3; preview a weather (0x057's id) shown whatever the server's, -1 none. settle: the snow
+ * builds up on the world and the characters while it falls (d3d8_snowfall.h) */
 #define WX_KINDS 6
 typedef struct WeatherSettings
 {
@@ -150,6 +153,12 @@ typedef struct WeatherSettings
     float wind;     /* its strength, times (0 still to 3) */
     int drift;      /* 1: the heading wanders some 45 degrees either side of wind_dir over minutes */
     int fixed;      /* 1: every weather blows along wind_dir; 0 each weather as it comes (and each zone) picks a heading of its own */
+    int settle;     /* weather.snow.settle: the falling snow settles (Direct3D 12) */
+    float cover, chars; /* ... how far it builds at most on the world and on the characters, 0 none to 1 */
+    float build, melt;  /* ... the seconds the world's takes to build in snow, and to thaw after */
+    float prints, prints_fill; /* ... the prints characters leave in it (d3d8_snowprints.h): how deep, 0 none to 1, and the seconds one takes to fill in */
+    float paths, paths_fill;   /* ... the paths they wear in it: how far toward bare, 0 none to 1, and the seconds untrodden until it lies whole again */
+    float relief;              /* ... on Stone Relief's paving: how much of the joints the snow leaves, 0 an even blanket to 1 */
 } WeatherSettings;
 void d3d8_set_weather_fx(const WeatherSettings* settings);
 /* A weather's look borrowed from another zone's files (d3d8_weather_look.h; vanacore_gfx.h VanaWeatherLook, field for field),

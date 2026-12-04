@@ -28,6 +28,25 @@ static void read_weather(When when)
     // weather.wind.fixed=1 blows every weather along weather.wind.direction; 0 (as made) each weather as it comes, and each
     // zone, picks a heading of its own
     wx.fixed = flag(L"weather.wind.fixed", false) ? 1 : 0;
+    // weather.snow.settle=0|1 (on by default; Direct3D 12 with the effects on): the snow that falls settles - a coat of snow builds
+    // up on the world's rocks, roofs and ledges and on players, NPCs and monsters where they're open to the sky, over
+    // weather.snow.build seconds (the characters' three times as fast), and thaws over weather.snow.melt once it stops.
+    // weather.snow.cover and weather.snow.chars (0 none to 1): how far it builds on the world and on the characters
+    wx.settle = flag(L"weather.snow.settle", true) ? 1 : 0;
+    wx.settle_cover = number(L"weather.snow.cover", 1.0f, 0.0f, 1.0f);
+    wx.settle_chars = number(L"weather.snow.chars", 1.0f, 0.0f, 1.0f);
+    wx.settle_build = number(L"weather.snow.build", 90.0f, 5.0f, 3600.0f);
+    wx.settle_melt = number(L"weather.snow.melt", 120.0f, 5.0f, 3600.0f);
+    // weather.snow.prints (0 none to 1, 1 as made): players, NPCs and monsters leave prints in the settled snow as they walk, this
+    // deep; the snow fills one in again over weather.snow.prints.fill seconds (180). weather.snow.paths (0 none to 1): where many
+    // walk the snow wears thin, this far toward bare; it lies whole again weather.snow.paths.fill seconds (600) after the last step
+    wx.prints = number(L"weather.snow.prints", 1.0f, 0.0f, 1.0f);
+    wx.prints_fill = number(L"weather.snow.prints.fill", 180.0f, 5.0f, 3600.0f);
+    wx.paths = number(L"weather.snow.paths", 1.0f, 0.0f, 1.0f);
+    wx.paths_fill = number(L"weather.snow.paths.fill", 600.0f, 30.0f, 7200.0f);
+    // weather.snow.relief (0 an even blanket to 1, 0.7 as made): on Stone Relief's paving the snow lies on the stones and thins
+    // out down the joints between them, by a pattern in the world: drifted full in one stretch, the joints bare in the next
+    wx.relief = number(L"weather.snow.relief", 0.7f, 0.0f, 1.0f);
     // Randomise on zone in (weather.random, off; vana\weatherpreview.lua rolls at each zone-in, weather.random.chance percent
     // of the time): the roll's weather shown as a preview's is (a Weather preview picked wins), its particles times
     // weather.roll.amount, its wind times weather.roll.wind along weather.roll.dir. The weather.roll.* keys are this session's only
@@ -50,9 +69,9 @@ static void read_weather(When when)
     static bool said = false;
     if (!said || std::memcmp(&was, &wx, sizeof wx) != 0) {
         if (when != When::Quiet)
-            log::write(L"Graphics: the weathers %ls (fire %.2f, dust %.2f, wind %.2f, snow %.2f, light %.2f, dark %.2f; the wind %.0f degrees%ls, strength %.2f)%ls",
+            log::write(L"Graphics: the weathers %ls (fire %.2f, dust %.2f, wind %.2f, snow %.2f, light %.2f, dark %.2f; the wind %.0f degrees%ls, strength %.2f; snow %ls)%ls",
                        wx.on ? L"on" : L"off", wx.amount[0], wx.amount[1], wx.amount[2], wx.amount[3], wx.amount[4], wx.amount[5],
-                       wx.wind_dir, wx.fixed ? (wx.drift ? L" fixed, drifting" : L" fixed") : L" each weather's own", wx.wind, wx.preview >= 0 ? L", previewing one" : L"");
+                       wx.wind_dir, wx.fixed ? (wx.drift ? L" fixed, drifting" : L" fixed") : L" each weather's own", wx.wind, wx.settle ? L"settles" : L"doesn't settle", wx.preview >= 0 ? L", previewing one" : L"");
         was = wx, said = true;
     }
     vanacore_gfx_set_weather_fx(&wx);

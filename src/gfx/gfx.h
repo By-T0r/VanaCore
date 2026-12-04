@@ -604,6 +604,20 @@ void gfx_scene_floors(GfxTex* id, GfxTex* depth, int state);
  * there. _wanted: whether anything would read it */
 void gfx_scene_rain_mask(GfxTex* mask, float wet, float reflect, float puddles);
 int gfx_scene_rain_mask_wanted(void);
+/* the settling snow this frame (d3d8_snowfall.h): how far it has built on the world and on the characters (each 0 none to 1),
+ * and the rain's shelter map (NULL none) with at its corner's x, its reference height, its corner's z and its width in world
+ * units, then what the world's lit draws keep of the game's ambient and of its sun's or moon's light (Night: night_light)
+ * and weather.snow.relief (at[7] in all);
+ * ents the GFX_SNOW_ENTS characters nearest the camera, 4 floats each (NULL none): its x and z in the world, its own snow
+ * (what it shed while it moved is off it), its body's radius. A character that is none of them has the common `chars`. Direct3D
+ * 12's composite lays the coat (gfx_d3d12_snow_hlsl.h); called each scene, 0 and 0 with none */
+#define GFX_SNOW_ENTS 16
+void gfx_scene_snow(float world, float chars, GfxTex* shelter, const float* at, const float* ents);
+/* ... and the prints characters left in it and the paths they wore (d3d8_snowprints.h): the two maps (NULL none of that) with
+ * at[5] the shown middle's x and z in the world, the prints' clock and the paths' in ticks, and how much of the snow a bare
+ * path loses (0 to 1). Returns 1 where the back end lays them (Direct3D 12 with the effects on), else 0 and nobody keeps a
+ * map; called with NULLs to ask */
+int gfx_scene_snow_prints(GfxTex* prints, GfxTex* paths, const float* at);
 int gfx_scene_floors_wanted(void);
 /* The zone's collision as a bounding-volume tree (rtbvh.h; `bytes` of it, the triangles from `node_bytes`) for the ray-traced
  * reflections (Direct3D 12, [graphics.effects] refl_rt): kept in a buffer the reflection shader walks. NULL or 0: let the last go */

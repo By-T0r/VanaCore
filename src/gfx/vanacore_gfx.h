@@ -84,6 +84,9 @@ unsigned vanacore_gfx_occl_gen(void);
  * at [graphics.effects] elight_actor's share (GfxDraw.el_lantern 3); one on a fixture, nearer it than any character, as
  * any other. */
 void vanacore_gfx_set_characters(const float* xyzr, unsigned count);
+/* ... and which of them are player characters, one byte each (1: a player; 0 an NPC, a monster, a pet, a trust, a fixture),
+ * after each vanacore_gfx_set_characters: only players wear paths in the settled snow (weather.snow.paths). */
+void vanacore_gfx_set_character_players(const unsigned char* players, unsigned count);
 /* The zone's own lights and effects (core/zonelights.cpp, its DAT), for the lamp lights ([graphics.effects] elight_lamp): `count`
  * lights of 8 floats - where it is in the world as the game draws it, how far the game has it reach, its colour, its power now
  * (0 out) - and where each of `nplaces` other effects of the zone's is (3 floats). Copied. */
@@ -408,7 +411,8 @@ void vanacore_gfx_set_weather(unsigned weather, int known);
 void vanacore_gfx_set_zone_weathers(uint32_t mask);
 /* [graphics] weather* (graphics_weather.h): VanaCore's weathers other than rain (d3d8_weather.h), particles in the air - on (weather),
  * how much of each kind (0 none to 3: fire's embers, earth's dust, wind's leaves, ice's snow, light's motes, dark's ash), and
- * preview (0x057's id shown whatever the weather, -1 none; this session only) */
+ * preview (0x057's id shown whatever the weather, -1 none; this session only). settle: the snow that falls builds up on the
+ * world and the characters open to the sky and thaws after (weather.snow.settle; Direct3D 12, d3d8_snowfall.h) */
 typedef struct VanaWeather
 {
     int on;
@@ -418,6 +422,12 @@ typedef struct VanaWeather
     float wind;     /* its strength, times (weather.wind.strength, 0 still to 3) */
     int drift;      /* 1: the heading wanders some 45 degrees either side of wind_dir (weather.wind.drift) */
     int fixed;      /* 1: every weather blows along wind_dir; 0 each new weather picks its own (weather.wind.fixed) */
+    int settle;     /* weather.snow.settle */
+    float settle_cover, settle_chars; /* how far it builds at most, 0 none to 1: the world (weather.snow.cover), the characters (weather.snow.chars) */
+    float settle_build, settle_melt;  /* seconds to build on the world while it snows (weather.snow.build) and to thaw after (weather.snow.melt) */
+    float prints, prints_fill;        /* the prints characters leave in it: how deep, 0 none to 1 (weather.snow.prints), and the seconds one takes to fill in (weather.snow.prints.fill) */
+    float paths, paths_fill;          /* the paths they wear in it: how far toward bare, 0 none to 1 (weather.snow.paths), and the seconds untrodden until it lies whole again (weather.snow.paths.fill) */
+    float relief;                     /* on Stone Relief's paving: how much of the joints between the stones the snow leaves, 0 an even blanket to 1 (weather.snow.relief) */
 } VanaWeather;
 void vanacore_gfx_set_weather_fx(const VanaWeather* settings);
 /* a weather's look borrowed from another zone's files (core/weatherlook.cpp), each frame, for a weather the zone has none of:

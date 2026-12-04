@@ -125,6 +125,8 @@ static uint32_t g_water_kept_n; /* of them, kept for the water pass (d3d8_water.
 static void water_pass(GfxTex* color, GfxTex* depth, const GfxScene* s);
 static void rain_pass(GfxTex* color, GfxTex* depth, const GfxScene* s);
 static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s); /* d3d8_weather.h: snow, dust, leaves, embers... */
+static void snowfall_pass(const GfxScene* s); /* d3d8_snowfall.h: the snow that settles */
+static void snowprints_lost(void); /* d3d8_snowprints.h: the prints in it, their map's texture */
 static void grab_present(void), grab_lost(void); /* d3d8_grab.h: the game's screen-grab particles */
 static void look_fog(GfxDraw* d);   /* d3d8_weather_look.h: a borrowed weather's fog */
 static void look_light(GfxDraw* d); /* ... and light */
@@ -3638,6 +3640,7 @@ void d3d8_device_lost(void)
     grab_lost();
     floors_device_lost();
     snow_device_lost();
+    snowprints_lost();
     birds_device_lost();
     zonemesh_device_lost();
     kerb_lost();
@@ -4318,6 +4321,7 @@ static void scene_finish(const char* why)
         birds_scene(g_scene.rt, g_grass_depth, &g_scene.s); /* MassBirds over the water, under the rain (birds.c) */
         rain_pass(g_scene.rt, g_grass_depth, &g_scene.s);  /* VanaCore's rain over it all (d3d8_rain.h) */
         weather_pass(g_scene.rt, g_grass_depth, &g_scene.s); /* ... and its other weathers (d3d8_weather.h) */
+        snowfall_pass(&g_scene.s); /* ... the snow settled on the world and the characters, for the effects to lay (d3d8_snowfall.h) */
         gfx_scene_done(g_scene.rt, &g_scene.s);
         g_scene.world_done = 1;
         g_scene.tr_why = why[0] == 's' && why[1] == 'w' ? 'w' : why[0], g_scene.tr_draws = g_scene.draws;
@@ -5839,6 +5843,7 @@ static void grass_hook(const GfxDraw* d, uint32_t prim, uint32_t count, uint32_t
 #include "d3d8_water.h" /* VanaCore's water: what it is (water_tile_shape, water_model), its draws (water_draw, water_shade) and its pass (water_pass) */
 #include "d3d8_rain.h" /* VanaCore's rain: the streaks, splashes and shelter (rain_pass) */
 #include "d3d8_weather.h" /* VanaCore's other weathers: snow, dust, leaves, embers, motes, ash (weather_pass) */
+#include "d3d8_snowfall.h" /* ... and the snow settling on the world and the characters (snowfall_pass) */
 #include "d3d8_weather_look.h" /* a weather's sky, fog and light borrowed from another zone's files (look_fog, look_light) */
 
 /* The game's own character shadow (Config > Shadows): the character drawn into a render target of the game's, then that

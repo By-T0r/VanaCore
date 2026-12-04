@@ -44,10 +44,11 @@ static inline void gfx_nmap_key(GfxVsKey* vs, GfxFsKey* fs, float normalmap, flo
 }
 
 /* the reflections kept out of the joints (pom_refl under 1; GFX_FX_POM_REFL_HLSL, Direct3D 12): the paving's draw in the detail
- * target (gfx_d3d12.c nout_begin) has the parallax too, and says how deep in the stones each pixel is */
-static inline int gfx_pom_refl_on(const GfxFsKey* fs, float refl, float pom, float pom_refl)
+ * target (gfx_d3d12.c nout_begin) has the parallax too, and says how deep in the stones each pixel is. For the settling snow
+ * as well, while it lies (`snow`: weather.snow.relief, gfx_d3d12_snow_hlsl.h snow_relief), reflections or none */
+static inline int gfx_pom_refl_on(const GfxFsKey* fs, float refl, float pom, float pom_refl, float snow)
 {
-    return fs->pom && refl > 0.0f && pom >= 0.5f && pom_refl < 1.0f;
+    return fs->pom && pom >= 0.5f && ((refl > 0.0f && pom_refl < 1.0f) || snow > 0.0f);
 }
 
 /* the back ends' FxSettings fields and settings-table entries for them */

@@ -471,7 +471,9 @@ static void cover_update(float x, float y, float z)
     const float cx = g_cover.ox + COVER_N * COVER_CELL * 0.5f, cz = g_cover.oz + COVER_N * COVER_CELL * 0.5f;
     if (g_cover.row >= COVER_N && (!g_cover.ready || fabsf(x - cx) > COVER_MOVE || fabsf(z - cz) > COVER_MOVE || fabsf(y - g_cover.oy) > COVER_ROOF))
     {
-        g_cover.nx = x - COVER_N * COVER_CELL * 0.5f, g_cover.nz = z - COVER_N * COVER_CELL * 0.5f, g_cover.ny = y;
+        /* (on the cells' own grid: a map laid a part of a cell aside from the last casts at other points, and what lies at
+         * a roof's edge - the settling snow's coat most of all - jumps each time the map moves) */
+        g_cover.nx = (floorf(x / COVER_CELL) - COVER_N * 0.5f) * COVER_CELL, g_cover.nz = (floorf(z / COVER_CELL) - COVER_N * 0.5f) * COVER_CELL, g_cover.ny = y;
         g_cover.row = 0;
     }
     if (g_cover.row < COVER_N)
@@ -994,17 +996,31 @@ static void rain_particles_update(float dt, const float cam[3], float wind)
 
 /* the vertices: a fan of `seg` triangles round a centre (opaque) with a clear rim stretched `along` and `across`; v gets
  * seg * 3 vertices of x, y, z, colour */
+#define FAN_SEGS 16
 static void fan_emit(float* v, const float c[3], const float along[3], const float across[3], int seg, uint32_t cc, uint32_t cr)
 {
+    /* the rim's directions, kept for each count of segments: by cosf and sinf at every vertex's every axis a six-sided flake
+     * was 72 of them, and the snow's two layers 3 ms of a frame's CPU (Lower Jeuno, 2026-12-04) */
+    static float rim[FAN_SEGS + 1][FAN_SEGS + 1][2];
+    static uint8_t have[FAN_SEGS + 1];
+    if (seg < 1 || seg > FAN_SEGS)
+        return;
+    if (!have[seg])
+    {
+        for (int k = 0; k <= seg; ++k)
+            rim[seg][k][0] = cosf((float)k * 6.2831853f / (float)seg), rim[seg][k][1] = sinf((float)k * 6.2831853f / (float)seg);
+        have[seg] = 1;
+    }
     for (int k = 0; k < seg; ++k)
     {
-        const float a0 = (float)k * 6.2831853f / (float)seg, a1 = (float)(k + 1) * 6.2831853f / (float)seg;
+        const float* r0 = rim[seg][k];
+        const float* r1 = rim[seg][k + 1];
         float* o = &v[k * 12];
         for (int a = 0; a < 3; ++a)
         {
             o[a] = c[a];
-            o[4 + a] = c[a] + cosf(a0) * along[a] + sinf(a0) * across[a];
-            o[8 + a] = c[a] + cosf(a1) * along[a] + sinf(a1) * across[a];
+            o[4 + a] = c[a] + r0[0] * along[a] + r0[1] * across[a];
+            o[8 + a] = c[a] + r1[0] * along[a] + r1[1] * across[a];
         }
         memcpy(&o[3], &cc, 4), memcpy(&o[7], &cr, 4), memcpy(&o[11], &cr, 4);
     }

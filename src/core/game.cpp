@@ -283,7 +283,7 @@ unsigned entity_index_by_id(std::uint32_t id)
     return 0;
 }
 
-unsigned entity_places(float* out, unsigned most, float within)
+unsigned entity_places(float* out, unsigned most, float within, unsigned char* players)
 {
     resolve();
     if (g_entities == 0 || g_entity_count == 0 || most == 0)
@@ -309,6 +309,8 @@ unsigned entity_places(float* out, unsigned most, float within)
         const std::uint32_t render = get<std::uint32_t>(raw, kRenderFlags);
         if (raw[kType] <= 1 && ((render & 0x200) == 0 || (render & 0x4000) != 0))
             continue;
+        if (players)
+            players[n] = index >= 0x400 && index < 0x700; // the player characters' slots (their pets and trusts are above)
         float* at = out + n++ * 4;
         at[0] = get<float>(raw, kX), at[1] = get<float>(raw, kZ), at[2] = get<float>(raw, kY);
         if (raw[kType] > 1) { // a fixed model or a door: a home point, a waypoint, a streetlamp

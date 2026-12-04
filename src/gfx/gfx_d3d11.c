@@ -2506,7 +2506,8 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (gfx_grass_lines) */
         rtx[4], rbf[4], // cppcheck-suppress unusedStructMember ; Direct3D 12's ray-traced reflections' blur and relief fade: 0 here
         slc[4], slight[GFX_SPELL_LIGHTS][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's spell lights (elight_spell): 0 here
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's lamp lights (elight_lamp): 0 here
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's lamp lights (elight_lamp): 0 here
+        snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's settling snow (gfx_d3d12_snow_hlsl.h): 0 here
 } FxU;
 
 /* the sun's shadow map: 32-bit depth, read through its view */
@@ -2865,6 +2866,9 @@ static char* fx_source(void)
         "#define LIFT_AT(px) flift.Load(int3(int2(px), 0)).rgb\n"
         /* (the rain's wet ground's mask is Direct3D 12's: none, u.rain.w 0) */
         "#define RAIN_AT(px) float4(0.0, 0.0, 0.0, 0.0)\n"
+        "#define SNOW_MAP(c) float4(1.0, 1.0, 0.0, 0.0)\n" /* (the settling snow's shelter map: Direct3D 12's, u.snow 0) */
+        "#define SNOWP_AT(c) float4(0.5, 0.0, 0.0, 0.0)\n" /* (... and the map of the prints in it) */
+        "#define SNOWQ_AT(c) float4(0.0, 0.0, 0.0, 0.0)\n" /* (... and of the paths worn in it) */
         "SamplerState fsmp : register(s0);\n"
         "SamplerComparisonState fcmp : register(s1);\n";
     /* k is a literal wherever these are used: each folds to the one texture */
@@ -5554,6 +5558,8 @@ void gfx_scene_rt_geometry(const void* data, uint32_t bytes, uint32_t node_bytes
 }
 void gfx_scene_rain_mask(GfxTex* mask, float wet, float reflect, float puddles) { (void)mask, (void)wet, (void)reflect, (void)puddles; }
 int gfx_scene_rain_mask_wanted(void) { return 0; }
+void gfx_scene_snow(float world, float chars, GfxTex* shelter, const float* at, const float* ents) { (void)world; (void)chars; (void)shelter; (void)at; (void)ents; }
+int gfx_scene_snow_prints(GfxTex* prints, GfxTex* paths, const float* at) { (void)prints; (void)paths; (void)at; return 0; }
 
 /* the shadows' record is Direct3D 12's (gfx_sun_record.h) */
 int gfx_sun_record(const char* path, uint32_t max_mb)

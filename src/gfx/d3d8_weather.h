@@ -16,7 +16,7 @@
  * It is no file of its own. */
 #pragma once
 
-static WeatherSettings g_wx_set = { 1, { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }, -1, 40.0f, 1.0f, 1, 0 };
+static WeatherSettings g_wx_set = { 1, { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }, -1, 40.0f, 1.0f, 1, 0, 1, 1.0f, 1.0f, 90.0f, 120.0f, 1.0f, 180.0f, 1.0f, 600.0f };
 
 void d3d8_set_weather_fx(const WeatherSettings* settings)
 {
@@ -224,6 +224,7 @@ static void wx_draw(const GfxScene* s, const float* v, uint32_t n, int add)
     d.pipe.blend = 1, d.pipe.src = 5, d.pipe.dst = add ? 2 : 6, d.pipe.op = 1;
     d.depth.zenable = 1, d.depth.zwrite = 0, d.depth.zfunc = 4;
     d.cull = 1, d.fill = 3;
+    d.rain_fx = 1; /* (as the rain's drops, refl_no_rain: flakes and dust are no part of the reflections' effects) */
     gfx_draw(&d);
 }
 
@@ -262,6 +263,24 @@ static void wx_light(const GfxScene* s, float out[3])
         out[i] = k * (0.85f + 0.15f * (lum > 1e-3f ? saturate_f(s->fogcolor[i] / lum) : 1.0f));
 }
 
+/* a sine good to a part in a thousand, for what a flake's sway and twinkle ask (sinf and cosf for each of five thousand
+ * flakes were a millisecond of the frame's CPU, Lower Jeuno 2026-12-04): a parabola over each half turn, rounded off */
+static float wx_sin(float x)
+{
+    x *= 0.15915494f; /* turns */
+    x -= (float)(int)x;
+    if (x < 0.0f)
+        x += 1.0f;
+    if (x >= 0.5f)
+        x -= 1.0f;
+    const float y = x * (8.0f - 16.0f * fabsf(x));
+    return y * (0.775f + 0.225f * fabsf(y));
+}
+
+/* the view's reach across and up at a yalm's depth, and which way its depth runs (weather_pass, from the scene's projection):
+ * a flake outside the view is moved and not laid */
+static float g_wx_view[3] = { 1.0f, 1.0f, 1.0f };
+
 /* one layer moved and laid into v: its count by how much of the kind is in the air. Returns the vertices */
 static uint32_t wx_layer(float* v, uint32_t room, int k, int li, float dt, float t, const float* inv, const float light[3])
 {
@@ -295,8 +314,8 @@ static uint32_t wx_layer(float* v, uint32_t room, int k, int li, float dt, float
         WxPart* q = &pool->part[i];
         const float ph = q->seed * 6.2831853f;
         const float fall = l->fall * (1.0f + l->fall_jit * (q->s2 * 2.0f - 1.0f));
-        const float vel[3] = { wind[0] * (0.8f + 0.4f * q->s2) + l->sway * sinf(t * (0.7f + q->s2) + ph), fall,
-                               wind[1] * (0.8f + 0.4f * q->s2) + l->sway * cosf(t * (0.6f + q->seed) + ph * 1.7f) };
+        const float vel[3] = { wind[0] * (0.8f + 0.4f * q->s2) + l->sway * wx_sin(t * (0.7f + q->s2) + ph), fall,
+                               wind[1] * (0.8f + 0.4f * q->s2) + l->sway * wx_sin(t * (0.6f + q->seed) + ph * 1.7f + 1.5707963f) };
         q->p[0] = wx_wrap(q->p[0] + vel[0] * dt, eye[0], l->reach);
         q->p[1] = wx_wrap(q->p[1] + vel[1] * dt, eye[1], l->height);
         q->p[2] = wx_wrap(q->p[2] + vel[2] * dt, eye[2], l->reach);
@@ -307,8 +326,14 @@ static uint32_t wx_layer(float* v, uint32_t room, int k, int li, float dt, float
         a *= 1.0f - saturate_f((fabsf(dy) - l->height * 0.75f) / (l->height * 0.25f));
         a *= saturate_f((dist - 0.4f) / (0.6f + l->size * 2.0f)); /* none on the lens */
         if (l->twinkle > 0.0f)
-            a *= 1.0f - l->twinkle * (0.5f + 0.5f * sinf(t * l->rate * (0.6f + 0.8f * q->s2) * 6.2831853f + ph));
+            a *= 1.0f - l->twinkle * (0.5f + 0.5f * wx_sin(t * l->rate * (0.6f + 0.8f * q->s2) * 6.2831853f + ph));
         if (a < 0.004f)
+            continue;
+        /* (out of the view, by a margin its size and its streak fit in: over half the box round the camera is, and each was
+         * asked its roof and laid, 18 vertices a flake) */
+        const float zv = (dx * inv[8] + dy * inv[9] + dz * inv[10]) * g_wx_view[2], margin = 1.5f + 4.0f * l->size;
+        if (zv < -margin || fabsf(dx * inv[0] + dy * inv[1] + dz * inv[2]) > (zv + margin) * g_wx_view[0] + margin ||
+            fabsf(dx * inv[4] + dy * inv[5] + dz * inv[6]) > (zv + margin) * g_wx_view[1] + margin)
             continue;
         const float roof = cover_at(q->p[0], q->p[2], eye[1], 0);
         if (roof < COVER_SKY && q->p[1] > roof - COVER_EPS) /* under a roof: none */
@@ -359,6 +384,8 @@ static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s)
     float light[3];
     wx_light(s, light);
     const float t = (float)g_wx_clock;
+    g_wx_view[0] = s->proj[0] != 0.0f ? 1.0f / fabsf(s->proj[0]) : 1e9f, g_wx_view[1] = s->proj[5] != 0.0f ? 1.0f / fabsf(s->proj[5]) : 1e9f;
+    g_wx_view[2] = s->proj[11] < 0.0f ? -1.0f : 1.0f;
     uint32_t n = 0, n_add = 0;
     for (int pass = 0; pass < 2; ++pass)
     {

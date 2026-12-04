@@ -6,6 +6,8 @@
 /* the rain's reflection on the characters (GfxScene.rain_sheen, the frame before's: the characters' draws, which write the bit,
  * come before this frame's is known), fx_ssr's u.rays.w */
 static float g_fx_rain;
+/* the settling snow this frame, the world's and the characters' together (gfx_scene_snow): told apart by the mask (fx_comp) */
+static float g_fx_snow;
 
 #ifdef VANACORE
 /* Whether fx_ssr takes the characters' mask as its input 10: while the rain's reflection is on them (rain: u.rays[3]), and with the
@@ -14,6 +16,13 @@ static float g_fx_rain;
 static int cmask_in_ssr(float rain)
 {
     return rain > 0.0f || (g_fxs.refl > 0.0f && g_fxs.refl_rt >= 2.0f);
+}
+
+/* Whether the composite takes the characters' mask as its input 10: Render visual 19, the rain's sheen on them, and the settling
+ * snow, which lies on a character by its facing alone and on the world by a pattern laid in it (gfx_d3d12_snow_hlsl.h) */
+static int cmask_in_comp(const FxU* u)
+{
+    return (int)g_fxs.debug == 19 || u->rays[3] > 0.0f || u->snow[0] + u->snow[1] > 0.0f;
 }
 
 /* Whether the characters are told from the world by the stencil (CHAR_STENCIL, written by their draws): something asks for it
@@ -26,7 +35,7 @@ static int cmask_usable(const GfxTex* ds)
 {
     return ds && ds->has_stencil && !g_game_stencil &&
            ((g_fxs.ao > 0.0f && (g_fxs.ao_chars != 1.0f || g_fxs.ao_soft_chars > 0.0f)) || g_fxs.gi > 0.0f || g_aura_on ||
-            g_fxs.sun > 0.0f || (int)g_fxs.debug == 19 || g_fx_rain > 0.0f || cmask_in_ssr(0.0f)) &&
+            g_fxs.sun > 0.0f || (int)g_fxs.debug == 19 || g_fx_rain > 0.0f || g_fx_snow > 0.0f || cmask_in_ssr(0.0f)) &&
            InterlockedCompareExchange(&g_fx.state, 2, 2) == 2 && g_fx.pso[FX_CMASK];
 }
 

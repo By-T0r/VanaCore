@@ -39,7 +39,8 @@
     "  [branch] if (u.rain.w > 0.5) return tx2[(uint)u.rain.w - 1].Load(int3(px, 0));\n" \
     "  return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "}\n" \
-    "#define RAIN_AT(px) rain_at(int2(px))\n"
+    "#define RAIN_AT(px) rain_at(int2(px))\n" \
+    SNOW_SLOT_HLSL /* (gfx_d3d12_snow_hlsl.h: the shelter map for the settling snow, SNOW_MAP) */
 
 /* fx_ssr, after the character test (chr, flat_ the occlusion's openness): a wall wet in the rain (wz: the rain's mask is on,
  * the pixel doesn't face up; how open, its blue; dry under a roof), and either's factors, out */

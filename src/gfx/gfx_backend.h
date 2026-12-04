@@ -56,6 +56,8 @@
     X(void, scene_rt_geometry, (const void* data, uint32_t bytes, uint32_t node_bytes, int scene, uint32_t attr_at, GfxTex* const* tex, uint32_t ntex), (data, bytes, node_bytes, scene, attr_at, tex, ntex))      \
     X(void, scene_rain_mask, (GfxTex * mask, float wet, float reflect, float puddles), (mask, wet, reflect, puddles))  \
     X(int, scene_rain_mask_wanted, (void), ())                                                                         \
+    X(void, scene_snow, (float world, float chars, GfxTex * shelter, const float* at, const float* ents), (world, chars, shelter, at, ents))   \
+    X(int, scene_snow_prints, (GfxTex * prints, GfxTex* paths, const float* at), (prints, paths, at))                  \
     X(float, seek_reach, (float* stretch), (stretch))                                                                  \
     X(int, sun_record, (const char* path, uint32_t max_mb), (path, max_mb))                                            \
     X(void, glow, (GfxTex * src, const float* tint), (src, tint))                                                      \

@@ -127,6 +127,8 @@ bool Home::play()
         args += L" --ini \"servers\\" + s.id + L"\\vanacore.ini\"";
     else if (!s.accounts.empty() && _wcsicmp(s.accounts[s.account].file.c_str(), L"vanacore.ini") != 0)
         args += L" --ini \"" + s.accounts[s.account].file + L"\""; // (Retail's profile)
+    if (!s.accounts.empty() || !s.retail())
+        write_launch(server_ini(s), s.retail() ? s.accounts[s.account].user : s.name);
     struct Wipe { // (the password's in it)
         std::wstring& s;
         ~Wipe() { SecureZeroMemory(s.data(), s.size() * sizeof(wchar_t)); }

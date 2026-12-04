@@ -16,6 +16,7 @@
 #include <wincrypt.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cwchar>
 #include <cwctype>
 #include <deque>
@@ -421,6 +422,52 @@ void Home::use_server(int index)
     load_addons();
 }
 
+// The game's version as its install's patch.cfg has it: the last line of its first block (`file patch.txt { ... }`, a
+// line per update: "30261102_1 ..."). "" when that can't be read.
+static std::wstring game_version(const std::wstring& ffxi)
+{
+    if (ffxi.empty())
+        return {};
+    const HANDLE file = CreateFileW((ffxi + L"\\patch.cfg").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return {};
+    std::string text(64 * 1024, '\0');
+    DWORD got = 0;
+    const bool read = ReadFile(file, text.data(), static_cast<DWORD>(text.size()), &got, nullptr) != 0;
+    CloseHandle(file);
+    text.resize(read ? got : 0);
+    const std::size_t open = text.find("file patch.txt {");
+    const std::size_t close = open == std::string::npos ? open : text.find('}', open);
+    if (close == std::string::npos)
+        return {};
+    std::wstring version;
+    for (std::size_t at = text.find('\n', open); at != std::string::npos && at < close; at = text.find('\n', at + 1)) {
+        std::size_t end = at + 1;
+        while (end < close && (std::isdigit(static_cast<unsigned char>(text[end])) || text[end] == '_'))
+            ++end;
+        if (end - at - 1 >= 10 && end - at - 1 <= 16 && text[at + 9] == '_' && text[end] == ' ')
+            version.assign(text.begin() + at + 1, text.begin() + end);
+    }
+    return version;
+}
+
+// What the game is told about how it was started, in the settings file it starts with: [launch] profile (Retail's
+// profile's name, a private server's name) and ffxi.version (the install's). Windower addons get them from
+// get_windower_settings (profile_name, ffxi_version). One there's no value for is taken out; the file's written only
+// when a value has changed (a game may be running from it).
+void Home::write_launch(const std::wstring& file, const std::wstring& profile)
+{
+    const std::wstring version = game_version(install_.ffxi);
+    const std::pair<const wchar_t*, const std::wstring*> values[] = {{L"profile", &profile}, {L"ffxi.version", &version}};
+    for (const auto& [key, value] : values) {
+        wchar_t now[512] = {};
+        GetPrivateProfileStringW(L"launch", key, L"", now, 512, file.c_str());
+        if (*value != now)
+            set_in(file, L"launch", key, value->empty() ? nullptr : value);
+    }
+}
+
 // The account START uses; Retail's profile: its settings on the tabs too
 void Home::use_account(int index)
 {
@@ -456,6 +503,7 @@ void Home::make_shortcut(int index)
     const std::wstring path = std::wstring(desktop) + L"\\" + name + L".lnk";
     CoTaskMemFree(desktop);
     const std::wstring args = same(p.file, L"vanacore.ini") ? L"--retail" : L"--retail --ini \"" + p.file + L"\"";
+    write_launch(dir_ + L"\\" + p.file, p.user); // (the shortcut starts the game without the App)
     IShellLinkW* link = nullptr;
     IPersistFile* file = nullptr;
     bool made = false;

@@ -282,6 +282,7 @@ private:
     void use_account(int index);
     std::vector<std::wstring> settings_files(bool retail_install) const; // every server's (and Retail profile's) file
     void make_shortcut(int index);
+    void write_launch(const std::wstring& file, const std::wstring& profile);
     Server& current() { return servers_[server_]; }
     const Server& current() const { return servers_[server_]; }
     std::wstring server_ini(const Server& s) const; // its settings file, full path

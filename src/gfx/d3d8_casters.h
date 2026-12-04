@@ -45,13 +45,17 @@ static int late_mesh(const GfxDraw* d) { return d->prim != GFX_TRIANGLEFAN && (!
  * after them and back: by day the pool's darkening on the water came and went (Dragon's Aery, 2026-11-06). Its own: the zone's
  * pieces through the scene's camera (late_world) and the models round the camera from buffers the game keeps, fogged (the
  * water, a waterfall; not the effects, made each frame, which always come after them, nor the sky's layers, unfogged).
- * Fixed-function, with no stage past 5 (matrix 5 is free), blended as the composite's multiply carries over: over or onto */
+ * Fixed-function, with no stage past 5 (matrix 5 is free), blended as the composite's multiply carries over: over or onto,
+ * or taken off (REVSUBTRACT onto ONE: the dark pool under one of Al'Taieu's Auroral Updrafts, which showed dim through the
+ * fog or stark without it as the game's draw order put it before the effects or after them, 2026-12-04) */
 static void late_pool(GfxDraw* d, const GfxTex* c, const State* s, const GfxScene* sc)
 {
     const GfxElem* e = &d->vs.el[GFX_R_POSITION];
     const int kept = e->used && e->stream < GFX_NSTREAMS && d->buf[e->stream];
-    const int blend_ok = !d->pipe.blend || ((d->pipe.src == 2 || d->pipe.src == 5) && (d->pipe.dst == 2 || d->pipe.dst == 6) &&
-                                               d->pipe.op == 1); /* ONE or SRCALPHA onto ONE or INVSRCALPHA, ADD */
+    /* ONE or SRCALPHA onto ONE or INVSRCALPHA, ADD; or onto ONE, REVSUBTRACT (the frame less the draw) */
+    const int blend_ok = !d->pipe.blend || ((d->pipe.src == 2 || d->pipe.src == 5) &&
+                                               ((d->pipe.op == 1 && (d->pipe.dst == 2 || d->pipe.dst == 6)) ||
+                                                   (d->pipe.op == 3 && d->pipe.dst == 2)));
     if (!g_scene.world_done || c != g_scene.rt || d->vs.rhw || d->vs.prog || d->fs.prog || d->overlay || d->screen_fx ||
         d->vs.ntex > 5 || !blend_ok || !(late_world(d, c, s, sc) || (kept && (d->fs.fog || d->vs.fog_vertex))))
         return;
@@ -59,7 +63,8 @@ static void late_pool(GfxDraw* d, const GfxTex* c, const State* s, const GfxScen
         d->fs.pool = 1;
     /* ... and the height fog, which the composite laid over the draws before (gfx_height_fog: matrix 4, so no stage past 4).
      * The game's water layers come after the effects: unfogged, the sea stood out dark and sharp against the fogged shore, the
-     * fog the composite had laid on the seabed under it showing through its blended layer (2026-11-15) */
+     * fog the composite had laid on the seabed under it showing through its blended layer (2026-11-15). What a draw adds to
+     * the frame or takes off it (onto ONE) is thinned by the fog, as the fog hides it: 2 */
     if (d->vs.ntex <= 4 && gfx_height_fog(d->u.texm[4]))
         d->fs.hfog = !d->pipe.blend || (d->pipe.src == 5 && d->pipe.dst == 6) ? 1 : d->pipe.dst == 2 ? 2 : 3;
 }

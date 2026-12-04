@@ -203,7 +203,7 @@ local MOVED_PANELS = { ['Snow Trails'] = { 'mods', 2 }, ['Mass Grass'] = { 'mods
                        ['Water Shader'] = { 'mods', 4 }, -- (the Experimental page's till 2026-11-27)
                        ['Stone Relief (WIP)'] = { 'mods', 5 },
                        ['True Sky'] = { 'mods', 6 }, -- (2026-11-29)
-                       ['MassBirds'] = { 'mods', 7 } } -- (2026-12-04)
+                       ['Mass Birds'] = { 'mods', 7 } } -- (2026-12-04)
 -- the Game Options tab's sections shown on the Mods page instead, by their heading (after the Graphics tab's)
 local MOVED_OPTIONS = { ['Zones'] = true, ['Loading Screen'] = true, ['Sparkles'] = true }
 -- the pages showing them, which a Graphics preset reads too (preset_keys)
@@ -6628,7 +6628,7 @@ vana.events.on('command', function (e)
             elseif what == 'snow' then
                 st.sub[page.id] = 'Snow Trails' -- Mods at its Snow Trails
             elseif what == 'birds' then
-                st.sub[page.id] = 'MassBirds' -- Mods at its MassBirds
+                st.sub[page.id] = 'Mass Birds' -- Mods at its Mass Birds
             elseif what == 'loadscreen' then
                 st.sub[page.id] = 'Loading Screen' -- Mods at its Loading Screen
             end

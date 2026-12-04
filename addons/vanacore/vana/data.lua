@@ -1901,7 +1901,7 @@ end
 local TIPS = {}
 
 -- A slider with two pins (vana.lua's kind 'range', draw.lua M.range_slider), a least and a most: the settings <key>.min and
--- <key>.max, each flock (MassBirds) its own between them. Its parts are plain sliders, read, written and reset as one is; its
+-- <key>.max, each flock (Mass Birds) its own between them. Its parts are plain sliders, read, written and reset as one is; its
 -- tip is <key>'s. (M.pinned, not a local: M.rebuild is at LuaJIT's upvalue limit)
 function M.pinned(label, section, key, lo, hi, min, max, step, fmt)
     local function part(which, default)
@@ -1920,7 +1920,7 @@ function M.pinned(label, section, key, lo, hi, min, max, step, fmt)
     return row
 end
 
--- A choice of numbers as buttons (MassBirds' Swarm chance: a share kept 0 to 1): a value between them, typed in vanacore.ini,
+-- A choice of numbers as buttons (Mass Birds' Swarm chance: a share kept 0 to 1): a value between them, typed in vanacore.ini,
 -- lights the nearest (read's row.nearest)
 function M.nearest(row)
     row.nearest = true
@@ -3304,7 +3304,7 @@ TIPS.panels = {
     ['Water Shader'] = 'VanaCore\'s own moving water, with the bed showing through where it is shallow.',
     ['Mass Grass'] = 'Adds lots of grass and flowers on the ground. West Ronfaure so far.',
     ['Snow Trails'] = 'Footprints in the snow where characters walk. Shading only: the ground is not dug.',
-    ['MassBirds'] = 'Flocks of birds cross the sky from time to time: gulls, geese, birds of prey and now and then a swarm. None indoors.',
+    ['Mass Birds'] = 'Flocks of birds cross the sky from time to time: gulls, geese, birds of prey and now and then a swarm. None indoors.',
     ['True Sky'] = 'Moving clouds in place of the game\'s, as many and as dark as the weather makes them. DirectX 12.',
     ['Stone Relief (WIP)'] = 'Real depth in paved streets, kerbs where paving changes, and no seams between floor pieces. Its textures are a download from VanaStore; they show after a restart.',
     ['Colour grade'] = 'Changes the picture\'s colours and light, like a photo filter. On DirectX 12 it is applied last, over every other effect and after DLSS or FSR.',
@@ -5154,9 +5154,9 @@ local TABS = {
                 needs_dx(free(slider('Fill-in time', 'graphics', 'snow.fade', 120, 0, 600, 10, '%d s'), 0, 86400)),
                 needs_dx(slider('Sink into snow', 'graphics', 'snow.sink', 0, 0, 0.6, 0.02, '%.2f')),
                 needs_dx(toggle('Trails in sand', 'graphics', 'snow.sand', false)),
-                -- MassBirds (src/gfx/birds.c, src/core/birds_assets.cpp): flocks of the game's own bird (Eastern Adoulin's gull, read
+                -- Mass Birds (src/gfx/birds.c, src/core/birds_assets.cpp): flocks of the game's own bird (Eastern Adoulin's gull, read
                 -- from the player's files) crossing the sky round you from time to time ([graphics] birds, off by default)
-                needs_dx({ kind = 'header', text = 'MassBirds', section = 'graphics', key = 'birds',
+                needs_dx({ kind = 'header', text = 'Mass Birds', section = 'graphics', key = 'birds',
                            switch = { get = function () return tonumber(vana.config.get('graphics', 'birds') or '') == 1 end,
                                       set = function (on) vana.config.set('graphics', 'birds', on and '1' or '0') end } }),
                 callout('Experimental', 'Still being worked on. Expect it to change.', 'warning'),
@@ -5175,7 +5175,7 @@ local TABS = {
                 needs_dx(slider('Brightness', 'graphics', 'birds.brightness', 1, 0, 3, 0.05)),
                 needs_dx(toggle('Birds of prey', 'graphics', 'birds.circling', true)),
                 needs_dx(toggle('Fly at night', 'graphics', 'birds.night', false)),
-                -- (a VanaCore.Core.dll from before MassBirds has neither: the button does nothing, the line says so)
+                -- (a VanaCore.Core.dll from before Mass Birds has neither: the button does nothing, the line says so)
                 needs_dx(status('In the sky', function ()
                     if vana.graphics.birds_count == nil then
                         return 'needs a newer VanaCore'
@@ -7716,7 +7716,7 @@ local layers = {
         { 'Draw distance', 'graphics', 'drawdistance.enabled' },
         { 'Mass Grass', 'graphics', 'grass' },
         { 'Snow Trails', 'graphics', 'snow' },
-        { 'MassBirds', 'graphics', 'birds' },
+        { 'Mass Birds', 'graphics', 'birds' },
         { 'Water', 'graphics', 'water' },
         { 'Less shimmer', FX, 'filter' },
         { 'Bump mapping', 'graphics', 'bump' },

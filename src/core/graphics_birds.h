@@ -34,7 +34,7 @@ void apply_birds(When when)
     birds.night = flag(L"birds.night", false) ? 1 : 0;
     birds.log = flag(L"birds.log", false) ? 1 : 0;
     if ((birds.enabled != 0) != g_birds_on && when != When::Quiet)
-        log::write(birds.enabled ? L"Graphics: MassBirds on (birds)" : L"Graphics: MassBirds off (birds)");
+        log::write(birds.enabled ? L"Graphics: Mass Birds on (birds)" : L"Graphics: Mass Birds off (birds)");
     g_birds_on = birds.enabled != 0;
     vanacore_gfx_set_birds(&birds);
     birds_assets::apply(g_birds_on, g_dir); // the bird, read once (it waits for the game's folder: track_focus calls again)

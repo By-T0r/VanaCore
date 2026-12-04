@@ -1,6 +1,26 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.34
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.35
+
+### Changed
+- Settling snow: snow falls wherever the snow lies
+- Settling snow: snow found within 30 seconds of zoning in lies at once (was 10)
+- Settling snow: DIAGNOSTIC log lines for why the snow comes, thaws or stays away
+- Mass Birds: the name has a space
+- /vana: the Mods tab's sections are in A-Z order
+- MassBirds: Swarm chance is three buttons, Common, Normal and Rare
+- Weather: Settling snow lies in the weathers ticked for it, and only in snow zones if asked
+- Weather: Settling snow, with footprints and worn paths in it
+- Al'Taieu: the dark pool under an Auroral Updraft drawn with the fog, whatever the draw order
+- Height fog: the world's draws after the effects thicken below the camera only down to the fog's floor
+- HUD Manager: Status Icons has no empty Timers heading
+- Camera: Stick ramp-up time for the controller's camera stick
+- Graphics: Characters shown at once (the game's 50-model limit) and a frame rate to hold in crowds
+- True Font: a Japanese label's words laid in the whole label's box, so ユニティ情報 is its full size
+- Addon packages: a .vcaddon installs Ashita and Windower plugins too
+- MassBirds: flocks of the game's own gull cross the sky from time to time
+
+## 0.9.34
 
 ### Changed
 - Reflections: Reflect Effects draws the game's effects into its layer all at once (Eastern Adoulin's frame rate dip)

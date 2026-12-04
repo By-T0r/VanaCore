@@ -49,7 +49,7 @@ static void read_weather(When when)
     wx.relief = number(L"weather.snow.relief", 0.7f, 0.0f, 1.0f);
     // weather.snow.in.<weather>=0|1: the weathers the snow lies in. snow (snow and blizzards) and clouds, on as made, and off
     // as made: clear, sun, fog, wind (wind and gales), light (auroras, stellar glare), dark (gloom, darkness). In one that is
-    // not snow it lies on the world with nothing falling, and none settles on the characters. weather.snow.zones=1 (off as
+    // not snow, snow falls too and settles as in a snowfall (d3d8_weather.h wx_snow_too). weather.snow.zones=1 (off as
     // made): only in a zone whose own files have snow or blizzards, whatever the weather
     static const struct { const wchar_t* key; unsigned bits; bool as_made; } lies[8] = {
         {L"weather.snow.in.snow", 1u << 12 | 1u << 13, true}, {L"weather.snow.in.clear", 1u << 0, false},

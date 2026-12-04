@@ -95,6 +95,7 @@ static float g_wx_amt[WX_KINDS];    /* how much of each kind is in the air now, 
 static float g_wx_double[WX_KINDS]; /* 0 single to 1 double, eased with it */
 static float g_wx_heading[WX_KINDS]; /* each kind's wind, radians in the ground plane: picked as it comes (wx_tick) */
 static int g_wx_was_kind = -1, g_wx_was_zone = -1; /* the kind wanted last frame, and the zone */
+static int g_wx_was_snow;                          /* ... and snow beside it (wx_snow_too) */
 static double g_wx_clock;
 static uint64_t g_wx_last_ns;
 static uint32_t g_wx_seed = 0x2545F491u;
@@ -167,6 +168,17 @@ static float wx_wrap(float v, float c, float r)
     return v;
 }
 
+/* The settling snow is set to lie in this weather, one that is not snow (weather.snow.in.*, weather.snow.zones;
+ * d3d8_snowfall.h): then snow falls in it too, a snowfall's worth, beside whatever the weather's own kind is, in any zone.
+ * Snow lying under a sky nothing fell from read as a fault (2026-12-04: if snow is settled, the snow weather effect should
+ * be playing) */
+static int wx_snow_too(int weather)
+{
+    if (!g_wx_set.settle || weather < 0 || weather > 19 || wx_kind_of(weather) == 3 || !(g_wx_set.settle_in >> weather & 1u))
+        return 0;
+    return !g_wx_set.settle_zones || ((g_rain_zone_weathers & 0x80000000u) && (g_rain_zone_weathers & (1u << 12 | 1u << 13)));
+}
+
 /* the kinds eased toward the weather's, once a frame: in over 8 s, out over 6 */
 static void wx_tick(float dt)
 {
@@ -176,15 +188,18 @@ static void wx_tick(float dt)
      * keeps the one it had as it fades */
     if (kind >= 0 && (kind != g_wx_was_kind || g_rain_zone != g_wx_was_zone))
         g_wx_heading[kind] = wx_rand() * 6.2831853f;
-    g_wx_was_kind = kind, g_wx_was_zone = g_rain_zone;
+    const int snow = g_wx_set.on && wx_snow_too(weather); /* ... and snow beside it, where the settling snow lies */
+    if (snow && (!g_wx_was_snow || g_rain_zone != g_wx_was_zone))
+        g_wx_heading[3] = wx_rand() * 6.2831853f;
+    g_wx_was_kind = kind, g_wx_was_zone = g_rain_zone, g_wx_was_snow = snow;
     for (int k = 0; k < WX_KINDS; ++k)
     {
-        const int dbl = kind == k && (weather & 1);
-        const float want = kind == k ? g_wx_set.amount[k] * (dbl ? g_wx_kinds[k].more : 1.0f) : 0.0f;
+        const int is = kind == k || (k == 3 && snow), dbl = kind == k && (weather & 1);
+        const float want = is ? g_wx_set.amount[k] * (dbl ? g_wx_kinds[k].more : 1.0f) : 0.0f;
         const float rate = want > g_wx_amt[k] ? 1.0f / 8.0f : 1.0f / 6.0f;
         const float step = dt * rate * fmaxf(1.0f, fabsf(want - g_wx_amt[k]));
         g_wx_amt[k] += g_wx_amt[k] < want ? fminf(step, want - g_wx_amt[k]) : -fminf(step, g_wx_amt[k] - want);
-        if (kind == k)
+        if (is)
             g_wx_double[k] += ((dbl ? 1.0f : 0.0f) - g_wx_double[k]) * fminf(dt * 0.25f, 1.0f);
     }
 }

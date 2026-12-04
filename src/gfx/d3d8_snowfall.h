@@ -1,6 +1,7 @@
 /* VanaCore's settling snow ([graphics] weather.snow.settle, d3d8_set_weather_fx): while the weather the effects follow is snow
- * or blizzards (0x057's 12 and 13, or weather.preview's; weather.snow.in.* the weathers, weather.snow.zones snow zones only:
- * sf_lies), in a zone that has it, the snow that falls (d3d8_weather.h's ice kind)
+ * or blizzards (0x057's 12 and 13, or weather.preview's), in a zone that has it, or a weather it is set to lie in besides
+ * (weather.snow.in.*, weather.snow.zones snow zones only: snow falls in that too, d3d8_weather.h wx_snow_too), the snow that
+ * falls (d3d8_weather.h's ice kind)
  * builds up on what is open to the sky - the world's rocks, roofs, ledges and branches, and the players, NPCs and monsters - and
  * thaws once it stops. Here only how far it has built, 0 none to 1, and the hand-over each scene (gfx_scene_snow): the coat
  * itself is laid by Direct3D 12's composite (gfx_d3d12_snow_hlsl.h), where the surfaces' own normals and the characters' mask
@@ -27,7 +28,6 @@ static float g_sf_since; /* seconds in this zone */
 #define SF_SHAKE 1.2f /* seconds a moving character takes to shed its snow */
 #define SF_REST 0.5f  /* seconds stood still before it settles on them again */
 #define SF_MOVES 0.5f /* yalms a second: slower is standing */
-#define SF_LIE 20.0f  /* seconds the world's takes to come in a weather it lies in with none falling (sf_lies) */
 
 typedef struct
 {
@@ -93,16 +93,17 @@ static void sf_chars_near(float cx, float cz, float cap, float out[GFX_SNOW_ENTS
     }
 }
 
-/* it snows: what wx_tick eases the flakes toward */
+/* it snows: what wx_tick eases the flakes toward - the weather's own, or snow beside a weather the snow is set to lie in */
 static int sf_snowing(void)
 {
     const int weather = wx_weather();
-    return g_wx_set.on && weather >= 0 && wx_zone_has(weather) && wx_kind_of(weather) == 3 && g_wx_set.amount[3] > 0.0f;
+    return g_wx_set.on && weather >= 0 && g_wx_set.amount[3] > 0.0f &&
+           ((wx_zone_has(weather) && wx_kind_of(weather) == 3) || wx_snow_too(weather));
 }
 
-/* the snow lies on the world: in a weather it is set to lie in (weather.snow.in.*: as made snow and blizzards, while it
- * snows, and clouds; one that is not snow - clouds, a clear sky, fog - has it lying with nothing falling), and with
- * weather.snow.zones only in a zone whose own files have snow or blizzards, a preview's weather or no */
+/* the snow lies on the world: in a weather it is set to lie in (weather.snow.in.*: as made snow and blizzards, and clouds),
+ * with weather.snow.zones only in a zone whose own files have snow or blizzards, a preview's weather or no - and only while
+ * snow falls: in one that is not snow it falls too (wx_snow_too), so none lies under a sky nothing falls from */
 enum { SF_LIES, SF_NO_WEATHER, SF_NOT_TICKED, SF_NOT_SNOW_ZONE, SF_NOT_FALLING }; /* sf_lies: it lies, or why not */
 static int sf_lies(int snowing)
 {
@@ -113,7 +114,7 @@ static int sf_lies(int snowing)
         return SF_NOT_TICKED;
     if (g_wx_set.settle_zones && !((g_rain_zone_weathers & 0x80000000u) && (g_rain_zone_weathers & (1u << 12 | 1u << 13))))
         return SF_NOT_SNOW_ZONE;
-    return wx_kind_of(weather) != 3 || snowing ? SF_LIES : SF_NOT_FALLING;
+    return snowing ? SF_LIES : SF_NOT_FALLING;
 }
 
 /* DIAGNOSTIC, to come out once it is answered (Josh, 2026-12-04: "Why does the snow fade sometimes? can we add logs?"): the
@@ -143,7 +144,7 @@ static void sf_note_rule(int why, int snowing, float was, uint64_t now)
     else if (g_sf_since < SF_HERE)
         SF_NOTE("weather %d, zone %d, %.1f s in the zone: lying at once (in the zone under %.0f s)\n", weather, g_sf_zone, g_sf_since, SF_HERE);
     else
-        SF_NOTE("weather %d, zone %d, %.1f s in the zone: comes from %.2f, %s\n", weather, g_sf_zone, g_sf_since, was, snowing ? "building as it falls" : "nothing falling");
+        SF_NOTE("weather %d, zone %d, %.1f s in the zone: comes from %.2f, building as it falls%s\n", weather, g_sf_zone, g_sf_since, was, snowing && wx_kind_of(weather) != 3 ? " (snow beside this weather)" : "");
     g_sf_said = why, g_sf_said_ns = now;
 }
 
@@ -177,17 +178,16 @@ static void sf_tick(void)
         g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0, g_sf_said = -1;
         return;
     }
-    const int why = sf_lies(sf_snowing()), lies = why == SF_LIES, snowing = lies && sf_snowing(); /* (none settles on the characters unless it falls) */
+    const int why = sf_lies(sf_snowing()), snowing = why == SF_LIES; /* (it lies only while it falls) */
     const float was = g_sf_world;
     sf_note_rule(why, snowing, was, now);
     const float build = fmaxf(g_wx_set.build, 1.0f), melt = fmaxf(g_wx_set.melt, 1.0f);
     /* by how much falls: the flakes' own amount (a blizzard's 2.2 times snow's, weather.snow times that), within reason */
     const float heavy = fminf(fmaxf(g_wx_amt[3], 0.5f), 2.5f);
     g_sf_since += (float)dt;
-    if (lies && g_sf_since < SF_HERE) /* it snowed here before the player came */
+    if (snowing && g_sf_since < SF_HERE) /* it snowed here before the player came */
         g_sf_world = 1.0f;
-    /* (with nothing falling it comes over SF_LIE seconds: there is no fall to build it, and a tick box wants answering) */
-    g_sf_world += (float)dt * (snowing ? heavy / build : lies ? 1.0f / SF_LIE : -1.0f / melt);
+    g_sf_world += (float)dt * (snowing ? heavy / build : -1.0f / melt);
     g_sf_chars += (float)dt * (snowing ? 3.0f * heavy / build : -4.0f / melt);
     g_sf_world = saturate_f(g_sf_world), g_sf_chars = saturate_f(g_sf_chars);
     sf_note_ends(was, now);

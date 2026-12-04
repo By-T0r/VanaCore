@@ -871,7 +871,7 @@ void vanacore_gfx_button_drawing(int on) { d3d8_button_drawing(on); }
 void vanacore_gfx_clock_drawing(int on) { d3d8_clock_drawing(on); }
 void vanacore_gfx_game_letters(int on) { d3d8_game_letters(on); }
 uint32_t vanacore_gfx_wanted_glyphs(int which, uint16_t* codes, uint32_t most) { return d3d8_wanted_glyphs(which, codes, most); }
-void vanacore_gfx_label_word(int what, int shadow, uint32_t code, float wide) { d3d8_label_word(what, shadow, code, wide); }
+void vanacore_gfx_label_word(int what, int shadow, uint32_t code, const float* box) { d3d8_label_word(what, shadow, code, box); }
 void vanacore_gfx_set_macrobar(uint32_t color, int prefix) { d3d8_set_macrobar(color, prefix); }
 void vanacore_gfx_label_fixed(int on) { d3d8_label_fixed(on); }
 void vanacore_gfx_hide_letters(int which, int on) { d3d8_hide_letters(which, on); }

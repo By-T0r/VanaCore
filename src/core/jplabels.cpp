@@ -34,6 +34,7 @@ constexpr int kTakenAway = 2;
 constexpr int kQuadsMost = 64;  // a shape's quads looked at (buttons.cpp's)
 constexpr int kDepthMost = 4;   // shapes drawn inside another's draw kept apart
 constexpr int kGap = 4;         // a label's next part no more than this far right of the last (tools\jplabels's GAP)
+constexpr int kTallLeast = 11, kTallMost = 13; // a character's two parts, one over the other: as tall together (its TALL)
 constexpr int kGame = 1, kFirst = 2, kLater = 3; // vanacore_gfx_label_word's
 
 struct Entry {
@@ -43,7 +44,7 @@ struct Entry {
     bool shadow;
     int what;       // kGame, kFirst, kLater
     std::uint32_t code;
-    float wide;
+    float box[4];   // kFirst: its label's left and top from this part's, and its width and height, in this part's own
 };
 struct Frame {
     const void* shape = nullptr;
@@ -125,8 +126,11 @@ int sheet_of(const char* quad)
     return -1;
 }
 
-// Entries first to past (one pass's, left to right) as the label they are, if it's known: its first part its words, the rest
-// later parts; else each the game's
+// Entries first to past (one pass's, left to right) as the label they are, if it's known: the part the game draws first (the
+// shape's order: a label's parts aren't always left to right in it, "ユニティ情報"'s 情報 comes before its ユ) its words, laid in
+// the whole label's box, the rest later parts; else each the game's. The box is all the parts': a label's first part isn't
+// always as tall as the label (ユ is two parts, its top 8 texels of the row's 12 and its bottom stroke under it: sized from the
+// top alone the words came out two thirds the size, the stroke left a label of its own, "ー"; reported 2026-12-04)
 void look_up(Entry* const* group, int count)
 {
     std::string key;
@@ -138,16 +142,36 @@ void look_up(Entry* const* group, int count)
     const auto found = g_labels.find(key);
     if (found == g_labels.end())
         return; // (each kGame already)
-    const Entry& first = *group[0];
-    const int width = group[count - 1]->x1 - first.x0, own = first.x1 - first.x0;
+    Entry* first = group[0];
+    int x0 = first->x0, x1 = first->x1, y0 = first->y0, y1 = first->y1;
+    for (int i = 1; i < count; ++i) {
+        const Entry& e = *group[i];
+        x0 = (std::min)(x0, static_cast<int>(e.x0)), x1 = (std::max)(x1, static_cast<int>(e.x1));
+        y0 = (std::min)(y0, static_cast<int>(e.y0)), y1 = (std::max)(y1, static_cast<int>(e.y1));
+        if (group[i] < first)
+            first = group[i]; // (the entries are in the shape's order)
+    }
     for (int i = 0; i < count; ++i)
-        group[i]->what = i == 0 ? kFirst : kLater;
-    group[0]->code = static_cast<std::uint32_t>(VANA_LABEL_WORDS + found->second);
-    group[0]->wide = own > 0 && width > own ? static_cast<float>(width) / static_cast<float>(own) : 1.0f;
+        group[i]->what = group[i] == first ? kFirst : kLater;
+    first->code = static_cast<std::uint32_t>(VANA_LABEL_WORDS + found->second);
+    const float w = static_cast<float>(first->x1 - first->x0), h = static_cast<float>(first->y1 - first->y0);
+    if (w > 0.0f && h > 0.0f) {
+        first->box[0] = static_cast<float>(first->x0 - x0) / w, first->box[1] = static_cast<float>(first->y0 - y0) / h;
+        first->box[2] = static_cast<float>(x1 - x0) / w, first->box[3] = static_cast<float>(y1 - y0) / h;
+    }
 }
 
-// A frame's entries of one pass put together as tools\jplabels does: left to right, a part on the last's row (their heights
-// overlapping) starting no further than kGap right of its end (nor left of its start) goes with it
+// Part p goes with the last of its label: beside it on its row (their heights overlapping), starting no further than kGap
+// right of its end (nor left of its start); or the other part of its character, one touching over the other, a row tall together
+bool joined(const Entry& p, const Entry& last)
+{
+    if (!(p.y0 >= last.y1 || p.y1 <= last.y0) && p.x0 - last.x1 <= kGap && p.x0 >= last.x0)
+        return true;
+    const int tall = (std::max)(p.y1, last.y1) - (std::min)(p.y0, last.y0);
+    return (p.y1 == last.y0 || p.y0 == last.y1) && p.x0 < last.x1 && p.x1 > last.x0 && tall >= kTallLeast && tall <= kTallMost;
+}
+
+// A frame's entries of one pass put together as tools\jplabels does: left to right, each part that goes with the last (joined)
 void group_pass(Frame& f, bool shadow)
 {
     Entry* order[kQuadsMost];
@@ -157,10 +181,7 @@ void group_pass(Frame& f, bool shadow)
             order[n++] = &f.entries[i];
     std::stable_sort(order, order + n, [](const Entry* a, const Entry* b) { return a->x0 != b->x0 ? a->x0 < b->x0 : a->y0 < b->y0; });
     for (int start = 0, i = 1; i <= n; ++i) {
-        const Entry* last = i > start ? order[i - 1] : nullptr;
-        const bool joined = i < n && last != nullptr && !(order[i]->y0 >= last->y1 || order[i]->y1 <= last->y0) &&
-                            order[i]->x0 - last->x1 <= kGap && order[i]->x0 >= last->x0;
-        if (joined)
+        if (i < n && i > start && joined(*order[i], *order[i - 1]))
             continue;
         if (i > start)
             look_up(order + start, i - start);
@@ -183,7 +204,7 @@ bool collect(Frame& f, const void* shape)
                                                    at<std::uint16_t>(quad, kSize), at<std::uint16_t>(quad, kSize + 2)));
             f.entries[f.count++] = {quad, part != g_parts.end() ? part->second : -1, at<short>(quad, kOwnX),
                                     at<short>(quad, kOwnX + 2), at<short>(quad, kOwnY), at<short>(quad, kOwnY + 4),
-                                    at<std::uint8_t>(quad, kBlendA) == kTakenAway, kGame, 0, 1.0f};
+                                    at<std::uint8_t>(quad, kBlendA) == kTakenAway, kGame, 0, {0.0f, 0.0f, 1.0f, 1.0f}};
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -242,15 +263,15 @@ Quad::Quad(const char* quad)
         return;
     told_ = true;
     if (e == nullptr)
-        vanacore_gfx_label_word(kGame, at<std::uint8_t>(quad, kBlendA) == kTakenAway ? 1 : 0, 0, 1.0f);
+        vanacore_gfx_label_word(kGame, at<std::uint8_t>(quad, kBlendA) == kTakenAway ? 1 : 0, 0, nullptr);
     else
-        vanacore_gfx_label_word(e->what, e->shadow ? 1 : 0, e->code, e->wide);
+        vanacore_gfx_label_word(e->what, e->shadow ? 1 : 0, e->code, e->box);
 }
 
 Quad::~Quad()
 {
     if (told_)
-        vanacore_gfx_label_word(0, 0, 0, 1.0f);
+        vanacore_gfx_label_word(0, 0, 0, nullptr);
 }
 
 const char* words(int index)

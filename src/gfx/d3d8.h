@@ -225,7 +225,7 @@ struct VanaTextFont;
 struct VanaLabelGlyph;
 void d3d8_set_chat_font(int which, const struct VanaTextFont* font);
 uint32_t d3d8_wanted_glyphs(int which, uint16_t* codes, uint32_t most);
-void d3d8_label_word(int what, int shadow, uint32_t code, float wide);
+void d3d8_label_word(int what, int shadow, uint32_t code, const float* box);
 void d3d8_set_label_glyphs(const struct VanaLabelGlyph* list, uint32_t count);
 void d3d8_chat_drawing(int on);
 void d3d8_button_drawing(int on);

@@ -257,7 +257,6 @@ menu2fon:0,229,94,12	次の集計まであと
 menu2fon:109,229,67,12	ニュートラル
 menu2fon:179,229,72,12	ターゲット変更
 menu2fon:97,230,10,10	日
-menu2fon:108,237,12,4	ー
 menu2fon:129,242,23,12|menu2fon:177,242,32,12	戦闘スキル
 menu2fon:129,242,24,12	戦闘
 menu2fon:129,242,24,12|menu2fon:177,242,58,12	戦闘スキル一覧
@@ -483,7 +482,6 @@ menufont:116,14,21,11|menufont:15,65,20,12|menufont:146,143,33,12	シャット�
 menufont:137,14,12,11	ル
 menufont:173,14,10,11|mn12font:34,118,10,9|menufont:105,17,11,4|mn12font:96,1,11,12|menufont:148,1,11,11	フォーカス
 menufont:105,17,11,4	ー
-menufont:217,19,11,6	@?
 menufont:3,25,57,13	プレイ時間
 menufont:60,26,22,12|menufont:137,13,12,11|menufont:119,52,10,12|menufont:82,39,9,12|menufont:2,13,12,12	オールクリア
 menufont:147,26,53,12	ログアウト
@@ -568,10 +566,10 @@ menufont:139,157,11,10|menufont:4,182,9,12|menufont:72,16,9,9|menufont:162,0,8,1
 menufont:3,169,77,12	ウェポンスキル
 menufont:83,169,77,12	ペットコマンド
 menufont:116,169,44,12|menu2fon:191,131,21,12	コマンドキー
-menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|menufont:35,78,43,12	ユニティポイント
-menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12	ユニティ
-menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|menufont:207,13,32,12	ユニティで絞る
-menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|menufont:139,1,32,11	ユニティリスト
+menu2fon:108,237,12,4|menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|menufont:35,78,43,12	ユニティポイント
+menu2fon:108,237,12,4|menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12	ユニティ
+menu2fon:108,237,12,4|menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|menufont:207,13,32,12	ユニティで絞る
+menu2fon:108,237,12,4|menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|menufont:139,1,32,11	ユニティリスト
 menufont:160,169,51,12	遠隔攻撃
 menufont:48,182,44,11	せいとん
 menufont:95,182,77,12	ジョブチェンジ
@@ -905,8 +903,7 @@ mn5font:92,14,13,12	赤
 mn5font:37,66,11,11	シ
 mn5font:72,66,10,12	ナ
 mn5font:25,79,12,12	獣
-mn5font:60,79,12,9	吟
-mn5font:66,88,4,3	@game
+mn5font:60,79,12,9|mn5font:66,88,4,3	吟
 mn5font:1,92,10,12|mn5font:11,94,3,5	狩
 mn5font:38,92,12,12	忍
 mn5font:106,66,12,12	竜
@@ -1089,11 +1086,11 @@ mn6font:202,66,11,12|mn12font:33,64,12,12|menufont:80,104,11,12|mn7font:53,1,12,
 mn6font:202,66,11,12|mn12font:33,64,12,12|menufont:80,104,11,12|mn7font:53,1,12,12|mn3font:36,43,10,12|mn3font:56,113,25,12	お気に入り解除
 mn10font:0,27,35,12|mn6font:110,144,56,12	バトルコンテンツ
 mn6font:172,14,8,12|mn6font:199,79,10,12|mn6font:224,14,12,12|mn6font:63,19,11,3|mn6font:25,79,9,12	リクルート
-menufont:219,13,11,6|mn3font:37,43,8,12|menu2fon:140,119,10,11|mn8font:11,114,12,12|mn3font:56,113,25,12	絞りこみ解除
+menufont:217,19,11,6|menufont:219,13,11,6|mn3font:37,43,8,12|menu2fon:140,119,10,11|mn8font:11,114,12,12|mn3font:56,113,25,12	絞りこみ解除
 menufont:115,243,24,12|menufont:60,0,24,12|mn6font:51,222,11,12|mn6font:62,222,13,12|mn6font:75,222,12,12	現在装備に更新
 mn5font:24,53,42,12	並べ替え
 menufont:203,78,12,12|mn3font:99,114,11,10|mn9font:107,66,12,12|mn10font:103,14,23,12	すべて表示
-menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|mn6font:72,66,33,12	ユニティで検索
+menu2fon:108,237,12,4|menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|mn6font:72,66,33,12	ユニティで検索
 menu2fon:150,119,11,11|menu2fon:140,119,10,11|mn3font:37,43,8,12|menufont:55,117,11,12|mn10font:107,92,12,12	のこり人数
 mn3font:17,107,2,3|menu4fon:233,78,11,12|mn3font:30,99,12,12|menufont:196,156,34,12|menufont:35,78,43,12|menu2fon:182,147,4,8	消費ジョブポイント：
 menufont:109,66,53,11|menu4fon:13,224,8,11|mn6font:72,66,33,12	リンクシェル2で検索
@@ -1142,7 +1139,7 @@ mn3font:52,57,43,12	アイテム
 mn5font:62,92,23,12|mn3font:1,15,26,12	召喚魔法
 mn5font:38,92,12,12|mn5font:105,79,13,12	忍術
 mn3font:27,15,24,12	釣り
-mn5font:114,27,13,12	数
+mn5font:114,27,13,12	歌
 mn3font:59,99,12,12|mn3font:1,15,26,12	青魔法
 mn3font:2,113,26,12	攻撃
 mn6font:46,170,32,12	ダイス
@@ -1272,6 +1269,6 @@ menufont:209,52,12,12|menufont:2,65,12,12|mn6font:138,183,11,12|mn6font:123,170,
 mn6font:129,41,12,9|menufont:175,52,11,12|menu2fon:17,14,10,12|mn6font:105,53,12,11|menu2fon:104,118,11,12|mn12font:47,1,11,12|menu2fon:238,105,14,12	エレメンタル類
 mn6font:82,53,44,12|menu2fon:210,242,24,12	ポイント一覧
 mn6font:82,53,44,12|menu2fon:210,242,24,12|menu2fon:37,27,9,11	ポイント一覧2
-menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|mn6font:53,53,26,12	ユニティ情報
+menu2fon:108,237,12,4|menufont:120,169,6,8|menu2fon:108,231,12,9|menufont:35,13,21,12|mn6font:53,53,26,12	ユニティ情報
 mn6font:138,1,22,12|mn6font:124,27,34,12|mn6font:53,53,26,12	ランキング情報
 menufont:60,13,11,12|menufont:149,0,11,12|menufont:110,229,22,12|mn6font:166,66,33,12	マスターレベル

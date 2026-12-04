@@ -759,9 +759,11 @@ void vanacore_gfx_set_chat_font(int which, const VanaTextFont* font);
 uint32_t vanacore_gfx_wanted_glyphs(int which, uint16_t* codes, uint32_t most);
 /* Around the game's drawing of a quad of a label sheet of a game in Japanese (jplabels.cpp): what it is. `what` 0 none (after
  * it), 1 a picture to leave the game's (not a label known, and never an English label's letter), 2 a label's first part
- * (`code` its words' glyph, VANA_LABEL_WORDS on; `wide` the whole label's width to this part's), 3 a later part of it (left
- * out while its first part's words are True Font's); `shadow` 1 for the label's shadow copy, 0 its letters. */
-void vanacore_gfx_label_word(int what, int shadow, uint32_t code, float wide);
+ * (the one drawn first; `code` its words' glyph, VANA_LABEL_WORDS on; `box` the whole label's to this part's: how far left of
+ * it and above it the label starts, and the label's width and height, each in this part's own width or height; none: the
+ * part's own), 3 a later part of it (left out while its first part's words are True Font's); `shadow` 1 for the label's
+ * shadow copy, 0 its letters. */
+void vanacore_gfx_label_word(int what, int shadow, uint32_t code, const float* box);
 /* The area (VANA_FONT_MENUS, _ITEMS, _HELP, _INPUT, _PHRASES or _TIPS) of the font sheet's text drawn from now on, or VANA_FONT_PARTY /
  * _ALLIANCE of the big letters and labels' letters: around a window's draw. | VANA_TEXT_LISTS: the window's font sheet text
  * is Menu Lists' (VANA_FONT_LISTS), its buttons and labels still the area's (the Merit Points menu's: the main menu's).

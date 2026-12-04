@@ -10,7 +10,8 @@ taken away: blend A 2, then the letters). True Font draws the label's words in i
     python jplabels.py header labels.tsv ../../src/core/jplabels_data.h
 
 Read the pictures, put the words in to_read.tsv's second column and add its rows to labels.tsv, then make the header.
-Grouping here is jplabels.cpp's (group): the same pass, the same row, each part no more than kGap units past the last.
+Grouping here is jplabels.cpp's (group): the same pass, the same row, each part no more than kGap units past the last, or
+one of the two parts of a character made of one over the other ("ユニティ"'s ユ: its top, and its bottom stroke under it).
 """
 import struct
 import sys
@@ -19,6 +20,16 @@ SHEETS = ['menu    menufont', 'menu    menu2fon', 'menu    menu4fon', 'menu    m
           'menu    mn6font ', 'menu    mn7font ', 'menu    mn8font ', 'menu    mn9font ', 'menu    mn10font',
           'menu    mn11font', 'menu    mn12font']
 GAP = 4
+TALL = (11, 13)  # a character made of two parts, one over the other: as tall together (a label's row)
+
+
+def joined(p, last):
+    """Part p goes with the last: beside it on its row, or the other part of its character, one touching over the other"""
+    if not (p['y0'] >= last['y1'] or p['y1'] <= last['y0']) and p['x0'] - last['x1'] <= GAP and p['x0'] >= last['x0']:
+        return True
+    tall = max(p['y1'], last['y1']) - min(p['y0'], last['y0'])
+    return ((p['y1'] == last['y0'] or p['y0'] == last['y1']) and p['x0'] < last['x1'] and p['x1'] > last['x0']
+            and TALL[0] <= tall <= TALL[1])
 
 
 def chunks(data):
@@ -57,15 +68,14 @@ def sprites(data):
 
 
 def groups(parts):
-    """A sprite's labels: its parts on the label sheets, each pass apart, left to right, side by side on one row"""
+    """A sprite's labels: its parts on the label sheets, each pass apart, left to right, side by side on one row (joined)"""
     out = []
     for shadow in (False, True):
         ps = sorted((p for p in parts if p['img'] in SHEETS and p['shadow'] == shadow), key=lambda p: (p['x0'], p['y0']))
         cur = []
         for p in ps:
             if cur:
-                last = cur[-1]
-                if not (p['y0'] >= last['y1'] or p['y1'] <= last['y0']) and p['x0'] - last['x1'] <= GAP and p['x0'] >= last['x0']:
+                if joined(p, cur[-1]):
                     cur.append(p)
                     continue
                 out.append(cur)

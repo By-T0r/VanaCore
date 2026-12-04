@@ -102,14 +102,58 @@ static int sf_snowing(void)
 /* the snow lies on the world: in a weather it is set to lie in (weather.snow.in.*: as made snow and blizzards, while it
  * snows, and clouds; one that is not snow - clouds, a clear sky, fog - has it lying with nothing falling), and with
  * weather.snow.zones only in a zone whose own files have snow or blizzards, a preview's weather or no */
+enum { SF_LIES, SF_NO_WEATHER, SF_NOT_TICKED, SF_NOT_SNOW_ZONE, SF_NOT_FALLING }; /* sf_lies: it lies, or why not */
 static int sf_lies(int snowing)
 {
     const int weather = wx_weather();
-    if (weather < 0 || weather > 19 || !(g_wx_set.settle_in >> weather & 1u))
-        return 0;
+    if (weather < 0 || weather > 19)
+        return SF_NO_WEATHER;
+    if (!(g_wx_set.settle_in >> weather & 1u))
+        return SF_NOT_TICKED;
     if (g_wx_set.settle_zones && !((g_rain_zone_weathers & 0x80000000u) && (g_rain_zone_weathers & (1u << 12 | 1u << 13))))
-        return 0;
-    return wx_kind_of(weather) == 3 ? snowing : 1;
+        return SF_NOT_SNOW_ZONE;
+    return wx_kind_of(weather) != 3 || snowing ? SF_LIES : SF_NOT_FALLING;
+}
+
+/* DIAGNOSTIC, to come out once it is answered (Josh, 2026-12-04: "Why does the snow fade sometimes? can we add logs?"): the
+ * world's snow's comings and goings in the vanacore log, with the rule that decided each. A line a change, never one a
+ * frame, SF_NOTES a session at most; nothing a player sees. */
+#define SF_NOTES 200
+static int g_sf_notes, g_sf_said = -1; /* lines written; the last sf_lies told (-1: none yet in this zone) */
+static uint64_t g_sf_said_ns;          /* ... and when */
+#define SF_NOTE(...) \
+    do \
+    { \
+        if (g_sf_notes < SF_NOTES) \
+            ++g_sf_notes, rt_log("[recomp] snow: " __VA_ARGS__); \
+    } while (0)
+
+/* sf_lies has changed its mind: the snow comes (lying at once in a zone just come into, or building), thaws, or stays away */
+static void sf_note_rule(int why, int snowing, float was, uint64_t now)
+{
+    static const char* const whys[] = { "", "no weather is known", "its weather.snow.in box isn't ticked",
+                                        "weather.snow.zones is on and the zone's files have no snow",
+                                        "nothing falls (the weather effects off, weather.snow 0, or the zone's files have not this weather)" };
+    const int weather = wx_weather();
+    if (why == g_sf_said || (why == SF_NO_WEATHER && !(was > 0.0f))) /* (no weather yet at a zone-in is no news) */
+        return;
+    if (why != SF_LIES)
+        SF_NOTE("weather %d, zone %d, %.1f s in the zone: %s from %.2f: %s\n", weather, g_sf_zone, g_sf_since, was > 0.0f ? "thaws" : "none", was, whys[why]);
+    else if (g_sf_since < 10.0f)
+        SF_NOTE("weather %d, zone %d, %.1f s in the zone: lying at once (in the zone under 10 s)\n", weather, g_sf_zone, g_sf_since);
+    else
+        SF_NOTE("weather %d, zone %d, %.1f s in the zone: comes from %.2f, %s\n", weather, g_sf_zone, g_sf_since, was, snowing ? "building as it falls" : "nothing falling");
+    g_sf_said = why, g_sf_said_ns = now;
+}
+
+/* ... and it has got there: whole, or gone */
+static void sf_note_ends(float was, uint64_t now)
+{
+    const double took = (double)(now - g_sf_said_ns) * 1e-9;
+    if (was < 1.0f && g_sf_world >= 1.0f && took > 0.5)
+        SF_NOTE("whole after %.0f s (zone %d)\n", took, g_sf_zone);
+    if (was > 0.0f && !(g_sf_world > 0.0f))
+        SF_NOTE("gone after %.0f s (zone %d)\n", took, g_sf_zone);
 }
 
 static void sf_tick(void)
@@ -120,13 +164,21 @@ static void sf_tick(void)
     if (dt > 0.25 || g_rain_set.freeze) /* a pause or a zone change; rain.freeze holds this still too */
         dt = 0.0;
     if (g_rain_zone != g_sf_zone)
-        g_sf_zone = g_rain_zone, g_sf_since = 0.0f, g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0;
+    {
+        if (g_sf_world > 0.0f)
+            SF_NOTE("put to none from %.2f: zone %d left for %d\n", g_sf_world, g_sf_zone, g_rain_zone);
+        g_sf_zone = g_rain_zone, g_sf_since = 0.0f, g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0, g_sf_said = -1;
+    }
     if (!g_wx_set.settle)
     {
-        g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0;
+        if (g_sf_world > 0.0f)
+            SF_NOTE("put to none from %.2f: weather.snow.settle off (zone %d)\n", g_sf_world, g_sf_zone);
+        g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0, g_sf_said = -1;
         return;
     }
-    const int lies = sf_lies(sf_snowing()), snowing = lies && sf_snowing(); /* (none settles on the characters unless it falls) */
+    const int why = sf_lies(sf_snowing()), lies = why == SF_LIES, snowing = lies && sf_snowing(); /* (none settles on the characters unless it falls) */
+    const float was = g_sf_world;
+    sf_note_rule(why, snowing, was, now);
     const float build = fmaxf(g_wx_set.build, 1.0f), melt = fmaxf(g_wx_set.melt, 1.0f);
     /* by how much falls: the flakes' own amount (a blizzard's 2.2 times snow's, weather.snow times that), within reason */
     const float heavy = fminf(fmaxf(g_wx_amt[3], 0.5f), 2.5f);
@@ -137,6 +189,7 @@ static void sf_tick(void)
     g_sf_world += (float)dt * (snowing ? heavy / build : lies ? 1.0f / SF_LIE : -1.0f / melt);
     g_sf_chars += (float)dt * (snowing ? 3.0f * heavy / build : -4.0f / melt);
     g_sf_world = saturate_f(g_sf_world), g_sf_chars = saturate_f(g_sf_chars);
+    sf_note_ends(was, now);
     sf_chars_tick((float)dt, snowing ? 3.0f * heavy / build : -4.0f / melt);
 }
 

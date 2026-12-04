@@ -83,7 +83,7 @@ function M.hud_pick(title, box)
         for _, sec in ipairs(M.hud.elements()) do
             if sec.title == title then
                 for _, row in ipairs(sec.rows) do
-                    box = box or row.outline
+                    box = box or (type(row.outline) == 'string' and row.outline or nil)
                 end
             end
         end
@@ -249,7 +249,7 @@ end
 local function boxes_of(sec)
     local ids = {}
     for _, row in ipairs(sec.rows) do
-        if row.outline ~= nil then
+        if type(row.outline) == 'string' then -- (a font line's outline is its Outline setting, not a box)
             ids[#ids + 1] = row.outline
         end
     end

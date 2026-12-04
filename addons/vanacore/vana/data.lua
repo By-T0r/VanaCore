@@ -6169,9 +6169,8 @@ local TABS = {
                 subheader('Size'),
                 slider('Scale', 'client', 'buffs.scale', 100, 25, 300, 5, '%d%%'),
                 slider('Icons per row', 'client', 'buffs.columns', 9, 1, 36, 1, '%d'),
-                -- the timers' letters and True Font (the menus' until set, as chatfont.cpp reads it: kBuffs)
-                subheader('Timers'),
-                area_font('buffs.font', 13, true),
+                -- (the timers' font is True Font's Status Timers alone: its line here was never drawn by the HUD Manager, which
+                -- left a Timers heading with nothing under it, 2026-12-04)
                 element('Status Screen Panels', 'Windows'), -- (the panels the Status sub-menu opens beside the Status window: hide.windows,
                                                             -- their layouts' names from the game's menu table, which panel each is not checked in game)
                 hide_window('Hide Profile', 'profile'),
@@ -6353,8 +6352,8 @@ local TABS = {
                  'Every letter in a trade\'s window and the delivery box (sent and received, with its Recipient box): amounts, text and buttons. Only the settings here change it.')
             area('Current Gil', 'gil.font', 11, true, -- (the gil box beside Equipment, Items, a trade, the delivery box)
                  'The Current Gil box wherever it shows (beside Equipment, Items, a trade, the delivery box): its title and amount. Only the settings here change it.')
-            area('Status Timers', 'buffs.font', 13, true, -- (the status icons' timers, each centred under its icon; Game Options > Status Icons too)
-                 'The timers under your status icons (29m, 3h), each centred under its icon. Also on Game Options > Status Icons.')
+            area('Status Timers', 'buffs.font', 13, true, -- (the status icons' timers, each centred under its icon)
+                 'The timers under your status icons (29m, 3h), each centred under its icon.')
             -- (the Target window's title and name are on Game Options > Target and HUD > Target Window, not here: 2026-11-07)
             -- (the Equipment window's two, slot names and stats, are on Game Options > Equipment alone: 2026-11-06)
             for i = 5, #rows do -- (all but the heading, the notice, Default Font's own heading and Disable True Font locked while it's on)

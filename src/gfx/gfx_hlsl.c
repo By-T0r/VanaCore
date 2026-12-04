@@ -784,16 +784,20 @@ static void emit_pool(Sb* b, const char* col)
 /* GfxFsKey.hfog: a world draw after the effects ran (d3d8_casters.h late_pool) given the height fog as the composite (gfx_d3d12.c,
  * its fog) laid it over the draws before, over its finished colour: the density falling off with the height above the camera,
  * integrated along the view ray, and the sun's glow scattered in (Henyey-Greenstein). Texture matrix 4 holds it (gfx_height_fog):
- * the fog's colour and density, then falloff, most fog, g and the glow's red; up and its green; the sun and its blue. Where the
- * composite takes the pixel's place from the depth, this takes the draw's own (vin.pp, view space). mode: GfxFsKey.hfog */
+ * the fog's colour and density, then its floor (falloff x fog_floor), most fog, g and the glow's red; up times the falloff and
+ * its green; the sun and its blue. Where the composite takes the pixel's place from the depth, this takes the draw's own
+ * (vin.pp, view space). Below the camera it thickens only down to the floor, as the composite's does: without that the water
+ * seen from above went to the most fog there is while the shore beside it kept the composite's (2026-12-04).
+ * mode: GfxFsKey.hfog */
 static void emit_hfog(Sb* b, const char* col, int mode)
 {
     sb_printf(b,
         "  {\n"
         "    float4x4 hf_t = transpose(u.texm[4]);\n"
         "    float3 hf_P = vin.pp;\n"
-        "    float hf_d = length(hf_P), hf_bd = hf_t[1].x * dot(hf_P, hf_t[2].xyz);\n"
+        "    float hf_d = length(hf_P), hf_bd = dot(hf_P, hf_t[2].xyz);\n"
         "    float hf_k = abs(hf_bd) > 1e-4 ? (1.0 - exp(-hf_bd)) / hf_bd : 1.0;\n"
+        "    if (hf_bd < -hf_t[1].x) { float hf_e = exp(hf_t[1].x); hf_k = (hf_e - 1.0 + (-hf_bd - hf_t[1].x) * hf_e) / -hf_bd; }\n"
         "    float hf_f = min(1.0 - exp(-hf_t[0].a * hf_d * hf_k), hf_t[1].y);\n"
         "    float hf_g = hf_t[1].z, hf_cs = dot(hf_P / max(hf_d, 1e-5), hf_t[3].xyz);\n"
         "    float hf_s = pow((1.0 - hf_g) * (1.0 - hf_g) / max(1.0 + hf_g * hf_g - 2.0 * hf_g * hf_cs, 1e-5), 1.5);\n"

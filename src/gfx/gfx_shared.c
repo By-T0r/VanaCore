@@ -425,15 +425,17 @@ void gfx_player_pool_keep(const float plight[4], const float plight2[4], const f
 
 void gfx_player_pool_forget(void) { g_pool[3] = 0.0f, g_hfog[3] = 0.0f; }
 
-void gfx_height_fog_keep(const float fogc[4], const float fogp[4], const float up[3], const float sun[4], const float suncol[3])
+/* up: world up in view space and (up[3]) the fog's floor, falloff x fog_floor, as the composite has them (FxU.up). Kept as up
+ * times the falloff, so the row's first is free for the floor */
+void gfx_height_fog_keep(const float fogc[4], const float fogp[4], const float up[4], const float sun[4], const float suncol[3])
 {
     memset(g_hfog, 0, sizeof g_hfog);
     if (!(fogc[3] > 0.0f))
         return;
     const float glow = sun[3] * fogp[2];
     memcpy(g_hfog, fogc, 4 * sizeof(float));
-    g_hfog[4] = fogp[0], g_hfog[5] = fogp[1], g_hfog[6] = fogp[3], g_hfog[7] = suncol[0] * glow;
-    g_hfog[8] = up[0], g_hfog[9] = up[1], g_hfog[10] = up[2], g_hfog[11] = suncol[1] * glow;
+    g_hfog[4] = up[3], g_hfog[5] = fogp[1], g_hfog[6] = fogp[3], g_hfog[7] = suncol[0] * glow;
+    g_hfog[8] = up[0] * fogp[0], g_hfog[9] = up[1] * fogp[0], g_hfog[10] = up[2] * fogp[0], g_hfog[11] = suncol[1] * glow;
     g_hfog[12] = sun[0], g_hfog[13] = sun[1], g_hfog[14] = sun[2], g_hfog[15] = suncol[2] * glow;
 }
 

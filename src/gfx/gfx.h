@@ -444,7 +444,7 @@ int gfx_player_pool(float m[16]);
  * gfx_height_fog gives it as a draw's texture matrix 4 (GfxFsKey.hfog): fog colour and density at the camera's height;
  * falloff, most fog, scattering g, then the sun glow's colour (suncol times sun.w times fog_sunlight / 5) in the 4th of each of the
  * last three rows; up; the sun's direction. 0 and nothing written when this frame's composite laid no fog. */
-void gfx_height_fog_keep(const float fogc[4], const float fogp[4], const float up[3], const float sun[4], const float suncol[3]);
+void gfx_height_fog_keep(const float fogc[4], const float fogp[4], const float up[4], const float sun[4], const float suncol[3]);
 int gfx_height_fog(float m[16]);
 /* The camera and light of a frame's 3D scene, as the scene effects need them. */
 /* the most zone lines a scene carries (the zone's; the effects draw the nearest) */

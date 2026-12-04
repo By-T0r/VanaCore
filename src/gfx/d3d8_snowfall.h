@@ -7,7 +7,7 @@
  * are, with the rain's shelter map (g_cover) keeping it out from under roofs. Direct3D 11 has none.
  *   - the world's builds over weather.snow.build seconds (90; a blizzard's faster, by how much falls) and thaws over
  *     weather.snow.melt (120); the characters' three times as fast, and off them four times as fast;
- *   - a zone come into while it snows has its snow lying already (the weather is known within moments of zoning in); the
+ *   - a zone come into while it snows has its snow lying already (found within SF_HERE seconds of zoning in: 30); the
  *     characters' builds from nothing there too;
  *   - a character that moves sheds its own (SF_SHAKE seconds), and it settles on them again once they have stood still a
  *     moment: each of the entities near the player (g_chars) is followed from frame to frame by where it stands, and the
@@ -23,6 +23,7 @@ static uint64_t g_sf_last_ns;
 static int g_sf_zone = -1;
 static float g_sf_since; /* seconds in this zone */
 
+#define SF_HERE 30.0f /* seconds in a zone within which snow found there lies already (10 missed a preview read from the settings file 11 s in, 2026-12-04) */
 #define SF_SHAKE 1.2f /* seconds a moving character takes to shed its snow */
 #define SF_REST 0.5f  /* seconds stood still before it settles on them again */
 #define SF_MOVES 0.5f /* yalms a second: slower is standing */
@@ -139,8 +140,8 @@ static void sf_note_rule(int why, int snowing, float was, uint64_t now)
         return;
     if (why != SF_LIES)
         SF_NOTE("weather %d, zone %d, %.1f s in the zone: %s from %.2f: %s\n", weather, g_sf_zone, g_sf_since, was > 0.0f ? "thaws" : "none", was, whys[why]);
-    else if (g_sf_since < 10.0f)
-        SF_NOTE("weather %d, zone %d, %.1f s in the zone: lying at once (in the zone under 10 s)\n", weather, g_sf_zone, g_sf_since);
+    else if (g_sf_since < SF_HERE)
+        SF_NOTE("weather %d, zone %d, %.1f s in the zone: lying at once (in the zone under %.0f s)\n", weather, g_sf_zone, g_sf_since, SF_HERE);
     else
         SF_NOTE("weather %d, zone %d, %.1f s in the zone: comes from %.2f, %s\n", weather, g_sf_zone, g_sf_since, was, snowing ? "building as it falls" : "nothing falling");
     g_sf_said = why, g_sf_said_ns = now;
@@ -183,7 +184,7 @@ static void sf_tick(void)
     /* by how much falls: the flakes' own amount (a blizzard's 2.2 times snow's, weather.snow times that), within reason */
     const float heavy = fminf(fmaxf(g_wx_amt[3], 0.5f), 2.5f);
     g_sf_since += (float)dt;
-    if (lies && g_sf_since < 10.0f) /* it snowed here before the player came */
+    if (lies && g_sf_since < SF_HERE) /* it snowed here before the player came */
         g_sf_world = 1.0f;
     /* (with nothing falling it comes over SF_LIE seconds: there is no fall to build it, and a tick box wants answering) */
     g_sf_world += (float)dt * (snowing ? heavy / build : lies ? 1.0f / SF_LIE : -1.0f / melt);

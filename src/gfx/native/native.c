@@ -26,6 +26,7 @@
 #include "../gfx_backend.h"
 #include "../gfx_shared.h"
 #include "../snow.h"
+#include "../birds.h"
 #include "../sky.h"
 #include "../vanacore_gfx.h"
 #include "../zonemesh.h"
@@ -717,6 +718,7 @@ void vanacore_gfx_set_grass_zone(int zone)
     d3d8_set_grass_zone(zone);
     floors_set_zone(zone); /* the reflections' floors layer lets a zone's floors go as the zone changes (floors.c) */
     snow_set_zone(zone);   /* ... and the snow's trails (snow.c) */
+    birds_set_zone(zone);  /* ... and the birds in the sky (birds.c) */
     zonemesh_set_zone(zone); /* ... and the sun's shadows the zone's own meshes (zonemesh.c) */
 }
 void vanacore_gfx_set_zone_mesh(const VanaZoneMesh* in)
@@ -750,6 +752,38 @@ void vanacore_gfx_set_snow(const VanaSnow* in)
     const SnowSettings s = { in->enabled, in->depth, in->strength, in->fade, in->sink, in->soft, in->sand };
     snow_configure(&s);
 }
+void vanacore_gfx_set_birds(const VanaBirds* in)
+{
+    BirdsSettings s = { in->enabled, in->range, in->brightness, in->swarm, { 0 }, { 0 }, { 0 }, { 0 }, { 0 },
+        in->circling, in->night, in->log };
+    for (int i = 0; i < 2; ++i)
+    {
+        s.every[i] = in->every[i], s.amount[i] = in->amount[i], s.size[i] = in->size[i];
+        s.height[i] = in->height[i], s.speed[i] = in->speed[i];
+    }
+    birds_configure(&s);
+}
+void vanacore_gfx_birds_model(const VanaBirdsModel* in)
+{
+    if (!in || !in->nposes || !in->npos || !in->nverts || !in->argb)
+    {
+        birds_set_model(NULL);
+        return;
+    }
+    static BirdsModel m;
+    memset(&m, 0, sizeof m);
+    m.nposes = in->nposes, m.npos = in->npos, m.nverts = in->nverts;
+    m.pos = in->pos, m.index = in->index, m.uv = in->uv, m.argb = in->argb, m.tex = in->tex, m.tex_w = in->tex_w, m.tex_h = in->tex_h;
+    for (unsigned p = 0; p < BIRDS_POSES && in->curve && in->ncurve; ++p)
+    {
+        m.ncurve[p] = in->ncurve[p] < BIRDS_CURVE_KEYS ? in->ncurve[p] : BIRDS_CURVE_KEYS;
+        memcpy(m.curve[p], in->curve + (size_t)p * BIRDS_CURVE_KEYS * 2, sizeof m.curve[p]);
+    }
+    m.scale = in->scale, m.beat = in->beat;
+    birds_set_model(&m);
+}
+int vanacore_gfx_birds_send(int kind) { return birds_send(kind); }
+void vanacore_gfx_birds_count(unsigned* birds, unsigned* flocks) { birds_count(birds, flocks); }
 void vanacore_gfx_set_sky(const VanaSky* in)
 {
     const SkySettings s = { in->enabled, in->log, in->clouds, in->amount, in->speed, in->size, in->brightness, in->height,

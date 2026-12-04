@@ -859,6 +859,65 @@ function M.slider(id, x, cy, value, min, max, step, enabled, opts)
     return value, changed, released, value_clicked, reset_clicked
 end
 
+-- A slider with two pins, a least and a most (vana.lua's kind 'range': MassBirds' Bird size, each flock its own between them):
+-- the track lit between them, each pin dragged on its own, never past the other. A press takes the nearer pin (the one on its
+-- side when they're together) and drags it. `opts` as M.slider's: text, reset, can_reset, alpha, width, value_w. Returns lo, hi,
+-- changed (while dragged), released (the drag ended), reset_clicked.
+function M.range_slider(id, x, cy, lo, hi, min, max, step, enabled, opts)
+    opts = opts or {}
+    local dl = imgui.GetWindowDrawList()
+    local alpha = (enabled and 1 or 0.4) * (opts.alpha or 1)
+    local changed, released, reset_clicked = false, false, false
+    local function along(v) -- where a value is on the track, 0 to 1
+        return math.max(0, math.min(1, (v - min) / (max - min)))
+    end
+    if opts.reset then
+        reset_clicked = M.reset_icon(id .. '.reset', x, cy, opts.can_reset, enabled, opts.alpha)
+        x = x + S(M.RESET_W)
+    end
+    local value_w = opts.value_w or S(48)
+    local track_w = (opts.width or S(M.SLIDER_W)) - value_w - S(8) - (opts.reset and S(20) or 0)
+    local h = S(18)
+    local hovered, _, active = hit(id, x - S(4), cy - h / 2, track_w + S(4) + S(8), h)
+    local was_active = M.st.sliding == id
+    if active and enabled then
+        local f = math.max(0, math.min(1, (imgui.GetMousePos() - x) / track_w))
+        if not was_active then
+            local dlo, dhi = math.abs(f - along(lo)), math.abs(f - along(hi))
+            M.st.range_pin = (dlo < dhi or (dlo == dhi and f < along(lo))) and 1 or 2
+        end
+        local v = min + (max - min) * f
+        if step and step > 0 then
+            v = math.floor((v - min) / step + 0.5) * step + min
+        end
+        v = math.max(min, math.min(max, v))
+        if M.st.range_pin == 1 then
+            v = math.min(v, hi)
+            changed, lo = changed or v ~= lo, v
+        else
+            v = math.max(v, lo)
+            changed, hi = changed or v ~= hi, v
+        end
+        M.st.sliding = id
+    elseif was_active then
+        M.st.sliding = nil
+        released = true
+    end
+    local th = S(4)
+    local fl, fh = along(lo), along(hi)
+    fill(dl, x, cy - th / 2, track_w, th, P.off, th / 2, 0, alpha)
+    fill(dl, x + track_w * fl, cy - th / 2, math.max(th, track_w * (fh - fl)), th, P.accent, th / 2, 0, alpha)
+    local kr = S(5.5)
+    local lit = ease(id .. '.lit', (hovered or active) and enabled and 1 or 0)
+    for pin, at in ipairs({ fl, fh }) do
+        local held = active and M.st.range_pin == pin
+        circle(dl, x + track_w * at, cy, kr + S(1) * lit, held and P.accent2 or mix(P.knob, P.accent2, lit * 0.5), alpha)
+    end
+    text_right_mid(dl, x + track_w + S(8) + value_w, cy, opts.text or (tostring(lo) .. ' - ' .. tostring(hi)), P.text2, fonts.text,
+                   SMALL + 0.5, alpha)
+    return lo, hi, changed, released, reset_clicked
+end
+
 M.SEG_SIZE = BODY - 1 -- the segments' text
 M.SEG_PAD = 10        -- either side of each word
 

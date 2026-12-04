@@ -43,6 +43,7 @@
 #include "zonemesh.h"
 #include "gthread.h"
 #include "snow.h"
+#include "birds.h"
 #include "sky.h"
 #include "gwin.h"
 #include "plat.h"
@@ -3637,6 +3638,7 @@ void d3d8_device_lost(void)
     grab_lost();
     floors_device_lost();
     snow_device_lost();
+    birds_device_lost();
     zonemesh_device_lost();
     kerb_lost();
     rt_log("[recomp] d3d8: the device lost: %u objects' textures and buffers let go, made again on the new device\n", objects);
@@ -4313,6 +4315,7 @@ static void scene_finish(const char* why)
         snow_scene(g_scene.rt, g_grass_depth, &g_scene.s); /* footprints on the snow (snow.c) */
         grass_scene(g_scene.rt, g_grass_depth, &g_scene.s);
         water_pass(g_scene.rt, g_grass_depth, &g_scene.s); /* VanaCore's water over the world, the grass under it (d3d8_water.h) */
+        birds_scene(g_scene.rt, g_grass_depth, &g_scene.s); /* MassBirds over the water, under the rain (birds.c) */
         rain_pass(g_scene.rt, g_grass_depth, &g_scene.s);  /* VanaCore's rain over it all (d3d8_rain.h) */
         weather_pass(g_scene.rt, g_grass_depth, &g_scene.s); /* ... and its other weathers (d3d8_weather.h) */
         gfx_scene_done(g_scene.rt, &g_scene.s);

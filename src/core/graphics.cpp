@@ -38,6 +38,7 @@
 #include "framerate.hpp"
 #include "game.hpp"
 #include "gmicons.hpp"
+#include "birds_assets.hpp"
 #include "grass_assets.hpp"
 #include "grass_floors.hpp"
 #include "imports.hpp"
@@ -695,6 +696,7 @@ void apply_glow(When when)
 }
 
 #include "graphics_grass.h"
+#include "graphics_birds.h"
 
 // The settings that take effect while the game runs: the effects, the shapes, vsync, antialias.
 #include "graphics_water.h"
@@ -1127,6 +1129,7 @@ void apply_live(When when)
     }
     // [graphics] grass*: Mass Grass (apply_grass)
     apply_grass(when);
+    apply_birds(when); // [graphics] birds*: MassBirds (graphics_birds.h)
     // [graphics] snow=0|1 (off by default): footprints pressed into ground the zone's collision calls snow, where players, NPCs and
     // monsters walk (src/gfx/snow.c); shading over the snow the game draws, nothing dug. snow.depth (yalms, how steep the walls look),
     // snow.strength (how dark), snow.fade (seconds a footprint takes to fill in with snow; 0 never)
@@ -2300,6 +2303,7 @@ void track_focus()
     }
     vanacore_gfx_set_grass_zone(static_cast<int>(zone));
     grass_assets::set_zone(static_cast<int>(zone));
+    birds_assets::apply(g_birds_on, g_dir); // the bird, once the game's folder is known
     // a Mog House keeps the city's zone id but not its ground: no floors or collision there (the city's put its canals' water under
     // the Mog House's floor, which the water then took for a pond)
     const int floors_zone = packets::in_mog_house() ? 0 : static_cast<int>(zone);

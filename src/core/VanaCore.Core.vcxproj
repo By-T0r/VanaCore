@@ -200,6 +200,7 @@ exit /b 0</Command>
     <ClCompile Include="gmicons.cpp" />
     <ClCompile Include="graphics.cpp" />
     <ClCompile Include="grass_assets.cpp" />
+    <ClCompile Include="birds_assets.cpp" />
     <ClCompile Include="bare_ground.cpp" />
     <ClCompile Include="grass_floors.cpp" />
     <ClCompile Include="gui.cpp" />
@@ -484,6 +485,7 @@ exit /b 0</Command>
     <ClInclude Include="gamewin.hpp" />
     <ClInclude Include="graphics.hpp" />
     <ClInclude Include="grass_assets.hpp" />
+    <ClInclude Include="birds_assets.hpp" />
     <ClInclude Include="bare_ground.hpp" />
     <ClInclude Include="grass_floors.hpp" />
     <ClInclude Include="zonemesh.hpp" />

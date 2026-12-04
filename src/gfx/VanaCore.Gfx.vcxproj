@@ -83,6 +83,7 @@
     <ClCompile Include="gfx_watch_values.c" />
     <ClCompile Include="grass.c" />
     <ClCompile Include="snow.c" />
+    <ClCompile Include="birds.c" />
     <ClCompile Include="sky.c" />
     <ClCompile Include="native\native.c" />
   </ItemGroup>
@@ -123,6 +124,7 @@
     <ClInclude Include="rtbvh.h" />
     <ClInclude Include="zonemesh.h" />
     <ClInclude Include="snow.h" />
+    <ClInclude Include="birds.h" />
     <ClInclude Include="sky.h" />
     <ClInclude Include="gfx.h" />
     <ClInclude Include="gfx_backend.h" />

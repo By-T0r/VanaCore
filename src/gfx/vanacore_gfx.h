@@ -296,6 +296,36 @@ typedef struct VanaSnow
     int sand;   /* 1: the zone's sand (terrain 3) takes trails too, from the next zone */
 } VanaSnow;
 void vanacore_gfx_set_snow(const VanaSnow* settings);
+/* MassBirds (VanaCore.ini [graphics] birds*): flocks of the game's own bird crossing the sky round the player from time to time,
+ * now and then a swarm, birds of prey circling (birds.c; birds.h BirdsSettings says each). */
+typedef struct VanaBirds
+{
+    int enabled;
+    float range, brightness, swarm;
+    float every[2], amount[2], size[2], height[2], speed[2]; /* each the least and the most: a flock's own picked between them */
+    int circling, night, log;
+} VanaBirds;
+void vanacore_gfx_set_birds(const VanaBirds* settings);
+/* The bird they fly, read from the player's own DAT by birds_assets.cpp (birds.h BirdsModel says each field); poses, npos and nverts
+ * 0 (or argb NULL) let it go. curve: BIRDS_POSES (5) poses of 32 keys, time and weight each, flat */
+typedef struct VanaBirdsModel
+{
+    unsigned nposes, npos, nverts;
+    const float* pos;
+    const unsigned short* index;
+    const float* uv;
+    const unsigned* argb;
+    const unsigned* tex;
+    unsigned tex_w, tex_h;
+    const float* curve;
+    const unsigned* ncurve;
+    float scale, beat;
+} VanaBirdsModel;
+void vanacore_gfx_birds_model(const VanaBirdsModel* model);
+/* A flock sent now (kind 0 gulls, 1 a swarm, 2 geese, 3 birds of prey, -1 any), for trying them: 1 sent, 0 MassBirds is off or has
+ * no bird, -1 indoors. And the birds in the sky now and their flocks */
+int vanacore_gfx_birds_send(int kind);
+void vanacore_gfx_birds_count(unsigned* birds, unsigned* flocks);
 /* VanaCore's sky (VanaCore.ini [graphics] sky, sky.*): drawn in place of the game's dome (sky.c; Direct3D 12). enabled; log 1: a line
  * as it takes the dome or leaves it; clouds 1: VanaCore's clouds over the dome's colours, their amount (times the weather's cover),
  * speed, size, brightness and height, and how many high streaks (times the weather's); gameclouds 1: the game's own cloud layers kept over them (0: left out) */

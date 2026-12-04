@@ -188,7 +188,7 @@ do
             -- Options' Loading Screen, moved
             -- here (MOVED_PANELS, MOVED_OPTIONS); a tab in the header
             local mods = { id = 'mods', name = 'Mods', icon = 'wand', tab = M.tab_named('graphics'), virtual = true,
-                           aliases = { 'grass', 'snow', 'weather', 'water', 'sky', 'loadscreen', 'zonelines', 'zones', 'zone', 'zonename' }, buttons = {}, preset_pick = true }
+                           aliases = { 'grass', 'snow', 'weather', 'water', 'sky', 'loadscreen', 'zonelines', 'zones', 'zone', 'zonename', 'birds' }, buttons = {}, preset_pick = true }
             PAGES[#PAGES + 1] = mods
             pages[#pages + 1] = mods
         end
@@ -202,7 +202,8 @@ local MOVED_PANELS = { ['Snow Trails'] = { 'mods', 2 }, ['Mass Grass'] = { 'mods
                        ['Weather Effects'] = { 'mods', 3 }, -- (Graphics' till 2026-11-27)
                        ['Water Shader'] = { 'mods', 4 }, -- (the Experimental page's till 2026-11-27)
                        ['Stone Relief (WIP)'] = { 'mods', 5 },
-                       ['True Sky'] = { 'mods', 6 } } -- (2026-11-29)
+                       ['True Sky'] = { 'mods', 6 }, -- (2026-11-29)
+                       ['MassBirds'] = { 'mods', 7 } } -- (2026-12-04)
 -- the Game Options tab's sections shown on the Mods page instead, by their heading (after the Graphics tab's)
 local MOVED_OPTIONS = { ['Zones'] = true, ['Loading Screen'] = true, ['Sparkles'] = true }
 -- the pages showing them, which a Graphics preset reads too (preset_keys)
@@ -1842,7 +1843,12 @@ local function section_value_w(sec)
     end
     local w = 0
     for _, row in ipairs(sec.rows) do
-        if row.kind == 'slider' and row.min ~= nil and row.max ~= nil then
+        if row.kind == 'range' then -- (a two-pin slider's: both its values, M.range_text)
+            local ok, text = pcall(M.range_text, row, row.max - row.step, row.max)
+            if ok and text ~= nil then
+                w = math.max(w, M.measure(tostring(text), fonts.text, SMALL + 0.5))
+            end
+        elseif row.kind == 'slider' and row.min ~= nil and row.max ~= nil then
             for _, v in ipairs({ row.min, row.max }) do
                 local ok, text = pcall(slider_text, row, v)
                 if ok and text ~= nil then
@@ -1853,6 +1859,54 @@ local function section_value_w(sec)
     end
     sec._value_w, sec._value_w_scale = math.max(S(16), math.ceil(w + S(4))), M.scale
     return sec._value_w
+end
+
+-- a two-pin slider's values as its row shows them: the least and the most, or one when they're the same; a unit they share
+-- once, after the most ("45 - 200 s")
+function M.range_text(row, lo, hi)
+    local a, b = slider_text(row.parts[1], lo), slider_text(row.parts[2], hi)
+    if a == b then
+        return a
+    end
+    local ua, ub = a:match('^[%d%.%-]+(.*)$'), b:match('^[%d%.%-]+(.*)$')
+    if ua ~= nil and ua ~= '' and ua == ub then
+        a = a:sub(1, #a - #ua)
+    end
+    return a .. ' - ' .. b
+end
+
+-- A two-pin slider row's control at sx (data.lua's pinned: its parts the least's setting and the most's), as a slider's: its
+-- reset (both back), the track, then its values. Each pin written as it's dragged, as a slider is; no typed number.
+local function draw_range(row, id, sx, cy, enabled, alpha, width, value_w)
+    local lo_row, hi_row = row.parts[1], row.parts[2]
+    local lo, hi = M.read(lo_row), M.read(hi_row)
+    if lo > hi then
+        lo, hi = hi, lo
+    end
+    if st.drag ~= nil and st.drag.id == id and st.sliding == id then
+        lo, hi = st.drag.lo, st.drag.hi
+    end
+    local nlo, nhi, moved, released, reset_clicked = M.range_slider(id, sx, cy, lo, hi, row.min, row.max, row.step, enabled,
+        { text = M.range_text(row, lo, hi), reset = true, can_reset = M.differs(lo_row, lo) or M.differs(hi_row, hi),
+          alpha = alpha, width = width, value_w = value_w })
+    if moved then
+        if st.drag == nil and M.edit_note ~= nil then
+            M.edit_note(lo_row)
+            M.edit_note(hi_row)
+        end
+        st.drag = { id = id, lo = nlo, hi = nhi }
+        M.write(lo_row, nlo, false)
+        M.write(hi_row, nhi, false)
+    end
+    if released then
+        changed(lo_row, nlo, true)
+        changed(hi_row, nhi, true)
+        st.drag = nil
+    end
+    if reset_clicked then
+        M.put_back(row)
+        st.picker = nil
+    end
 end
 
 -- A slider row's control at sx: its reset icon (unless no_reset), the track, then the value (a press on it opens a typed
@@ -2009,6 +2063,8 @@ local function draw_control(page, sec, row, id, right, cy, enabled, alpha, label
             width = math.max(width, math.min(S(row.wide), right - label_end - S(16)))
         end
         draw_slider(row, id, right - width, cy, enabled, alpha, width, sec ~= nil and section_value_w(sec) or nil)
+    elseif row.kind == 'range' then
+        draw_range(row, id, right - S(M.SLIDER_W), cy, enabled, alpha, S(M.SLIDER_W), sec ~= nil and section_value_w(sec) or nil)
     elseif row.kind == 'colour' then
         left = draw_colour(row, id, right, cy, enabled, alpha)
     end
@@ -6552,6 +6608,8 @@ vana.events.on('command', function (e)
                 st.sub[page.id] = 'Mass Grass' -- Mods at its Mass Grass
             elseif what == 'snow' then
                 st.sub[page.id] = 'Snow Trails' -- Mods at its Snow Trails
+            elseif what == 'birds' then
+                st.sub[page.id] = 'MassBirds' -- Mods at its MassBirds
             elseif what == 'loadscreen' then
                 st.sub[page.id] = 'Loading Screen' -- Mods at its Loading Screen
             end

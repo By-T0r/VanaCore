@@ -24,6 +24,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "../gfx/vanacore_gfx.h"
 #include "addonbox.hpp"
 #include "backdrop.hpp"
 #include "addonpkg_lua.hpp"
@@ -49,6 +50,7 @@
 #include "gametext.hpp"
 #include "gameui.hpp"
 #include "graphics.hpp"
+#include "birds_assets.hpp"
 #include "grass_assets.hpp"
 #include "gamepad.hpp"
 #include "hideui.hpp"
@@ -1284,8 +1286,26 @@ int graphics_grass_capture_status(lua_State* L)
 int graphics_grass_reload(lua_State*)
 {
     grass_assets::reload();
+    birds_assets::reload();
     graphics::reload();
     return 0;
+}
+
+// graphics.birds_send([kind]): a MassBirds flock sent now, to try them (0 gulls, 1 a swarm, 2 geese, 3 birds of prey; none or -1
+// any): 1 sent, 0 MassBirds is off or has no bird, -1 indoors. graphics.birds_count(): the birds in the sky now, and their flocks
+int graphics_birds_send(lua_State* L)
+{
+    lua_pushinteger(L, vanacore_gfx_birds_send(lua_isnumber(L, 1) ? static_cast<int>(lua_tointeger(L, 1)) : -1));
+    return 1;
+}
+
+int graphics_birds_count(lua_State* L)
+{
+    unsigned birds = 0, flocks = 0;
+    vanacore_gfx_birds_count(&birds, &flocks);
+    lua_pushinteger(L, static_cast<lua_Integer>(birds));
+    lua_pushinteger(L, static_cast<lua_Integer>(flocks));
+    return 2;
 }
 
 // camera.preview(key, value): a [camera] setting as the /vana window's slider is dragged, applied without
@@ -3807,6 +3827,8 @@ void open(lua_State* L, Context& context)
     set_function(L, "grass_reload", &graphics_grass_reload);
     set_function(L, "grass_solo", &graphics_grass_solo);
     set_function(L, "grass_pathpad", &graphics_grass_pathpad);
+    set_function(L, "birds_send", &graphics_birds_send);
+    set_function(L, "birds_count", &graphics_birds_count);
     lua_setfield(L, -2, "graphics");
 
     lua_newtable(L);

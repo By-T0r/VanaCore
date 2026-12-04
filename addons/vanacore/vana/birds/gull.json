@@ -1,0 +1,12 @@
+{
+  "name": "Seagull (Eastern Adoulin)",
+  "dat": "ROM9/0/4.DAT",
+  "mesh": "kam1",
+  "poses": [
+    "pt02",
+    "pt01"
+  ],
+  "beat": 0.48,
+  "scale": 1.5,
+  "zone": 257
+}

@@ -1899,6 +1899,33 @@ end
 -- What each setting does, in a line or two, shown when the mouse rests on its name: 'section.key' -> text. A row that
 -- sets its own `tip` keeps it. Panel titles (TIPS.panels) are keyed by their text. (One table: M.rebuild() is at LuaJIT's upvalue limit.)
 local TIPS = {}
+
+-- A slider with two pins (vana.lua's kind 'range', draw.lua M.range_slider), a least and a most: the settings <key>.min and
+-- <key>.max, each flock (MassBirds) its own between them. Its parts are plain sliders, read, written and reset as one is; its
+-- tip is <key>'s. (M.pinned, not a local: M.rebuild is at LuaJIT's upvalue limit)
+function M.pinned(label, section, key, lo, hi, min, max, step, fmt)
+    local function part(which, default)
+        return { kind = 'slider', label = label, section = section, key = key .. '.' .. which, default = default, min = min,
+                 max = max, step = step, fmt = fmt }
+    end
+    local row = { kind = 'range', label = label, min = min, max = max, step = step, fmt = fmt,
+                  parts = { part('min', lo), part('max', hi) } }
+    row.source = row.parts[1].key -- (its id: draw_row's, by its first part)
+    row.tip = function () return TIPS.rows[section .. '.' .. key] end
+    row.reset = function ()
+        for _, p in ipairs(row.parts) do
+            vana.config.set(p.section, p.key, nil)
+        end
+    end
+    return row
+end
+
+-- A 0 to 1 slider shown as a share, "25%" (MassBirds' Swarm chance); vanacore.ini keeps the 0 to 1
+function M.percent(row)
+    row.format = function (value) return string.format('%d%%', math.floor(value * 100 + 0.5)) end
+    return row
+end
+
 TIPS.rows = {
     -- Client: Party Lists, Macro Bar
     ['client.alliance.macrobar'] = 'The alliance menus no longer hide while the macro bar is visible.',
@@ -2393,6 +2420,15 @@ TIPS.rows = {
     ['graphics.weather.dust'] = 'Grit and dust clouds in dust and sand storms. 0 is none.',
     ['graphics.weather.wind'] = 'Leaves and streaks of wind in wind and gales. 0 is none.',
     ['graphics.weather.snow'] = 'Snowflakes in snow and blizzards. 0 is none.',
+    ['graphics.birds.every'] = 'How long from one flock to the next. Each wait is picked between the two pins.',
+    ['graphics.birds.swarm'] = 'Of the flocks that come, how many are a swarm of many small dark birds. The rest are gulls, geese or birds of prey. 25% is about one in four.',
+    ['graphics.birds.amount'] = 'How many birds to a flock. Each flock picks its own between the two pins.',
+    ['graphics.birds.size'] = 'How big the birds are. Each flock picks its own between the two pins.',
+    ['graphics.birds.height'] = 'How high the birds fly. Each flock picks its own between the two pins.',
+    ['graphics.birds.speed'] = 'How fast the birds fly. Each flock picks its own between the two pins.',
+    ['graphics.birds.range'] = 'How far from you, in yalms, the birds are fully seen. They fade in from farther out and fade out as they leave.',
+    ['graphics.birds.circling'] = 'Birds of prey come too, circling high over you for a while.',
+    ['graphics.birds.night'] = 'Birds fly at night too. Off, they keep to the day.',
     ['graphics.weather.light'] = 'Motes of light in auroras and stellar glare. 0 is none.',
     ['graphics.weather.dark'] = 'Ash and dark wisps in gloom and darkness. 0 is none.',
     ['graphics.water.ripples'] = 'How strong the fine ripples over the waves are.',
@@ -3245,6 +3281,7 @@ TIPS.panels = {
     ['Water Shader'] = 'VanaCore\'s own moving water, with the bed showing through where it is shallow.',
     ['Mass Grass'] = 'Adds lots of grass and flowers on the ground. West Ronfaure so far.',
     ['Snow Trails'] = 'Footprints in the snow where characters walk. Shading only: the ground is not dug.',
+    ['MassBirds'] = 'Flocks of birds cross the sky from time to time: gulls, geese, birds of prey and now and then a swarm. None indoors.',
     ['True Sky'] = 'Moving clouds in place of the game\'s, as many and as dark as the weather makes them. DirectX 12.',
     ['Stone Relief (WIP)'] = 'Real depth in paved streets, kerbs where paving changes, and no seams between floor pieces. Its textures are a download from VanaStore; they show after a restart.',
     ['Colour grade'] = 'Changes the picture\'s colours and light, like a photo filter. On DirectX 12 it is applied last, over every other effect and after DLSS or FSR.',
@@ -5068,6 +5105,33 @@ local TABS = {
                 needs_dx(free(slider('Fill-in time', 'graphics', 'snow.fade', 120, 0, 600, 10, '%d s'), 0, 86400)),
                 needs_dx(slider('Sink into snow', 'graphics', 'snow.sink', 0, 0, 0.6, 0.02, '%.2f')),
                 needs_dx(toggle('Trails in sand', 'graphics', 'snow.sand', false)),
+                -- MassBirds (src/gfx/birds.c, src/core/birds_assets.cpp): flocks of the game's own bird (Eastern Adoulin's gull, read
+                -- from the player's files) crossing the sky round you from time to time ([graphics] birds, off by default)
+                needs_dx({ kind = 'header', text = 'MassBirds', section = 'graphics', key = 'birds',
+                           switch = { get = function () return tonumber(vana.config.get('graphics', 'birds') or '') == 1 end,
+                                      set = function (on) vana.config.set('graphics', 'birds', on and '1' or '0') end } }),
+                callout('Experimental', 'Still being worked on. Expect it to change.', 'warning'),
+                needs_dx(M.pinned('Time between flocks', 'graphics', 'birds.every', 45, 200, 15, 600, 15, '%d s')),
+                M.percent(needs_dx(slider('Swarm chance', 'graphics', 'birds.swarm', 0.25, 0, 1, 0.05))), -- (kept 0 to 1, shown as a share)
+                -- (two pins each, a least and a most: each flock its own between them, src/core/graphics_birds.h birds_pins)
+                needs_dx(M.pinned('Flock size', 'graphics', 'birds.amount', 0.75, 1.25, 0.25, 3, 0.05)),
+                needs_dx(M.pinned('Bird size', 'graphics', 'birds.size', 0.85, 1.15, 0.25, 4, 0.05)),
+                needs_dx(M.pinned('Height', 'graphics', 'birds.height', 0.8, 1.25, 0.25, 3, 0.05)),
+                needs_dx(M.pinned('Speed', 'graphics', 'birds.speed', 0.85, 1.15, 0.25, 3, 0.05)),
+                needs_dx(slider('Range', 'graphics', 'birds.range', 120, 30, 250, 5, '%d')),
+                needs_dx(slider('Brightness', 'graphics', 'birds.brightness', 1, 0, 3, 0.05)),
+                needs_dx(toggle('Birds of prey', 'graphics', 'birds.circling', true)),
+                needs_dx(toggle('Fly at night', 'graphics', 'birds.night', false)),
+                -- (a VanaCore.Core.dll from before MassBirds has neither: the button does nothing, the line says so)
+                needs_dx(status('In the sky', function ()
+                    if vana.graphics.birds_count == nil then
+                        return 'needs a newer VanaCore'
+                    end
+                    local birds, flocks = vana.graphics.birds_count()
+                    return string.format('%d birds in %d flocks', birds, flocks)
+                end)),
+                needs_dx({ kind = 'action', label = 'Send a flock', text = 'Send a flock',
+                           run = function () if vana.graphics.birds_send ~= nil then vana.graphics.birds_send(-1) end end }),
                 -- Stone Relief (src/gfx/d3d8_kerb.h, gfx_hlsl.c emit_pom): a texture pack's paving given depth, kerbs where one paving
                 -- meets another, its paving laid by the world ([graphics] relief, off by default; the pack's own files)
                 warn(needs_dx({ kind = 'header', text = 'Stone Relief (WIP)', section = 'graphics', key = 'relief',
@@ -7588,6 +7652,7 @@ local layers = {
         { 'Draw distance', 'graphics', 'drawdistance.enabled' },
         { 'Mass Grass', 'graphics', 'grass' },
         { 'Snow Trails', 'graphics', 'snow' },
+        { 'MassBirds', 'graphics', 'birds' },
         { 'Water', 'graphics', 'water' },
         { 'Less shimmer', FX, 'filter' },
         { 'Bump mapping', 'graphics', 'bump' },

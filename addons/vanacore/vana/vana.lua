@@ -242,9 +242,28 @@ local function page_rows(page)
         -- rows first, which files these: graphics_to_mods, options_to_mods)
         page_rows(page_named('graphics'))
         page_rows(page_named('options'))
-        rows = {}
+        -- its sections (a heading and its rows to the next) in A-Z order by heading, whichever tab they came from
+        -- (2026-12-04; MOVED_PANELS' order numbers no longer place them here); rows before the first heading stay first
+        local lead, sections, section = {}, {}, nil
         for _, list in ipairs({ st.rows.graphics_to_mods or {}, st.rows.options_to_mods or {} }) do
             for _, row in ipairs(list) do
+                if row.kind == 'header' then
+                    section = { name = (row.text or ''):lower(), at = #sections + 1 }
+                    sections[#sections + 1] = section
+                end
+                local into = section or lead
+                into[#into + 1] = row
+            end
+        end
+        table.sort(sections, function (a, b)
+            if a.name ~= b.name then
+                return a.name < b.name
+            end
+            return a.at < b.at
+        end)
+        rows = lead
+        for _, s in ipairs(sections) do
+            for _, row in ipairs(s) do
                 rows[#rows + 1] = row
             end
         end

@@ -16,7 +16,7 @@
  * It is no file of its own. */
 #pragma once
 
-static WeatherSettings g_wx_set = { 1, { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }, -1, 40.0f, 1.0f, 1, 0, 1, 1.0f, 1.0f, 90.0f, 120.0f, 1.0f, 180.0f, 1.0f, 600.0f };
+static WeatherSettings g_wx_set = { 1, { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }, -1, 40.0f, 1.0f, 1, 0, 1, 1.0f, 1.0f, 90.0f, 120.0f, 1.0f, 180.0f, 1.0f, 600.0f, 0.7f, 1u << 2 | 1u << 12 | 1u << 13, 0 };
 
 void d3d8_set_weather_fx(const WeatherSettings* settings)
 {

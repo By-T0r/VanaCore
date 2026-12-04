@@ -47,6 +47,18 @@ static void read_weather(When when)
     // weather.snow.relief (0 an even blanket to 1, 0.7 as made): on Stone Relief's paving the snow lies on the stones and thins
     // out down the joints between them, by a pattern in the world: drifted full in one stretch, the joints bare in the next
     wx.relief = number(L"weather.snow.relief", 0.7f, 0.0f, 1.0f);
+    // weather.snow.in.<weather>=0|1: the weathers the snow lies in. snow (snow and blizzards) and clouds, on as made, and off
+    // as made: clear, sun, fog, wind (wind and gales), light (auroras, stellar glare), dark (gloom, darkness). In one that is
+    // not snow it lies on the world with nothing falling, and none settles on the characters. weather.snow.zones=1 (off as
+    // made): only in a zone whose own files have snow or blizzards, whatever the weather
+    static const struct { const wchar_t* key; unsigned bits; bool as_made; } lies[8] = {
+        {L"weather.snow.in.snow", 1u << 12 | 1u << 13, true}, {L"weather.snow.in.clear", 1u << 0, false},
+        {L"weather.snow.in.sun", 1u << 1, false},             {L"weather.snow.in.clouds", 1u << 2, true},
+        {L"weather.snow.in.fog", 1u << 3, false},             {L"weather.snow.in.wind", 1u << 10 | 1u << 11, false},
+        {L"weather.snow.in.light", 1u << 16 | 1u << 17, false}, {L"weather.snow.in.dark", 1u << 18 | 1u << 19, false}};
+    for (const auto& w : lies)
+        wx.settle_in |= flag(w.key, w.as_made) ? w.bits : 0u;
+    wx.settle_zones = flag(L"weather.snow.zones", false) ? 1 : 0;
     // Randomise on zone in (weather.random, off; vana\weatherpreview.lua rolls at each zone-in, weather.random.chance percent
     // of the time): the roll's weather shown as a preview's is (a Weather preview picked wins), its particles times
     // weather.roll.amount, its wind times weather.roll.wind along weather.roll.dir. The weather.roll.* keys are this session's only

@@ -159,6 +159,8 @@ typedef struct WeatherSettings
     float prints, prints_fill; /* ... the prints characters leave in it (d3d8_snowprints.h): how deep, 0 none to 1, and the seconds one takes to fill in */
     float paths, paths_fill;   /* ... the paths they wear in it: how far toward bare, 0 none to 1, and the seconds untrodden until it lies whole again */
     float relief;              /* ... on Stone Relief's paving: how much of the joints the snow leaves, 0 an even blanket to 1 */
+    uint32_t settle_in;        /* ... the weathers it lies in, bit n 0x057's weather n (weather.snow.in.*): snow, blizzards and clouds as made */
+    int settle_zones;          /* ... 1: only in a zone whose own files have snow or blizzards (weather.snow.zones) */
 } WeatherSettings;
 void d3d8_set_weather_fx(const WeatherSettings* settings);
 /* A weather's look borrowed from another zone's files (d3d8_weather_look.h; vanacore_gfx.h VanaWeatherLook, field for field),

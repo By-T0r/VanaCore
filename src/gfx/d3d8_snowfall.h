@@ -1,5 +1,6 @@
 /* VanaCore's settling snow ([graphics] weather.snow.settle, d3d8_set_weather_fx): while the weather the effects follow is snow
- * or blizzards (0x057's 12 and 13, or weather.preview's), in a zone that has it, the snow that falls (d3d8_weather.h's ice kind)
+ * or blizzards (0x057's 12 and 13, or weather.preview's; weather.snow.in.* the weathers, weather.snow.zones snow zones only:
+ * sf_lies), in a zone that has it, the snow that falls (d3d8_weather.h's ice kind)
  * builds up on what is open to the sky - the world's rocks, roofs, ledges and branches, and the players, NPCs and monsters - and
  * thaws once it stops. Here only how far it has built, 0 none to 1, and the hand-over each scene (gfx_scene_snow): the coat
  * itself is laid by Direct3D 12's composite (gfx_d3d12_snow_hlsl.h), where the surfaces' own normals and the characters' mask
@@ -25,6 +26,7 @@ static float g_sf_since; /* seconds in this zone */
 #define SF_SHAKE 1.2f /* seconds a moving character takes to shed its snow */
 #define SF_REST 0.5f  /* seconds stood still before it settles on them again */
 #define SF_MOVES 0.5f /* yalms a second: slower is standing */
+#define SF_LIE 20.0f  /* seconds the world's takes to come in a weather it lies in with none falling (sf_lies) */
 
 typedef struct
 {
@@ -97,6 +99,19 @@ static int sf_snowing(void)
     return g_wx_set.on && weather >= 0 && wx_zone_has(weather) && wx_kind_of(weather) == 3 && g_wx_set.amount[3] > 0.0f;
 }
 
+/* the snow lies on the world: in a weather it is set to lie in (weather.snow.in.*: as made snow and blizzards, while it
+ * snows, and clouds; one that is not snow - clouds, a clear sky, fog - has it lying with nothing falling), and with
+ * weather.snow.zones only in a zone whose own files have snow or blizzards, a preview's weather or no */
+static int sf_lies(int snowing)
+{
+    const int weather = wx_weather();
+    if (weather < 0 || weather > 19 || !(g_wx_set.settle_in >> weather & 1u))
+        return 0;
+    if (g_wx_set.settle_zones && !((g_rain_zone_weathers & 0x80000000u) && (g_rain_zone_weathers & (1u << 12 | 1u << 13))))
+        return 0;
+    return wx_kind_of(weather) == 3 ? snowing : 1;
+}
+
 static void sf_tick(void)
 {
     const uint64_t now = gfx_now_ns();
@@ -111,14 +126,15 @@ static void sf_tick(void)
         g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0;
         return;
     }
-    const int snowing = sf_snowing();
+    const int lies = sf_lies(sf_snowing()), snowing = lies && sf_snowing(); /* (none settles on the characters unless it falls) */
     const float build = fmaxf(g_wx_set.build, 1.0f), melt = fmaxf(g_wx_set.melt, 1.0f);
     /* by how much falls: the flakes' own amount (a blizzard's 2.2 times snow's, weather.snow times that), within reason */
     const float heavy = fminf(fmaxf(g_wx_amt[3], 0.5f), 2.5f);
     g_sf_since += (float)dt;
-    if (snowing && g_sf_since < 10.0f) /* it snowed here before the player came */
+    if (lies && g_sf_since < 10.0f) /* it snowed here before the player came */
         g_sf_world = 1.0f;
-    g_sf_world += (float)dt * (snowing ? heavy / build : -1.0f / melt);
+    /* (with nothing falling it comes over SF_LIE seconds: there is no fall to build it, and a tick box wants answering) */
+    g_sf_world += (float)dt * (snowing ? heavy / build : lies ? 1.0f / SF_LIE : -1.0f / melt);
     g_sf_chars += (float)dt * (snowing ? 3.0f * heavy / build : -4.0f / melt);
     g_sf_world = saturate_f(g_sf_world), g_sf_chars = saturate_f(g_sf_chars);
     sf_chars_tick((float)dt, snowing ? 3.0f * heavy / build : -4.0f / melt);

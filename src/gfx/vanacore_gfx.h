@@ -428,6 +428,8 @@ typedef struct VanaWeather
     float prints, prints_fill;        /* the prints characters leave in it: how deep, 0 none to 1 (weather.snow.prints), and the seconds one takes to fill in (weather.snow.prints.fill) */
     float paths, paths_fill;          /* the paths they wear in it: how far toward bare, 0 none to 1 (weather.snow.paths), and the seconds untrodden until it lies whole again (weather.snow.paths.fill) */
     float relief;                     /* on Stone Relief's paving: how much of the joints between the stones the snow leaves, 0 an even blanket to 1 (weather.snow.relief) */
+    unsigned settle_in;               /* the weathers the snow lies in, bit n 0x057's weather n (weather.snow.in.*: snow and blizzards, and clouds, as made; clear, sunshine, fog, wind, light, dark) */
+    int settle_zones;                 /* 1: only in a zone whose own files have snow or blizzards (weather.snow.zones) */
 } VanaWeather;
 void vanacore_gfx_set_weather_fx(const VanaWeather* settings);
 /* a weather's look borrowed from another zone's files (core/weatherlook.cpp), each frame, for a weather the zone has none of:

@@ -2200,6 +2200,8 @@ TIPS.rows = {
     ['graphics.drawdistance.enabled'] = 'On: the distances below apply. Off: the game\'s own.',
     ['graphics.drawdistance'] = 'How far away scenery (buildings, trees, ground) is drawn. 1x is the game\'s.',
     ['graphics.drawdistance.mobs'] = 'How far away players, NPCs and monsters are drawn. 1x is the game\'s.',
+    ['graphics.crowd'] = 'The most characters shown at once. The game shows the nearest and leaves the rest of a crowd out. 50 is the game\'s.',
+    ['graphics.crowd.fps'] = 'Shows fewer characters, the farthest first, while the game runs under this frame rate.',
     ['graphics.drawdistance.ship'] = 'How far away scenery is drawn on the ferries and the open sea routes, in place of Scenery. 1x is the game\'s.',
     ['graphics.drawdistance.target'] = 'How far away you can target them. As far as drawn reaches NPCs and doors behind walls.',
     ['graphics.drawdistance.full'] = 'Draws every piece of the zone in view out to the Scenery distance, instead of the game\'s '
@@ -4545,6 +4547,11 @@ local TABS = {
                 free(slider('Boat rides', 'graphics', 'drawdistance.ship', 1, 1, 10, 1, '%.0fx'), 0.1, 100),
                 scenery_detail,
                 -- (what was the Hiding sub-panel: with the distances, above the Advanced Settings group)
+                slider('Characters shown at once', 'graphics', 'crowd', 50, 10, 130, 1, '%d'),
+                (function (row)
+                    row.format = function (v) return v < 1 and 'Off' or string.format('%d FPS', v) end
+                    return row
+                end)(slider('Hold a frame rate in crowds', 'graphics', 'crowd.fps', 0, 0, 144, 1, '%d')),
                 toggle('Hide other players', 'graphics', 'hide.players', false),
                 toggle('Hide other players\' pets', 'graphics', 'hide.pets', false),
                 toggle('Hide other players\' trusts', 'graphics', 'hide.trusts', false),

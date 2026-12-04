@@ -30,6 +30,7 @@
 #include "chat.hpp"
 #include "compat/windower/objects.hpp"
 #include "d3d9.hpp"
+#include "crowd.hpp"
 #include "damagetext.hpp"
 #include "casters.hpp"
 #include "zonebatch.hpp"
@@ -149,6 +150,7 @@ std::uintptr_t g_aspect_global = 0;
 bool g_aspect_searched = false;
 bool g_mouse_held = false;
 distance::Settings g_distance;                     // [graphics] drawdistance, drawdistance.mobs, fog
+crowd::Settings g_crowd;                           // [graphics] crowd, crowd.fps
 bumpmap::Mode g_bump = bumpmap::Mode::Game;        // [graphics] bump: game (the default), 1 or 0
 bool g_nameplates_fix = true; // [graphics] nameplates: fix or spaced (the default)
 bool g_nameplates_spaced = true; // ... spaced: the letters by their own widths (else the game's, a cell each)
@@ -744,6 +746,9 @@ void apply_live(When when)
         log::write(L"Graphics: bump=%ls isn't game, 1 or 0; game", bump.c_str());
         g_bump = bumpmap::Mode::Game;
     }
+    // crowd, crowd.fps: how many characters the game gives a model at once (crowd::apply, the next frame)
+    g_crowd.limit = static_cast<int>(number(L"crowd", 50.0f, 10.0f, 130.0f));
+    g_crowd.fps = static_cast<int>(number(L"crowd.fps", 0.0f, 0.0f, 1000.0f));
     // drawdistance.enabled=0 puts both back to 1x; the values are 5 when not set
     const bool distance_on = flag(L"drawdistance.enabled", true);
     g_distance.scenery = distance_on ? number(L"drawdistance", 5.0f, 0.0f, 100.0f) : 1.0f;
@@ -2345,6 +2350,7 @@ void on_frame()
     }
     lod::apply();
     distance::apply(g_distance);
+    crowd::apply(g_crowd);
     bumpmap::apply(g_bump);
     nameplates::apply(g_nameplates_fix, g_nameplates_spaced, g_nameplate_gap, window_shape(), g_names);
     damagetext::apply(g_damage);

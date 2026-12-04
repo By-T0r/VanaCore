@@ -4,7 +4,7 @@
 #include <string>
 
 // Addon packages: a .vcaddon file is a zip holding addon.json (the manifest) and one addon's folder, <name>\, with
-// <name>\<name>.lua in it. A player opens one (a double-click, /vana > Addons > Install from file, or a file dropped in
+// <name>\<name>.lua in it, or one plugin's, with <name>\<name>.dll in it (below). A player opens one (a double-click, /vana > Addons > Install from file, or a file dropped in
 // <VanaCore>\addons\install\) and is asked, with what the manifest says and where the file came from, whether to install
 // it; only then is anything written, into <VanaCore>\addons\vanacore\<name>\ and nowhere else.
 //
@@ -13,12 +13,24 @@
 // required one, or a folder put there another way (the launcher's addons, which it would put back, or one copied in by
 // hand). Every entry is checked before any is written (zip-slip, absolute paths, Windows' reserved names, symlinks, the
 // file types addons ship, 32 MB a file, 256 MB in all, 5000 files). The format is in tools\vcaddon\README.md.
+//
+// A plugin's package: its manifest is plugin.json in place of addon.json (the same fields), or addon.json says "kind":
+// "plugin", or says no kind (or there's no manifest) and the folder has <name>.dll and no <name>.lua.
+// Whose plugin it is comes from the DLL itself, by what it exports (what the plugin hosts ask a DLL for: Ashita's
+// expCreatePlugin and expGetInterfaceVersion, Windower's CreateInstance and GetInterfaceVersion), read from the file's
+// bytes: nothing is loaded. <name>.dll goes to <VanaCore>\plugins\<ashita|windower>\<name>.dll and the rest of the folder
+// to plugins\<ashita|windower>\<name>\ (where .vcaddon.json says a package put it there). The same rules hold, with .dll
+// files allowed; never a plugin in plugins\vanacore (VanaCore's own) or one a package didn't install. An update keeps
+// the old DLL and folder in backups\plugins\, and copies into the new folder what the old one had that the package
+// hasn't (the settings the plugin wrote there).
 namespace vanacore::addonpkg {
 
 // A package as read, before anything is written
 struct Package {
     std::wstring path;              // the .vcaddon
     std::string name;               // its folder, addons\vanacore\<name>
+    bool plugin = false;            // a plugin, not an addon: plugins\<host>\<name>.dll, and the folder of its name there
+    std::string host;               // a plugin's kind, by its DLL's exports: "ashita" or "windower" (empty when neither)
     std::string title, version, author, description, homepage, min_vanacore;
     std::string from;               // where it came from: the URL it was downloaded from, else the file's path
     std::uint32_t files = 0;
@@ -47,8 +59,10 @@ bool install_own(const std::wstring& install_dir, const Package& package, std::w
 // it can't be.
 bool restore_own(const std::wstring& install_dir, const std::string& name, const std::wstring& backup);
 
-// scripts\boot.txt loads `name` at each start: a "//addon load <name> vanacore" line added unless one loads it already.
-bool load_at_start(const std::wstring& install_dir, const std::string& name, const std::string& boot = "boot.txt");
+// scripts\boot.txt loads `name` at each start: an "/addon load <name> vanacore" line added unless one loads it already.
+// `host`: a plugin's ("ashita" or "windower"), whose line is "/plugin load <name> <host>".
+bool load_at_start(const std::wstring& install_dir, const std::string& name, const std::string& boot = "boot.txt",
+                   const std::string& host = {});
 
 // <VanaCore>\addons\install\, where packages wait to be offered in game
 std::wstring inbox(const std::wstring& install_dir);

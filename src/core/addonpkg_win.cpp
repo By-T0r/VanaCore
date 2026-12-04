@@ -161,7 +161,7 @@ std::wstring file_name(const std::wstring& path)
     return slash == std::wstring::npos ? path : path.substr(slash + 1);
 }
 
-// "Version 1.2  ·  by Someone", or for an update "1.1  →  1.2  ·  by Someone"
+// "Version 1.2  ·  by Someone", or for an update "1.1  →  1.2  ·  by Someone"; a plugin's starts "Ashita plugin  ·  "
 std::wstring sub_line(const Package& p, bool from_to)
 {
     const std::wstring version = wide(p.version);
@@ -171,9 +171,12 @@ std::wstring sub_line(const Package& p, bool from_to)
     else if (!version.empty())
         first = L"Version " + version;
     const std::wstring by = p.author.empty() ? L"" : L"by " + wide(p.author);
-    if (first.empty())
-        return by;
-    return by.empty() ? first : first + L"  \x00B7  " + by;
+    const std::wstring kind = !p.plugin ? L"" : p.host == "ashita" ? L"Ashita plugin" : p.host == "windower" ? L"Windower plugin" : L"Plugin";
+    std::wstring line;
+    for (const std::wstring& part : {kind, first, by})
+        if (!part.empty())
+            line += (line.empty() ? L"" : L"  \x00B7  ") + part;
+    return line;
 }
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -205,6 +208,8 @@ constexpr float kBody = 15.5f, kSmall = 14.0f, kTitle = 19.0f, kLabel = 11.5f, k
 constexpr int kMaxDescLines = 7;
 constexpr wchar_t kWarning[] = L"An addon is a program: it runs inside the game and can do anything you can on this PC. "
                                L"Install it only if you trust where it came from.";
+constexpr wchar_t kWarningPlugin[] = L"A plugin is a program: it runs inside the game and can do anything you can on this PC. "
+                                     L"Install it only if you trust where it came from.";
 
 enum Hit { kNone, kClose, kPrimary, kSecondary, kSwitch, kLink };
 enum class Badge { Down, Up, Check, Bang };
@@ -376,11 +381,13 @@ void Card::common_facts(const Package& p, bool keeps)
 {
     facts_.clear();
     facts_.push_back({L"From", wide(p.from), true});
-    facts_.push_back({L"Into", dir_ + L"\\addons\\vanacore\\" + wide(p.name), true});
+    // a plugin: its DLL in its kind's folder (the rest of its files go in the folder of its name beside it)
+    const std::wstring plugin = L"\\plugins\\" + (p.host.empty() ? L"" : wide(p.host) + L"\\") + wide(p.name) + L".dll";
+    facts_.push_back({L"Into", dir_ + (p.plugin ? plugin : L"\\addons\\vanacore\\" + wide(p.name)), true});
     facts_.push_back({L"Holds", std::to_wstring(p.files) + (p.files == 1 ? L" file, " : L" files, ") + size_text(p.bytes)});
     if (keeps)
         facts_.push_back({L"Keeps", (p.installed_version.empty() ? L"?" : wide(p.installed_version)) +
-                                        L" as a backup, in backups\\addons"});
+                                        L" as a backup, in backups\\" + (p.plugin ? L"plugins" : L"addons")});
     homepage_ = wide(p.homepage);
     if (!homepage_.empty()) {
         Fact site{L"Site", homepage_};
@@ -400,7 +407,7 @@ void Card::ask(const Package& p)
     sub_colour_ = pal::dim;
     desc_ = wide(p.description);
     common_facts(p, update);
-    box_ = kWarning;
+    box_ = p.plugin ? kWarningPlugin : kWarning;
     box_colour_ = pal::amber;
     question_ = true;
     buttons_ = {{kPrimary, update ? L"Update" : L"Install", Style::Accent, true}, {kSecondary, L"Not now", Style::Ghost}};
@@ -979,11 +986,12 @@ void Card::run_install()
     std::string error;
     const Package& p = *package_;
     const bool ok = install(dir_, p, error);
-    const bool at_start = ok && boot_ && load_at_start(dir_, p.name);
+    const bool at_start = ok && boot_ && load_at_start(dir_, p.name, "boot.txt", p.host);
     working_ = false;
     if (ok)
         note(p, Badge::Check, pal::teal, display_name(p) + (p.version.empty() ? L"" : L" " + wide(p.version)) + L" is installed",
-             at_start ? L"It loads the next time you start the game" : L"Switch it on in /vana > Addons when you want it");
+             at_start ? L"It loads the next time you start the game"
+                      : p.plugin ? L"Switch it on in /vana > Plugins when you want it" : L"Switch it on in /vana > Addons when you want it");
     else
         failed(p, wide(error), true);
     if (ok)
@@ -1149,9 +1157,10 @@ void Card::fallback()
         MessageBoxW(nullptr, (display_name(p) + L" wasn't installed\n\n" + wide(error)).c_str(), L"VanaCore", MB_OK | MB_ICONERROR);
         return;
     }
-    const bool at_start = load_at_start(dir_, p.name);
+    const bool at_start = load_at_start(dir_, p.name, "boot.txt", p.host);
     const std::wstring done = display_name(p) + L" is installed\n\n" +
-                              (at_start ? L"It loads the next time you start the game." : L"Switch it on in the game: /vana > Addons.");
+                              (at_start ? L"It loads the next time you start the game."
+                                        : p.plugin ? L"Switch it on in the game: /vana > Plugins." : L"Switch it on in the game: /vana > Addons.");
     MessageBoxW(nullptr, done.c_str(), L"VanaCore", MB_OK | MB_ICONINFORMATION);
 }
 
@@ -1262,10 +1271,10 @@ std::wstring pick_package()
     wchar_t picked[MAX_PATH * 2] = {};
     OPENFILENAMEW dialog{};
     dialog.lStructSize = sizeof dialog;
-    dialog.lpstrFilter = L"VanaCore addon packages (*.vcaddon)\0*.vcaddon\0Zip files (*.zip)\0*.zip\0All files (*.*)\0*.*\0";
+    dialog.lpstrFilter = L"VanaCore addon and plugin packages (*.vcaddon)\0*.vcaddon\0Zip files (*.zip)\0*.zip\0All files (*.*)\0*.*\0";
     dialog.lpstrFile = picked;
     dialog.nMaxFile = static_cast<DWORD>(std::size(picked));
-    dialog.lpstrTitle = L"Install an addon package";
+    dialog.lpstrTitle = L"Install an addon or plugin package";
     dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
     return GetOpenFileNameW(&dialog) ? std::wstring(picked) : std::wstring();
 }

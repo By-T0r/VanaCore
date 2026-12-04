@@ -21,7 +21,7 @@ In game (//vana works the same):
   /vana hud manager       the HUD Manager opened or closed, as /hud (the game's Config > HUD runs it)
   /vana commands          the Client page's Commands: VanaCore's commands, each switched on or off ([commands])
   /vana boot              the Client page's Boot.txt: scripts\boot.txt in a box to edit and save
-  /vana install [file]    installs an addon package (.vcaddon): what's in it shown first; alone, Windows' Open dialog
+  /vana install [file]    installs an addon or plugin package (.vcaddon): what's in it shown first; alone, Windows' Open dialog
   /vana reset ui          moves every addon's and plugin's window to the top-left corner (0,0)
   /vana grass capture     Mass Grass: the plants around you into the library (list, reload)
   /vana help <addon>      opens it at that addon's (or plugin's) read me and details
@@ -6275,7 +6275,7 @@ local function print_commands(command, unknown)
         { ' hud manager', 'open or close the HUD Manager, as /hud does' },
         { ' commands', 'VanaCore\'s commands, each switched on or off' },
         { ' boot', 'edit scripts\\boot.txt, what runs at each start' },
-        { ' install [file]', 'install an addon package (.vcaddon), shown first' },
+        { ' install [file]', 'install an addon or plugin package (.vcaddon), shown first' },
         { ' preset <name>', 'load a Graphics preset (a boot.txt line can)' },
         { ' hudpreset <name>', 'load a HUD and Game Options preset' },
         { ' reset ui', 'every addon\'s window to the top-left corner' },

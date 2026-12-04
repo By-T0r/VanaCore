@@ -351,6 +351,22 @@ lists each window as you open it, *Elements to hide, move or change* lists the n
 everything a window gives. Names seen so far: `menuwind` (the main menu), `configwi` (Config), `prty1` (the main
 menu's Party list), `helpwind` (the help line), `partywin` (the party list).
 
+## Giving your plugin to players
+
+A plugin can go out as one `.vcaddon` file, as an addon can: the player double-clicks it (or picks it with /vana >
+Plugins > **Install from file**), sees its name, version, author and where it came from, and VanaCore puts the DLL in
+`plugins\ashita\` and the plugin's other files in `plugins\ashita\<name>\`, loads it, and adds its `/plugin load` line
+to `scripts\boot.txt` if they ask. Put `<name>.dll`, a `plugin.json` with its `version`, `author` and `description`, and
+the files it reads in a folder `<name>\`, then:
+
+```
+python tools/vcaddon/pack.py <name> -o dist
+```
+
+VanaCore tells an Ashita plugin from a Windower one by the DLL's exports. An update of a plugin a package installed
+keeps the files the plugin wrote in its folder. The whole format is in
+[tools/vcaddon/README.md](../../tools/vcaddon/README.md).
+
 ## The player can move what you draw
 
 Without any call: the HUD Manager's Addon View (`/hud addons`) and Addons > Layout move and scale a plugin's ImGui windows, its Ashita fonts and primitives, and what it draws on the device itself in its Direct3D callbacks (Ashita's `Direct3DBeginScene`, `Direct3DEndScene`, `Direct3DPresent`; Windower's frame, `PreRender` and `PostRender`). Those screen-space (XYZRHW) draws onto the back buffer are drawn moved, with your fonts and primitives, as one box named after your plugin; your mouse callbacks get the mouse back in your own place, so your hit tests and drags work unchanged. Keep drawing where you placed yourself: don't add the move in. Draws made with transformed vertices (a 3D marker in the world) aren't moved.

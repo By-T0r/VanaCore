@@ -342,6 +342,12 @@ frame, on the game's thread.
 | `vana.mcp.info() → { running, failed, port, client, idle, sessions }` | |
 | `vana.plugins.loaded() → list`, `vana.plugins.raise(name, data)` | `{ name, source, memory }` |
 | `vana.addons.loaded() → list` | `{ name, source, version, author, desc, link, file, state, memory }` |
+| `vana.addons.package_info(path) → info \| nil, why` | A `.vcaddon` package read and checked, nothing written: `{ path, name, title, version, author, description, homepage, from, files, bytes, installed_version, loaded, problem, plugin }`. `problem` is why it can't be installed here (nil when it can); `plugin` is nil for an addon, `'ashita'` or `'windower'` for a plugin. [Packages](../reference.md#addon-and-plugin-packages-vcaddon) |
+| `vana.addons.package_install(path) → true \| nil, why` | Installs it: an addon into `addons\vanacore\<name>\`, a plugin into `plugins\<kind>\`. Refused while what it holds is loaded: unload it first |
+| `vana.addons.load_at_start(name) → bool` | The boot script loads the addon at each start (`/addon load <name> vanacore` added unless a line does) |
+| `vana.addons.plugin_at_start(name, kind) → bool` | The same for a plugin: `/plugin load <name> <kind>`, `kind` `'ashita'` or `'windower'` |
+| `vana.addons.package_update_self(path) → true, version \| nil, why`, `vana.addons.package_update_result() → table \| nil` | An addon replacing its own folder from a package holding it (never a plugin's), and how that went: [an addon updating itself](../reference.md#addon-and-plugin-packages-vcaddon) |
+| `vana.addons.package_pick() → path \| nil`, `package_waiting() → path \| nil`, `package_done(path)`, `package_release(path)` | /vana's install prompt's own: Windows' Open dialog, the next package waiting in `addons\install\`, and that one answered or let go |
 | `vana.ashita.object(name[, interface]) → userdata \| nil` | |
 | `vana.ashita.item(id \| name[, language]) → userdata \| nil` | The resource manager's item (`GetItemById`, `GetItemByName`), for `compat\ashita.lua`'s FFI; without its icon |
 | `vana.ashita.item_icon(id) → text` | The item's icon, read from its DAT; `''` for none |

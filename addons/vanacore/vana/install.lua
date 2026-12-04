@@ -1,6 +1,9 @@
 --[[
 vana\install.lua: the addon package prompt. Loaded by vana.lua with the shared table M.
 
+A package holds an addon, or a plugin (info.plugin: 'ashita' or 'windower', by what its DLL exports): the same prompt,
+with the plugin's words, its place (plugins\<kind>\<name>.dll) and /plugin in place of /addon.
+
 A package (.vcaddon: VanaCore's addonpkg.cpp reads and installs it) comes from a double-click on one while the game runs
 (it waits in addons\install\ and the game comes to the front), a file dropped in addons\install\, or Install from file on
 the Addons page (/vana install). This shows what's in it before anything is written - its name, version, author and
@@ -24,8 +27,9 @@ local RADIUS = 10      -- the card's corners
 local FACT_H = 22      -- a line of the From / Into / Size table
 local LINE = 1.42      -- a wrapped line's height, in its text's size
 local MAX_DESC_LINES = 7
-local WARNING = 'An addon is a program: it runs inside the game and can do anything you can on this PC. '
+local WARNING = ' is a program: it runs inside the game and can do anything you can on this PC. '
     .. 'Install it only if you trust where it came from.'
+local HOSTS = { ashita = 'Ashita plugin', windower = 'Windower plugin' }
 
 local api = vana.addons
 local install = { prompt = nil, next_look = 0, boot = true }
@@ -160,13 +164,23 @@ end
 -- Installing
 -------------------------------------------------------------------------------
 
-local function is_loaded(name)
-    for _, entry in ipairs(api.loaded()) do
-        if entry.source == 'vanacore' and entry.name:lower() == name:lower() then
+local function is_loaded(info)
+    local list = info.plugin ~= nil and vana.plugins.loaded() or api.loaded()
+    local source = info.plugin or 'vanacore'
+    for _, entry in ipairs(list) do
+        if entry.source == source and entry.name:lower() == info.name:lower() then
             return true
         end
     end
     return false
+end
+
+-- '/addon load <name> vanacore', '/plugin unload <name>': the command that loads or unloads what the package holds
+local function command(info, verb)
+    if info.plugin ~= nil then
+        return '/plugin ' .. verb .. ' ' .. info.name .. (verb == 'load' and (' ' .. info.plugin) or '')
+    end
+    return '/addon ' .. verb .. ' ' .. info.name .. (verb == 'load' and ' vanacore' or '')
 end
 
 -- the choice made: unload the old one if it's loaded, then install (next frame on: the unload is a command)
@@ -176,7 +190,7 @@ local function choose(p, load)
     p.state = 'working'
     p.since = clock()
     if p.info.loaded then
-        vana.chat.run('/addon unload ' .. p.info.name)
+        vana.chat.run(command(p.info, 'unload'))
     end
 end
 
@@ -185,7 +199,7 @@ local function step(p)
         return
     end
     local info = p.info
-    if is_loaded(info.name) then
+    if is_loaded(info) then
         if clock() - p.since > 4 then
             p.state, p.error = 'failed', info.name .. ' didn\'t unload, so it wasn\'t replaced'
         end
@@ -195,14 +209,19 @@ local function step(p)
     if not ok then
         p.state, p.error = 'failed', why or 'it couldn\'t be installed'
         if p.reload then
-            vana.chat.run('/addon load ' .. info.name .. ' vanacore') -- the old one back as it was
+            vana.chat.run(command(info, 'load')) -- the old one back as it was
         end
         return
     end
     if p.load then
-        vana.chat.run('/addon load ' .. info.name .. ' vanacore')
+        vana.chat.run(command(info, 'load'))
     end
-    p.at_start = p.boot and api.load_at_start(info.name) or false
+    p.at_start = false
+    if p.boot and info.plugin ~= nil then
+        p.at_start = api.plugin_at_start ~= nil and api.plugin_at_start(info.name, info.plugin) or false
+    elseif p.boot then
+        p.at_start = api.load_at_start(info.name) or false
+    end
     p.state, p.done_at = 'done', clock()
     M.refresh_at = clock() + 0.6 -- the Addons page lists it
 end
@@ -226,18 +245,30 @@ local function content(p, room)
     end
     local name = display_name(info)
     local by = info.author ~= '' and ('by ' .. info.author) or nil
+    local plugin = info.plugin ~= nil
+    local kind = plugin and (HOSTS[info.plugin] or 'Plugin') or nil -- a plugin's sub line starts with whose it is
+    local function sub_of(first)
+        local parts = {}
+        for _, part in ipairs({ kind or false, first or false, by or false }) do
+            if part then
+                parts[#parts + 1] = part
+            end
+        end
+        return table.concat(parts, '  ·  ')
+    end
     local version = info.version ~= '' and info.version or nil
     local update = info.installed_version ~= nil
     if p.state == 'done' then
         c.badge, c.badge_colour = 'check', P.teal
         c.title = name .. (version and (' ' .. version) or '') .. ' is installed'
         c.sub = p.load and (p.at_start and 'Loaded now, and at every start' or 'Loaded now')
-                or (p.at_start and 'It loads at the next start' or 'Switch it on in Addons when you want it')
+                or (p.at_start and 'It loads at the next start'
+                    or ('Switch it on in ' .. (plugin and 'Plugins' or 'Addons') .. ' when you want it'))
         c.sub_colour = P.teal
     elseif p.state == 'failed' or info.problem ~= nil then
         c.badge, c.badge_colour = 'bang', P.rose
         c.title = name .. (p.state == 'failed' and ' wasn\'t installed' or ' can\'t be installed')
-        c.sub = table.concat({ version and ('Version ' .. version) or nil, by }, '  ·  ')
+        c.sub = sub_of(version and ('Version ' .. version) or nil)
         c.sub_colour = P.dim
         c.box, c.box_colour, c.box_icon = p.error or info.problem, P.rose, 'warning'
     else
@@ -245,9 +276,9 @@ local function content(p, room)
         c.title = (update and 'Update ' or 'Install ') .. name .. '?'
         local from_to = update and ((info.installed_version or '?') .. '  →  ' .. (version or '?'))
                         or (version and ('Version ' .. version) or nil)
-        c.sub = table.concat({ from_to, by }, '  ·  ')
+        c.sub = sub_of(from_to)
         c.sub_colour = P.dim
-        c.box, c.box_colour, c.box_icon = WARNING, P.amber, 'warning'
+        c.box, c.box_colour, c.box_icon = (plugin and 'A plugin' or 'An addon') .. WARNING, P.amber, 'warning'
     end
     if info.description ~= '' and p.state ~= 'done' then
         c.desc = wrap(info.description, room, fonts.text, BODY - 0.5)
@@ -259,10 +290,11 @@ local function content(p, room)
         end
     end
     c.facts[#c.facts + 1] = { 'From', info.from, true }
-    c.facts[#c.facts + 1] = { 'Into', 'addons\\vanacore\\' .. info.name, false }
+    c.facts[#c.facts + 1] = { 'Into', plugin and ('plugins\\' .. (info.plugin ~= '' and (info.plugin .. '\\') or '') .. info.name .. '.dll')
+                                      or ('addons\\vanacore\\' .. info.name), false }
     c.facts[#c.facts + 1] = { 'Holds', info.files .. (info.files == 1 and ' file, ' or ' files, ') .. size_text(info.bytes), false }
     if update and p.state ~= 'done' and info.problem == nil then
-        c.facts[#c.facts + 1] = { 'Keeps', (info.installed_version or '?') .. ' as a backup, in backups\\addons', false }
+        c.facts[#c.facts + 1] = { 'Keeps', (info.installed_version or '?') .. ' as a backup, in backups\\' .. (plugin and 'plugins' or 'addons'), false }
     end
     if info.homepage ~= '' then
         c.facts[#c.facts + 1] = { 'Site', info.homepage, false, link = true }
@@ -405,7 +437,7 @@ local function draw_buttons(p, x, right, cy)
     end
     M.text_mid(imgui.GetWindowDrawList(), x + S(M.SW_W) + S(10), cy, 'Load at every start', working and P.dim or P.text, fonts.text, SMALL + 0.5)
     if M.over(x, cy - S(10), S(M.SW_W) + S(10) + M.measure('Load at every start', fonts.text, SMALL + 0.5), S(20)) then
-        M.tooltip('Adds it to scripts\\boot.txt, as its switch on the Addons page does')
+        M.tooltip('Adds it to scripts\\boot.txt, as its switch on the ' .. (info.plugin ~= nil and 'Plugins' or 'Addons') .. ' page does')
     end
     return (go and 'load') or (only and 'only') or (later and 'close') or nil
 end

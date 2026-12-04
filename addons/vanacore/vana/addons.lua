@@ -200,6 +200,11 @@ do
         plugins_tab.rows = function ()
             local rows = list_rows('plugin', true)
             table.insert(rows, 1, { kind = 'extension_filter', what = 'plugin' })
+            -- a plugin's package (.vcaddon too: install.lua tells which it holds)
+            if vana.addons.package_pick ~= nil then
+                table.insert(rows, 2, { kind = 'action', label = 'Install a plugin package', text = 'Install from file',
+                                        icon = 'download', release = true, run = function () M.install.pick() end })
+            end
             return rows
         end
     end

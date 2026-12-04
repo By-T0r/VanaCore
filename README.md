@@ -181,6 +181,34 @@ What a server's fork usually changes:
 
 The GPL asks one thing back: if you share your fork, share its source too.
 
+## Making an addon or plugin package (.vcaddon)
+
+A `.vcaddon` is one file a player double-clicks to install a VanaCore addon, or an Ashita or Windower plugin. VanaCore
+shows what's in it and where it came from, and installs it only on a yes.
+
+1. Put it in a folder named for it:
+
+   | | The folder holds |
+   |-|------------------|
+   | **An addon** | `MyAddon\MyAddon.lua` and the files it uses. Its version, author and description come from the Lua's `addon.version`, `addon.author` and `addon.desc` |
+   | **A plugin** | `MyPlugin\MyPlugin.dll` and the files it reads, with a `plugin.json` beside the DLL: `{"version": "1.0", "author": "You", "description": "What it does"}` |
+
+2. Pack it (Python 3, nothing to install):
+
+   ```
+   python tools/vcaddon/pack.py MyAddon -o dist
+   ```
+
+   That writes `dist\MyAddon-<version>.vcaddon`, or says what's in the way.
+
+3. Give players the file. They double-click it, drop it in `addons\install\`, or pick it with /vana > Addons >
+   **Install from file**. A web page can link it too: `vanacore://install/https://example.com/MyAddon-1.0.vcaddon`.
+
+VanaCore tells an addon from a plugin by the package's manifest (`addon.json` or `plugin.json`) or the folder's main
+file (`.lua` or `.dll`), and an Ashita plugin from a Windower one by the DLL itself. An addon installs to `addons\vanacore\<name>\`; a plugin's DLL to `plugins\ashita\` or
+`plugins\windower\`, its other files to a folder of its name beside it. The format, the limits and what's refused are
+in [tools/vcaddon/README.md](tools/vcaddon/README.md).
+
 ## Building
 
 ### You'll need
@@ -246,6 +274,7 @@ grown past its allowance in `tools\lint\baseline.json`.
 - [docs/reference.md](docs/reference.md): everything VanaCore does, with every `vanacore.ini` setting.
 - [docs/addons/](docs/addons/README.md): writing addons, and the whole `vana` Lua API.
 - [docs/plugins/](docs/plugins/README.md): what Ashita plugins can ask of VanaCore.
+- [tools/vcaddon/](tools/vcaddon/README.md): addon and plugin packages (`.vcaddon`), the format and `pack.py`.
 - [docs/tech/d3d12-frame-order.html](docs/tech/d3d12-frame-order.html): one Direct3D 12 frame in order, and when the grass, glow, shadows and effects come in.
 - [docs/water-test-round.md](docs/water-test-round.md): the places to look at in the game after a change to the water, and what each should look like.
 - [vanacore.example.ini](vanacore.example.ini): every setting with its default.

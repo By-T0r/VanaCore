@@ -1920,9 +1920,10 @@ function M.pinned(label, section, key, lo, hi, min, max, step, fmt)
     return row
 end
 
--- A 0 to 1 slider shown as a share, "25%" (MassBirds' Swarm chance); vanacore.ini keeps the 0 to 1
-function M.percent(row)
-    row.format = function (value) return string.format('%d%%', math.floor(value * 100 + 0.5)) end
+-- A choice of numbers as buttons (MassBirds' Swarm chance: a share kept 0 to 1): a value between them, typed in vanacore.ini,
+-- lights the nearest (read's row.nearest)
+function M.nearest(row)
+    row.nearest = true
     return row
 end
 
@@ -2423,7 +2424,7 @@ TIPS.rows = {
     ['graphics.weather.wind'] = 'Leaves and streaks of wind in wind and gales. 0 is none.',
     ['graphics.weather.snow'] = 'Snowflakes in snow and blizzards. 0 is none.',
     ['graphics.birds.every'] = 'How long from one flock to the next. Each wait is picked between the two pins.',
-    ['graphics.birds.swarm'] = 'Of the flocks that come, how many are a swarm of many small dark birds. The rest are gulls, geese or birds of prey. 25% is about one in four.',
+    ['graphics.birds.swarm'] = 'How often a flock is a swarm of many small dark birds. The rest are gulls, geese or birds of prey.',
     ['graphics.birds.amount'] = 'How many birds to a flock. Each flock picks its own between the two pins.',
     ['graphics.birds.size'] = 'How big the birds are. Each flock picks its own between the two pins.',
     ['graphics.birds.height'] = 'How high the birds fly. Each flock picks its own between the two pins.',
@@ -5160,7 +5161,11 @@ local TABS = {
                                       set = function (on) vana.config.set('graphics', 'birds', on and '1' or '0') end } }),
                 callout('Experimental', 'Still being worked on. Expect it to change.', 'warning'),
                 needs_dx(M.pinned('Time between flocks', 'graphics', 'birds.every', 45, 200, 15, 600, 15, '%d s')),
-                M.percent(needs_dx(slider('Swarm chance', 'graphics', 'birds.swarm', 0.25, 0, 1, 0.05))), -- (kept 0 to 1, shown as a share)
+                -- (kept as the share of flocks, 0 to 1: Common one in two, Normal one in four, Rare one in ten)
+                M.nearest(needs_dx(choice('Swarm chance', 'graphics', 'birds.swarm', '0.25',
+                    { { '0.5', 'Common', tip = 'About one flock in two is a swarm.' },
+                      { '0.25', 'Normal', tip = 'About one flock in four is a swarm.' },
+                      { '0.1', 'Rare', tip = 'About one flock in ten is a swarm.' } }))),
                 -- (two pins each, a least and a most: each flock its own between them, src/core/graphics_birds.h birds_pins)
                 needs_dx(M.pinned('Flock size', 'graphics', 'birds.amount', 0.75, 1.25, 0.25, 3, 0.05)),
                 needs_dx(M.pinned('Bird size', 'graphics', 'birds.size', 0.85, 1.15, 0.25, 4, 0.05)),
@@ -7318,6 +7323,16 @@ local function read(row)
     elseif row.kind == 'colour' then
         local hex = text:gsub('%s', ''):gsub('^#', ''):upper()
         return hex:match('^%x%x%x%x%x%x$') and '#' .. hex or row.default
+    end
+    if row.nearest then -- numbers as buttons (M.nearest): a value between them lights the nearest
+        local number, best, gap = tonumber(text), nil, math.huge
+        for _, option in ipairs(number ~= nil and row.options or {}) do
+            local v = tonumber(option[1] or '')
+            if v ~= nil and math.abs(v - number) < gap then
+                best, gap = option[1], math.abs(v - number)
+            end
+        end
+        return best or row.default
     end
     text = text:lower():gsub('%s', '')
     for _, option in ipairs(row.options) do

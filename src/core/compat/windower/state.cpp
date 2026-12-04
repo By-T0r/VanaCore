@@ -3,12 +3,13 @@
 // index; StatusTimer: buffs, name, the server's clock and more). Hook.dll keeps it inside its plugin
 // manager and fills it in its incoming packet handler; this is that handler's behaviour, packet by
 // packet, over a block laid out as Hook's (so each pointer lands where the plugins expect). What
-// Hook does beyond the block (calling plugins' AddItem/RemoveItem, timing three buffs, asking the
-// server for an update after zoning) isn't done.
+// Hook does beyond the block (calling plugins' AddItem/RemoveItem, asking the server for an update
+// after zoning) isn't done.
 
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -32,6 +33,7 @@ constexpr std::size_t kEquipBag = 0x1c76c;  // ...and bag (dword)
 constexpr std::size_t kParty = 0x1c7ac;
 constexpr std::size_t kPlayer = 0x1cacc;    // id, index, name[16], ..., buffs at +0x1c
 constexpr std::size_t kBuffs = 0x1cae8;     // 32 words, 0xFF none
+constexpr std::size_t kFood = 0x1cc02;      // words: the food effect's item, medicine's, the costume's
 constexpr std::size_t kZone = 0x1cc24;      // logged in, zone, weather, in a Mog House
 constexpr std::size_t kJobExtra = 0x1cc30;  // 0x044, main job; 0x1ce38 sub job
 constexpr std::size_t kServerTime = 0x1d040;
@@ -122,6 +124,39 @@ void remove_item(std::uint8_t* entry, std::size_t bag)
     entry[2] = index;
     if (id != 0)
         --*at(kBagCount + bag);
+}
+
+// The item the player last used, and when: an action packet (0x028) of the player's own whose category is "item
+// finished" (5), its parameter the item.
+std::uint16_t g_used_item = 0;
+std::chrono::steady_clock::time_point g_used_at{};
+bool g_used = false;
+
+void item_used(const std::uint8_t* p)
+{
+    if (get<std::uint32_t>(p + 5) != get<std::uint32_t>(at(kPlayer)) || (p[0xA] & 0x3C) != 0x14)
+        return;
+    g_used_item = static_cast<std::uint16_t>(get<std::uint32_t>(p + 0xA) >> 6);
+    g_used_at = std::chrono::steady_clock::now();
+    g_used = true;
+}
+
+// Food, medicine and costume, as Hook tells them at each new buff list: while the effect is on (251, 155, 127) its
+// item is the one used in the 3 seconds before the effect was first seen (0 if none was), and it goes with the effect.
+void consumables()
+{
+    static constexpr std::uint16_t kEffects[] = {251, 155, 127}; // in the block's order: food, medicine, costume
+    const bool recent = g_used && std::chrono::steady_clock::now() - g_used_at < std::chrono::seconds(3);
+    for (std::size_t kind = 0; kind < std::size(kEffects); ++kind) {
+        bool on = false;
+        for (std::size_t i = 0; i < 32 && !on; ++i)
+            on = get<std::uint16_t>(at(kBuffs + i * 2)) == kEffects[kind];
+        const std::size_t field = kFood + kind * 2;
+        if (!on)
+            put<std::uint16_t>(field, 0);
+        else if (recent && get<std::uint16_t>(at(field)) == 0)
+            put<std::uint16_t>(field, g_used_item);
+    }
 }
 
 void on_packet(const std::uint8_t* p, std::size_t size)
@@ -243,6 +278,9 @@ void on_packet(const std::uint8_t* p, std::size_t size)
         }
         break;
     }
+    case 0x028: // an action: the player's own item use
+        item_used(p);
+        break;
     case 0x037: // player update
         put<std::uint32_t>(0x1cae4, p[0x30]);
         *at(0x1c567) = p[0x5C] & 1;
@@ -317,8 +355,10 @@ void on_packet(const std::uint8_t* p, std::size_t size)
     case 0x063: // player status
         if (p[4] == 5)
             std::memcpy(at(0x1d344), p + 0xC, 0x90);
-        else if (p[4] == 9 && get<std::uint16_t>(p + 0xA) != 0)
+        else if (p[4] == 9 && get<std::uint16_t>(p + 0xA) != 0) {
             std::memcpy(at(kBuffs), p + 8, 0x40);
+            consumables();
+        }
         break;
     case 0x08C: // merits
         for (std::size_t offset = 8; offset + 4 < size; offset += 4) {
@@ -421,6 +461,18 @@ void state_world(std::uint32_t& server_time, std::uint32_t& weather)
 {
     server_time = get<std::uint32_t>(at(kServerTime));
     weather = get<std::uint32_t>(at(kZone + 4));
+}
+
+void state_consumables(std::uint16_t& food, std::uint16_t& medicine, std::uint16_t& costume)
+{
+    food = get<std::uint16_t>(at(kFood));
+    medicine = get<std::uint16_t>(at(kFood + 2));
+    costume = get<std::uint16_t>(at(kFood + 4));
+}
+
+const std::uint8_t* state_job_points()
+{
+    return at(kJobPoints);
 }
 
 } // namespace vanacore::windower

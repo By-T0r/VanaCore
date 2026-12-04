@@ -124,6 +124,11 @@ local job_names = {
     [0] = 'NON', 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN',
     'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN',
 }
+local job_full_names = {
+    [0] = 'None', 'Warrior', 'Monk', 'White Mage', 'Black Mage', 'Red Mage', 'Thief', 'Paladin', 'Dark Knight',
+    'Beastmaster', 'Bard', 'Ranger', 'Samurai', 'Ninja', 'Dragoon', 'Summoner', 'Blue Mage', 'Corsair', 'Puppetmaster',
+    'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer',
+}
 local party_keys = { 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'a10', 'a11', 'a12', 'a13', 'a14', 'a15', 'a20', 'a21', 'a22',
                      'a23', 'a24', 'a25' }
 
@@ -141,6 +146,71 @@ local function party_and_me()
 end
 
 local last_jobs = nil -- the jobs last read, for the moments the game reads none (zoning)
+
+-- Each job's ten job point categories, in the server's order, by the names Windower's get_player().job_points has
+-- them under (LuaCore.dll's own list)
+local job_point_names = {
+    war = { 'mighty_strikes_effect', 'berserk_effect', 'brazen_rush_effect', 'defender_effect', 'warcry_effect',
+            'aggressor_effect', 'retaliation_effect', 'restraint_effect', 'blood_rage_effect',
+            'double_attack_effect' },
+    mnk = { 'hundred_fists_effect', 'dodge_effect', 'inner_strength_effect', 'focus_effect', 'chakra_effect',
+            'counterstance_effect', 'footwork_effect', 'perfect_counter_effect', 'impetus_effect',
+            'kick_attack_effect' },
+    whm = { 'benediction_effect', 'divine_seal_effect', 'asylum_effect', 'magic_accuracy_bonus',
+            'afflatus_solace_effect', 'afflatus_misery_effect', 'divine_caress_duration', 'sacrosanctity_effect',
+            'regen_duration', 'bar_spell_effect' },
+    blm = { 'manafont_effect', 'elemental_seal_effect', 'subtle_sorcery_effect', 'magic_burst_damage_bonus',
+            'mana_wall_effect', 'magic_accuracy_bonus', 'enmity_douse_recast', 'manawell_effect',
+            'magic_burst_enmity_decrease', 'magic_damage_bonus' },
+    rdm = { 'chainspell_effect', 'convert_effect', 'stymie_effect', 'magic_accuracy_bonus', 'composure_effect',
+            'magic_attack_bonus', 'saboteur_effect', 'enfeebling_magic_duration', 'quick_magic_effect',
+            'enhancing_magic_duration' },
+    thf = { 'perfect_dodge_effect', 'sneak_attack_effect', 'larceny_duration', 'trick_attack_effect', 'steal_recast',
+            'mug_effect', 'despoil_effect', 'conspirator_effect', 'bully_effect', 'triple_attack_effect' },
+    pld = { 'invincible_effect', 'holy_circle_effect', 'intervene_effect', 'sentinel_effect', 'shield_bash_effect',
+            'cover_duration', 'divine_emblem_effect', 'sepulcher_duration', 'palisade_effect', 'enlight_effect' },
+    drk = { 'blood_weapon_effect', 'arcane_circle_effect', 'soul_enslavement_effect', 'last_resort_effect',
+            'souleater_duration', 'weapon_bash_effect', 'nether_void_effect', 'arcane_crest_duration',
+            'scarlet_delirium_duration', 'endark_effect' },
+    bst = { 'familiar_effect', 'pet_accuracy_bonus', 'unleash_effect', 'charm_success_rate', 'reward_effect',
+            'pet_attack_speed', 'ready_effect', 'spur_effect', 'run_wild_duration', 'pet_enmity' },
+    brd = { 'soul_voice_effect', 'minne_effect', 'clarion_call_effect', 'minuet_effect', 'pianissimo_effect',
+            'song_accuracy_bonus', 'tenuto_effect', 'lullaby_duration', 'marcato_effect', 'requiem_effect' },
+    rng = { 'eagle_eye_shot_effect', 'sharpshot_effect', 'overkill_effect', 'camouflage_effect', 'barrage_effect',
+            'shadowbind_duration', 'velocity_shot_effect', 'double_shot_effect', 'decoy_shot_effect',
+            'unlimited_shot_effect' },
+    sam = { 'meikyo_shisui_effect', 'warding_circle_effect', 'yaegasumi_effect', 'hasso_effect', 'meditate_effect',
+            'seigan_effect', 'konzen-ittai_effect', 'hamanoha_duration', 'hagakure_effect', 'zanshin_effect' },
+    nin = { 'mijin_gakure_effect', 'yonin_effect', 'mikage_effect', 'innin_effect', 'ninjutsu_accuracy_bonus',
+            'ninjutsu_cast_time', 'futae_effect', 'elemental_ninjutsu_effect', 'issekigan_effect',
+            'tactical_parry_effect' },
+    drg = { 'spirit_surge_effect', 'ancient_circle_effect', 'fly_high_effect', 'jump_effect', 'spirit_link_effect',
+            'wyvern_max_hp_bonus', 'dragon_break_duration', 'wyvern_breath_effect', 'high_jump_effect',
+            'wyvern_attr_increase_effect' },
+    smn = { 'astral_flow_effect', 'avatar_spirit_accuracy_bonus', 'astral_conduit_effect',
+            'avatar_spirit_magic_accuracy_bonus', 'elemental_siphon_effect', 'avatar_spirit_physical_attack',
+            'mana_code_effect', 'avatars_favor_effect', 'avatar_spirit_mag_damage', 'blood_pact_damage' },
+    blu = { 'azure_lore_effect', 'blue_magic_point_bonus', 'unbridled_wisdom_effect', 'burst_affinity_bonus',
+            'chain_affinity_effect', 'learning_chance', 'unbridled_learning_effect', 'unbridled_learning_effect_ii',
+            'efflux_effect', 'magic_accuracy_bonus' },
+    cor = { 'wild_card_effect', 'phantom_roll_duration', 'cut_card_effect', 'bust_evasion', 'quick_draw_effect',
+            'ammo_consumption', 'random_deal_effect', 'ranged_accuracy_bonus', 'triple_shot_effect',
+            'optimal_range_effect' },
+    pup = { 'overdrive_effect', 'automaton_max_hp_bonus', 'heady_artifice_effect', 'automaton_max_mp_boost',
+            'repair_effect', 'deus_ex_automata_recast', 'tactical_switch', 'cooldown_effect', 'deactivate_effect',
+            'martial_arts_effect' },
+    dnc = { 'trance_effect', 'step_duration', 'grand_pas_effect', 'samba_duration', 'waltz_potency', 'jig_duration',
+            'flourish_i_effect', 'flourish_ii_effect', 'flourishes_iii_effect', 'contradance_effect' },
+    sch = { 'tabula_rasa_effect', 'light_arts_effect', 'caper_emissarius_effect', 'dark_arts_effect',
+            'stratagem_effect_i', 'stratagem_effect_ii', 'stratagem_effect_iii', 'stratagem_effect_iv',
+            'modus_veritas_effect', 'sublimation_effect' },
+    geo = { 'bolster_effect', 'life_cycle_effect', 'widened_compass_effect', 'blaze_of_glory_effect',
+            'magic_attack_bonus', 'magic_accuracy_bonus', 'dematerialize_duration', 'theurgic_focus_effect',
+            'concentric_pulse_effect', 'indocolure_spell_effect_dur' },
+    run = { 'elemental_sforzo_effect', 'rune_enchantment_effect', 'odyllic_subterfuge_effect', 'vallation_duration',
+            'swordplay_effect', 'swipe_effect', 'embolden_effect', 'vivacious_pulse', 'one_for_all_effect_duration',
+            'gambit_effect_duration' },
+}
 
 -- Loaded by boot.txt after the login it waited for ([addons] delay.login): on Windower it would have loaded at the title
 -- screen and seen that login, so poll's first look at the player raises it, once (the init addon runs a character's
@@ -162,10 +232,52 @@ local function logged_in()
     return (job or 0) ~= 0 or last_jobs ~= nil
 end
 
--- Windower's mob table for an entity.
+-- Where the game keeps its entities (the array of their pointers) and its auto-follow structure (what Ashita's
+-- IAutoFollow reads): found once by pattern in FFXiMain.dll, the address read out of the instruction.
+local places = {}
+local function game_place(key, pattern, offset)
+    local address = places[key]
+    if address == nil then
+        local found = vana.memory.find('FFXiMain.dll', 0, pattern, offset)
+        address = found ~= 0 and vana.memory.read_uint32(found) or 0
+        places[key] = address
+    end
+    return address
+end
+
+local function entity_pointer(index)
+    local entities = game_place('entities', '8B 56 0C 8B 04 2A 8B 04 85', 9)
+    if entities == 0 or index == nil or index < 0 or index >= 0x900 then
+        return nil
+    end
+    local pointer = vana.memory.read_uint32(entities + index * 4)
+    return pointer ~= 0 and pointer or nil
+end
+
+-- The auto-follow structure: the run direction (x, height, y, w) from 12, the followed entity's index (a word) at 32
+-- and its id at 36 (NOBODY when none), and the byte at 41 that turns auto-running on.
+local NOBODY = 0x4000000
+local function auto_follow()
+    local address = game_place('autofollow', '8B CF E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B E8 85 ED 75 0C B9', 25)
+    return address ~= 0 and address or nil
+end
+
+-- Windower's mob table for an entity, field by field as LuaCore.dll fills it (docs\windower-api.md, the parity audit):
+-- facing and heading are the entity's own yaw (+0x18), not the Heading the game keeps beside it; spawn_type is the low
+-- byte of the spawn flags (13 the player, 16 a monster); is_npc is the top byte of the id; target_index is always a
+-- number; valid_target is within 50 yalms and not hidden (render flags bit 14); charmed is render flags 3's bit 13.
 local function mob(entity, party)
     if entity == nil then
         return nil
+    end
+    local pointer = entity_pointer(entity.index)
+    local yaw = pointer ~= nil and vana.memory.read_float(pointer + 0x18) or entity.heading
+    -- a Monstrosity player's monster name and its short form (+0x214 and +0x235): empty for everyone else, so only
+    -- read when the first has a letter
+    local monstrosity, monstrosity_short = '', ''
+    if pointer ~= nil and vana.memory.read_uint8(pointer + 0x214) ~= 0 then
+        monstrosity = vana.memory.read_string(pointer + 0x214, 32)
+        monstrosity_short = vana.memory.read_string(pointer + 0x235, 24)
     end
     local in_party, in_alliance = false, false
     if party ~= nil then
@@ -183,26 +295,31 @@ local function mob(entity, party)
         x = entity.x,
         y = entity.y,
         z = entity.z,
-        facing = entity.heading,
-        heading = entity.heading,
+        facing = yaw,
+        heading = yaw,
         distance = entity.distance, -- squared, as Windower's is
         hpp = entity.hpp,
-        status = entity.status,
+        status = entity.status_server or entity.status,
         race = entity.race,
         model_size = entity.hitbox_size,
         model_scale = entity.model_size,
         movement_speed = entity.speed,
-        spawn_type = entity.spawn_flags,
-        entity_type = entity.type,
-        is_npc = bit.band(entity.spawn_flags, 0x01) == 0,
-        target_index = entity.target_index ~= 0 and entity.target_index or nil,
+        animation_speed = entity.anim_speed,
+        spawn_type = bit.band(entity.spawn_flags, 0xFF),
+        target_type = entity.type,
+        entity_type = entity.type, -- the wiki's name for target_type; LuaCore has no such field, addons read it anyway
+        is_npc = entity.id >= 0x1000000,
+        target_index = entity.target_index,
         pet_index = entity.pet_index ~= 0 and entity.pet_index or nil,
+        fellow_index = (entity.fellow_index or 0) ~= 0 and entity.fellow_index or nil,
         claim_id = entity.claim,
-        valid_target = entity.valid_target,
+        valid_target = bit.band(entity.render_flags, 0x4000) == 0 and entity.distance < 2500,
         in_party = in_party,
         in_alliance = in_alliance,
-        charmed = false,
+        charmed = entity.render ~= nil and bit.band(entity.render[4] or 0, 0x2000) ~= 0,
         models = entity.models,
+        monstrosity_name = monstrosity,
+        monstrosity_short_name = monstrosity_short,
     }
 end
 
@@ -261,12 +378,126 @@ end
 -- too): both reach the same table here, so the addon loses only the fields it reads under names Windower never had.
 windower.ffxi.get_camera = function (...) return windower.get_camera(...) end
 
--- 't', 'st', 'me', 'pet', 'p0'-'p5', 'a10'-'a25' (with or without <>).
+-- The game's target data (what vana.game.target reads two entries and the lock out of), past those: the focus
+-- target's index at +0x84 and the last sub target's at +0xB8. Its address is in a global read from the code (game.cpp's
+-- kTargetPointerPattern); nil where that isn't found.
+local function target_data()
+    local global = game_place('target', '13 00 88 44 24 16 A1 ?? ?? ?? ?? 32 DB 8A 48 22 8B 46 70 85 C0 88 4C 24 17', 7)
+    local data = global ~= 0 and vana.memory.read_uint32(global) or 0
+    return data ~= 0 and data or nil
+end
+
+local function target_index_at(offset)
+    local data = target_data()
+    local index = data ~= nil and vana.memory.read_uint16(data + offset) or 0
+    return index ~= 0 and index or nil
+end
+
+-- <stpt> and <stal>, as Windower finds them: while the target data's byte at +0x59 is set (a sub target being chosen
+-- among the party), the member the party list's cursor is on. The cursor (+0x50) and how many it runs over (+0x63: 6
+-- for the party alone, which <stpt> wants) are in the alliance record the first member points to. The member's id.
+local function party_sub_target(party_only)
+    local data = target_data()
+    local members = game_place('party', '0F BE C3 8D 0C 52 56 57 8B F5 8D 04 48', 23)
+    if data == nil or members == 0 or vana.memory.read_uint8(data + 0x59) == 0 then
+        return nil
+    end
+    local alliance = vana.memory.read_uint32(members)
+    if alliance == 0 or (party_only and vana.memory.read_uint8(alliance + 0x63) ~= 6) then
+        return nil
+    end
+    local slot = vana.memory.read_uint8(alliance + 0x50)
+    if slot >= 18 then
+        return nil
+    end
+    local id = vana.memory.read_uint32(members + slot * 0x7C + 0x18)
+    return id ~= 0 and id or nil
+end
+
+-- <r>, as Windower finds it: the name the game keeps of who last sent a tell (at +0x11E of an object a global points
+-- to: LuaCore's TellHistory), looked up among the entities; nil when they aren't near.
+local function reply_target_name()
+    local global = game_place('tells', '8B 0D ?? ?? ?? ?? 85 C9 74 0F 8B 15', 2)
+    local history = global ~= 0 and vana.memory.read_uint32(global) or 0
+    if history == 0 then
+        return nil
+    end
+    local name = vana.memory.read_string(history + 0x11E, 16)
+    return name ~= nil and name ~= '' and name or nil
+end
+
+-- <bt>, as Windower finds it: the first entity (by index, the first 1024) within 50 yalms and not hidden that is
+-- claimed by a member of the party or alliance who is in this zone.
+local function battle_target(party)
+    local memory, zone, claimers = vana.memory, party.members[1].zone, nil
+    for _, member in ipairs(party.members) do
+        if member.active and member.id ~= 0 and member.zone == zone then
+            claimers = claimers or {}
+            claimers[member.id] = true
+        end
+    end
+    if claimers == nil then
+        return nil
+    end
+    for index = 1, 0x3FF do
+        local pointer = entity_pointer(index)
+        if pointer ~= nil then
+            local claim = memory.read_uint32(pointer + 0x188)
+            if claim ~= 0 and claimers[claim] and bit.band(memory.read_uint32(pointer + 0x120), 0x4000) == 0
+                and memory.read_float(pointer + 0xD8) < 2500 then
+                return index
+            end
+        end
+    end
+    return nil
+end
+
+-- <ht>, as Windower finds it: the first entity (the first 1024) calling for help (its name flags' bit 24).
+local function help_target()
+    local memory = vana.memory
+    for index = 1, 0x3FF do
+        local pointer = entity_pointer(index)
+        if pointer ~= nil and bit.band(bit.rshift(memory.read_uint32(pointer + 0x124), 24), 1) ~= 0 then
+            return index
+        end
+    end
+    return nil
+end
+
+-- 't', 'st', 'me', 'pet', 'bt' (the party's battle target), 'ht' (who calls for help), 'ft' (the adventuring fellow),
+-- 'focust', 'lastst', 'scan' (what widescan tracks), 'r' (who last sent a tell), 'stpt' and 'stal' (the party or
+-- alliance member a sub target is on), 'p0'-'p5', 'a10'-'a25' (with or without <>).
 function windower.ffxi.get_mob_by_target(which)
     which = tostring(which or 't'):lower():gsub('[<>]', '')
     local party, me = party_and_me()
     if me == nil then
         return nil
+    end
+    if which == 'r' then
+        local name = reply_target_name()
+        return name ~= nil and windower.ffxi.get_mob_by_name(name) or nil
+    elseif which == 'stpt' or which == 'stal' then
+        local id = party_sub_target(which == 'stpt')
+        return id ~= nil and windower.ffxi.get_mob_by_id(id) or nil
+    end
+    if which == 'bt' or which == 'ht' or which == 'ft' or which == 'focust' or which == 'lastst' or which == 'scan' then
+        local index
+        if which == 'bt' then
+            index = battle_target(party)
+        elseif which == 'ht' then
+            index = help_target()
+        elseif which == 'ft' then
+            local player = game.entity(me)
+            index = player ~= nil and (player.fellow_index or 0) ~= 0 and player.fellow_index or nil
+        elseif which == 'focust' then
+            index = target_index_at(0x84)
+        elseif which == 'lastst' then
+            index = target_index_at(0xB8)
+        else
+            local tracking = windower.ffxi.wide_scan_get_tracking_info()
+            index = tracking ~= nil and tracking.status == 1 and tracking.index or nil
+        end
+        return index ~= nil and index > 0 and mob(game.entity(index), party) or nil
     end
     if which == 'me' then
         return mob(game.entity(me), party)
@@ -359,7 +590,12 @@ do
         end
         for id, points in pairs(game.job_points() or {}) do
             if job_names[id] ~= nil then
-                job_points[job_names[id]:lower()] = { jp_spent = points.spent, jp = points.points, cp = points.capacity }
+                local job = job_names[id]:lower()
+                local entry = { jp_spent = points.spent, jp = points.points, cp = points.capacity }
+                for category, name in ipairs(job_point_names[job] or {}) do
+                    entry[name] = points.categories ~= nil and points.categories[category] or 0
+                end
+                job_points[job] = entry
             end
         end
         for id, merit in pairs(game.merits()) do
@@ -367,8 +603,15 @@ do
                 merits[merit_names[id]] = merit.count
             end
         end
+        -- the master level of each job that has one, by the job's short name
+        local master_levels = {}
+        for id, job in pairs(game.jobs() or {}) do
+            if job_names[id] ~= nil and (job.master_level or 0) > 0 then
+                master_levels[job_names[id]] = job.master_level
+            end
+        end
         cached = { skills = skills, job_points = job_points, merits = merits, linkshell = game.linkshell(1),
-                   linkshell2 = game.linkshell(2) }
+                   linkshell2 = game.linkshell(2), master_levels = master_levels }
         return cached
     end
 end
@@ -420,7 +663,30 @@ function windower.ffxi.get_player()
         end
     end
     local extras = player_extras()
+    -- autorun: the run direction while the game auto-runs (windower.ffxi.run, /follow, the auto-run key), false while
+    -- it doesn't; follow_index: who it follows, when it follows someone
+    local autorun, follow_index = false, nil
+    local follow = auto_follow()
+    if follow ~= nil and vana.memory.read_uint8(follow + 41) ~= 0 then
+        local memory = vana.memory
+        autorun = { x = memory.read_float(follow + 12), y = memory.read_float(follow + 20),
+                    z = memory.read_float(follow + 16) }
+        local index = memory.read_uint16(follow + 32)
+        if index ~= 0 and memory.read_uint32(follow + 36) ~= 0 then
+            follow_index = index
+        end
+    end
     return {
+        autorun = autorun,
+        follow_index = follow_index,
+        master_levels = extras.master_levels,
+        -- the items behind the food, medicine and costume effects: there only while the effect is on and its item
+        -- was seen used (as on Windower, which tells them the same way)
+        food = (stats.food or 0) ~= 0 and stats.food or nil,
+        medicine = (stats.medicine or 0) ~= 0 and stats.medicine or nil,
+        costume = (stats.costume or 0) ~= 0 and stats.costume or nil,
+        main_job_full = job_full_names[stats.main_job],
+        sub_job_full = stats.sub_job ~= 0 and job_full_names[stats.sub_job] or nil,
         skills = extras.skills,
         job_points = extras.job_points,
         merits = extras.merits,
@@ -481,6 +747,7 @@ function windower.ffxi.get_party_info()
     local counts = party_counts(party)
     return {
         party1_count = counts[1], party2_count = counts[2], party3_count = counts[3],
+        alliance_count = counts[1] + counts[2] + counts[3],
         party1_leader = party.party_leaders[1] ~= 0 and party.party_leaders[1] or nil,
         party2_leader = party.party_leaders[2] ~= 0 and party.party_leaders[2] or nil,
         party3_leader = party.party_leaders[3] ~= 0 and party.party_leaders[3] or nil,
@@ -503,6 +770,9 @@ function windower.ffxi.get_party()
                 id = member.id,
                 zone = member.zone,
                 hp = member.hp, mp = member.mp, tp = member.tp, hpp = member.hpp, mpp = member.mpp,
+                flags = member.flags or 0,
+                is_leader = bit.band(member.flags or 0, 0x04) ~= 0,
+                is_quartermaster = bit.band(member.flags or 0, 0x10) ~= 0,
                 mob = member.zone == zone and member.target_index ~= 0 and mob(game.entity(member.target_index), party) or nil,
             }
         end
@@ -530,6 +800,31 @@ local function world()
     return minutes % 1440, days % 8, moon, phase, w.weather, w.chat_open
 end
 
+-- In a Mog House: the zone-in packet (0x00A) says so at +0x80 (1 in one), which is where Windower has it from. Kept
+-- from the first ask on (the last one the game had seeds it).
+local in_mog_house
+do
+    local known, inside = false, false
+    local function keep(data)
+        if data ~= nil and #data > 0x80 then
+            inside = data:byte(0x81) == 1
+        end
+    end
+    in_mog_house = function ()
+        if not known then
+            known = true
+            keep(vana.packets.last(true, 0x00A))
+            vana.events.on('packet_in', function (e)
+                if e.id == 0x00A and not e.blocked then
+                    keep(e.data_modified or e.data)
+                end
+                return false
+            end, 'windower mog house')
+        end
+        return inside
+    end
+end
+
 function windower.ffxi.get_info()
     local party = game.party()
     local target = game.target()
@@ -540,7 +835,7 @@ function windower.ffxi.get_info()
         zone = party and party.members[1].zone or 0,
         language = language,
         server = 12, -- the server's id isn't known to VanaCore: one that the resources name
-        mog_house = false,
+        mog_house = in_mog_house(),
         menu_open = target ~= nil and target.menu_open or false,
         chat_open = chat_open,
         time = time,
@@ -565,25 +860,38 @@ end
 -- 512, 512, 512 and 256 of them), by the ids Windower's resources have: weapon skills by their bit, job abilities and
 -- pet commands (blood pacts and the like, from 512) by theirs less 512, traits by theirs less 1536. Empty lists
 -- before they've come.
+--
+-- As Windower splits them: weapon_skills is the first 256 bits; job_abilities is all 1024 of the next (the pet
+-- commands, ids 512 up, are in it: its resources keep them with the job abilities); job_traits the last 256. mounts
+-- is the mounts the player has (their ids), from the server's mount list (0x0AE: 96 bits from +4). pet_commands is
+-- VanaCore's own, the pet commands alone.
 function windower.ffxi.get_abilities()
-    local result = { job_abilities = {}, weapon_skills = {}, job_traits = {}, pet_commands = {} }
+    local result = { job_abilities = {}, weapon_skills = {}, job_traits = {}, pet_commands = {}, mounts = {} }
     local bits = game.abilities()
     if bits == nil then
         return result
     end
     for n = 0, #bits * 8 - 1 do
         if has_bit(bits, n) then
-            local list, id
-            if n < 512 then
-                list, id = result.weapon_skills, n
-            elseif n < 1024 then
-                list, id = result.job_abilities, n - 512
-            elseif n < 1536 then
-                list, id = result.pet_commands, n - 512
-            else
-                list, id = result.job_traits, n - 1536
+            if n < 256 then
+                result.weapon_skills[#result.weapon_skills + 1] = n
+            elseif n >= 512 and n < 1536 then
+                result.job_abilities[#result.job_abilities + 1] = n - 512
+                if n >= 1024 then
+                    result.pet_commands[#result.pet_commands + 1] = n - 512
+                end
+            elseif n >= 1536 then
+                result.job_traits[#result.job_traits + 1] = n - 1536
             end
-            list[#list + 1] = id
+        end
+    end
+    local mounts = vana.packets.last(true, 0x0AE)
+    if mounts ~= nil and #mounts >= 0x10 then
+        local owned = mounts:sub(0x05, 0x10)
+        for id = 0, 95 do
+            if has_bit(owned, id) then
+                result.mounts[#result.mounts + 1] = id
+            end
         end
     end
     return result
@@ -714,7 +1022,77 @@ local function equipment_slots()
     return equipment
 end
 
--- get_items(): every bag by name, with gil and the equipment (slot = its index in its bag, slot_bag = the bag);
+-- The treasure pool as Windower keeps it, from the server's packets: an item found (0x0D2: the pool slot at +0x14, the
+-- item at +0x10, who dropped it at +0x08, when at +0x18) and a lot on one (0x0D3: the slot at +0x14, and at +0x15 0 for
+-- a lot, with the highest lot at +0x0E, its lotter's id at +0x04, index at +0x0C and name at +0x16, or not 0 when the
+-- item has gone). Emptied at each zone-in and at logout. Kept from the first ask on: what was in the pool before that
+-- isn't known. [slot 0-9] = { item_id, timestamp, dropper_id }, with lot, lot_id, lot_index and lot_name once someone
+-- has lotted.
+local treasure_pool
+do
+    local slots, listening = {}, false
+    local function u16(data, at)
+        local a, b = data:byte(at + 1, at + 2)
+        return (a or 0) + (b or 0) * 0x100
+    end
+    local function u32(data, at)
+        return u16(data, at) + u16(data, at + 2) * 0x10000
+    end
+    local function packet(id, data)
+        if id == 0x00A or (id == 0x00B and data:byte(5) == 1) then
+            slots = {}
+            return
+        end
+        local index = data:byte(0x15)
+        if index == nil or index >= 10 then
+            return
+        end
+        if id == 0x0D2 and #data >= 0x1C then
+            local slot = slots[index] or {}
+            slots[index] = slot
+            slot.item_id, slot.dropper_id, slot.timestamp = u16(data, 0x10), u32(data, 0x08), u32(data, 0x18)
+            slot.present = slot.item_id ~= 0
+        elseif id == 0x0D3 and #data >= 0x26 then
+            if data:byte(0x16) ~= 0 then
+                slots[index] = nil
+                return
+            end
+            local slot = slots[index] or {}
+            slots[index] = slot
+            slot.present = true
+            slot.lot, slot.lot_id, slot.lot_index = u16(data, 0x0E), u32(data, 0x04), u16(data, 0x0C)
+            slot.lot_name = data:sub(0x17, 0x26):match('^[^%z]*')
+        end
+    end
+    treasure_pool = function ()
+        if not listening then
+            listening = true
+            vana.events.on('packet_in', function (e)
+                local id = e.id
+                if not e.blocked and (id == 0x0D2 or id == 0x0D3 or id == 0x00A or id == 0x00B) then
+                    packet(id, e.data_modified or e.data)
+                end
+                return false
+            end, 'windower treasure pool')
+        end
+        local result = {}
+        for index = 0, 9 do
+            local slot = slots[index]
+            if slot ~= nil and slot.present then
+                local entry = { item_id = slot.item_id or 0, timestamp = slot.timestamp or 0,
+                                dropper_id = slot.dropper_id or 0 }
+                if (slot.lot_id or 0) ~= 0 then
+                    entry.lot, entry.lot_id, entry.lot_index, entry.lot_name = slot.lot, slot.lot_id, slot.lot_index,
+                        slot.lot_name
+                end
+                result[index] = entry
+            end
+        end
+        return result
+    end
+end
+
+-- get_items(): every bag by name, with gil, the equipment and the treasure pool (slot = its index in its bag, slot_bag = the bag);
 -- get_items(bag): that bag (its id or name); get_items(bag, slot): that item; get_items(key), any other key of the
 -- whole table, as Windower takes it: get_items('gil') the gil (giltracker), get_items('equipment') (equipviewer,
 -- Skillchains), get_items('max_inventory').
@@ -727,6 +1105,8 @@ function windower.ffxi.get_items(bag, slot)
                 return gil_count()
             elseif key == 'equipment' then
                 return equipment_slots()
+            elseif key == 'treasure' then
+                return treasure_pool()
             end
             return windower.ffxi.get_items()[key]
         end
@@ -749,6 +1129,7 @@ function windower.ffxi.get_items(bag, slot)
     end
     result.gil = gil_count()
     result.equipment = equipment_slots()
+    result.treasure = treasure_pool()
     return result
 end
 
@@ -822,6 +1203,57 @@ local function job_data(sub)
                 result.spells[#result.spells + 1] = id + 512
             end
         end
+    elseif data ~= nil and job == 18 and data:byte(5) == 18 and #data >= 0x9C then
+        -- The automaton, as Windower gives it: the head and frame (+0x08, +0x09) and the 12 attachments (from +0x0A,
+        -- by their slot) as item ids (0x2000 and 0x2100 up), what the player owns of each (512 bits from +0x18: bit n
+        -- is item 0x2000 + n, the heads the first 32, the frames the next 32), its name (+0x58) and its numbers (words
+        -- from +0x68: each stat's value, then what the equipment adds)
+        local function u16(at)
+            local a, b = data:byte(at + 1, at + 2)
+            return a + b * 0x100
+        end
+        local bits = data:sub(0x19)
+        local function owned(first, count)
+            local list = {}
+            for n = first, first + count - 1 do
+                if has_bit(bits, n) then
+                    list[#list + 1] = 0x2000 + n
+                end
+            end
+            return list
+        end
+        result.name = data:sub(0x59):match('^[^%z]*')
+        result.head = data:byte(0x09) + 0x2000
+        result.frame = data:byte(0x0A) ~= 0 and data:byte(0x0A) + 0x2000 or 0
+        result.attachments = {}
+        for slot = 1, 12 do
+            local id = data:byte(0x0A + slot)
+            if id ~= 0 then
+                result.attachments[slot] = id + 0x2100
+            end
+        end
+        result.available_heads = owned(0, 32)
+        result.available_frames = owned(32, 32)
+        result.available_attachments = owned(64, 448)
+        result.hp, result.max_hp, result.mp, result.max_mp = u16(0x68), u16(0x6A), u16(0x6C), u16(0x6E)
+        result.melee, result.max_melee, result.ranged, result.max_ranged = u16(0x70), u16(0x72), u16(0x74), u16(0x76)
+        result.magic, result.max_magic = u16(0x78), u16(0x7A)
+        local at = 0x80
+        for _, stat in ipairs({ 'str', 'dex', 'vit', 'agi', 'int', 'mnd', 'chr' }) do
+            result[stat], result[stat .. '_add'] = u16(at), u16(at + 2)
+            at = at + 4
+        end
+    elseif data ~= nil and job == 23 and data:byte(5) == 23 and #data >= 0x3C then
+        -- Monstrosity: the species (+0x08) and the 24 instinct slots (words from +0x0C, 0 an empty one)
+        local function u16(at)
+            local a, b = data:byte(at + 1, at + 2)
+            return a + b * 0x100
+        end
+        result.species = u16(0x08)
+        result.instincts = {}
+        for slot = 1, 24 do
+            result.instincts[slot] = u16(0x0A + slot * 2)
+        end
     end
     return result
 end
@@ -832,72 +1264,54 @@ windower.ffxi.get_sjob_data = function () return job_data(true) end
 -- Moving, equipping and renaming: the game's own memory and packets
 -------------------------------------------------------------------------------
 
--- Where the game keeps its entities (the array of their pointers) and its auto-follow structure (what Ashita's
--- IAutoFollow reads): found once by pattern in FFXiMain.dll, the address read out of the instruction.
-local places = {}
-local function game_place(key, pattern, offset)
-    local address = places[key]
-    if address == nil then
-        local found = vana.memory.find('FFXiMain.dll', 0, pattern, offset)
-        address = found ~= 0 and vana.memory.read_uint32(found) or 0
-        places[key] = address
-    end
-    return address
-end
-
-local function entity_pointer(index)
-    local entities = game_place('entities', '8B 56 0C 8B 04 2A 8B 04 85', 9)
-    if entities == 0 or index == nil or index < 0 or index >= 0x900 then
-        return nil
-    end
-    local pointer = vana.memory.read_uint32(entities + index * 4)
-    return pointer ~= 0 and pointer or nil
-end
-
--- The auto-follow structure: the run direction (x, height, y, w) from 12, the followed entity's index and id at 32 and
--- 36, and the byte at 41 that turns auto-running on.
-local function auto_follow()
-    local address = game_place('autofollow', '8B CF E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B E8 85 ED 75 0C B9', 25)
-    return address ~= 0 and address or nil
-end
-
+-- Nothing followed and no direction, as Windower leaves the auto-follow structure: the index 0, the id the game's
+-- "nobody", the direction (0, 0, 0, 1).
 local function stop_running(address)
     local memory = vana.memory
     memory.write_uint8(address + 41, 0)
-    memory.write_uint32(address + 32, 0)
-    memory.write_uint32(address + 36, 0)
+    memory.write_uint16(address + 32, 0)
+    memory.write_uint32(address + 36, NOBODY)
     memory.write_float(address + 12, 0)
     memory.write_float(address + 16, 0)
     memory.write_float(address + 20, 0)
+    memory.write_float(address + 24, 1)
 end
 
 -- run(x, y): runs along that direction (any length) until told otherwise; run(radian): along that heading (as an
--- entity's heading and turn's angle: Silmaril's run to a target and its follow); run(true) runs the way the player
--- faces; run(false) or run() stops.
-function windower.ffxi.run(x, y)
+-- entity's heading and turn's angle: Silmaril's run to a target and its follow); run() or run(true) runs the way the
+-- player faces; run(false) stops. As Windower counts its arguments: only a lone false stops, and a lone value that is
+-- no number is the heading 0.
+function windower.ffxi.run(...)
     local address = auto_follow()
     if address == nil then
         return
     end
-    if type(x) == 'number' and y == nil then
-        x, y = math.cos(x), -math.sin(x)
-    elseif x == true then
+    local count, x, y = select('#', ...), ...
+    if count == 1 and x == false then
+        stop_running(address)
+        return
+    end
+    if count == 0 or (count == 1 and x == true) then
         local _, me = party_and_me()
-        local entity = me ~= nil and game.entity(me) or nil
-        if entity == nil then
+        local pointer = me ~= nil and entity_pointer(me) or nil
+        if pointer == nil then
             return
         end
-        x, y = math.cos(entity.heading), -math.sin(entity.heading)
+        local yaw = vana.memory.read_float(pointer + 0x18)
+        x, y = math.cos(yaw), -math.sin(yaw)
+    elseif count == 1 then
+        local angle = tonumber(x) or 0
+        x, y = math.cos(angle), -math.sin(angle)
     end
     x, y = tonumber(x), tonumber(y)
     local length = x ~= nil and y ~= nil and math.sqrt(x * x + y * y) or 0
-    if length == 0 then
+    if length == 0 or length ~= length or length == math.huge then
         stop_running(address)
         return
     end
     local memory = vana.memory
-    memory.write_uint32(address + 32, 0)
-    memory.write_uint32(address + 36, 0)
+    memory.write_uint16(address + 32, 0)
+    memory.write_uint32(address + 36, NOBODY)
     memory.write_float(address + 12, x / length)
     memory.write_float(address + 16, 0)
     memory.write_float(address + 20, y / length)
@@ -905,28 +1319,41 @@ function windower.ffxi.run(x, y)
     memory.write_uint8(address + 41, 1)
 end
 
--- follow(index): auto-follows that entity; follow() stops.
+-- follow(index): auto-follows that entity; follow(), or an index with no entity, stops. No run direction is left from
+-- a run before it.
 function windower.ffxi.follow(index)
     local address = auto_follow()
     if address == nil then
         return
     end
-    local entity = index ~= nil and game.entity(index) or nil
-    if entity == nil then
+    local entity = index ~= nil and game.entity(tonumber(index) or -1) or nil
+    if entity == nil or entity.index == 0 then
         stop_running(address)
         return
     end
-    vana.memory.write_uint32(address + 32, entity.index)
-    vana.memory.write_uint32(address + 36, entity.id)
-    vana.memory.write_uint8(address + 41, 1)
+    local memory = vana.memory
+    memory.write_uint16(address + 32, entity.index)
+    memory.write_uint32(address + 36, entity.id)
+    memory.write_float(address + 12, 0)
+    memory.write_float(address + 16, 0)
+    memory.write_float(address + 20, 0)
+    memory.write_float(address + 24, 1)
+    memory.write_uint8(address + 41, 1)
 end
 
--- turn(angle): the player faces that heading (radians).
+-- turn(angle): the player faces that heading (radians). As Windower does, it's written to the player's actor (the
+-- entity's ActorPointer at 0xA0, its heading at 0x48), which the game turns the character by. The entity's own Heading
+-- (0xE4) is the game's copy of it, written over every frame, so writing that turned nothing.
 function windower.ffxi.turn(angle)
+    angle = tonumber(angle)
+    if angle == nil or angle ~= angle or angle == math.huge or angle == -math.huge then
+        return
+    end
     local _, me = party_and_me()
-    local pointer = me ~= nil and entity_pointer(me) or nil
-    if pointer ~= nil then
-        vana.memory.write_float(pointer + 0xE4, tonumber(angle) or 0)
+    local pointer = me ~= nil and me > 0 and entity_pointer(me) or nil
+    local actor = pointer ~= nil and vana.memory.read_uint32(pointer + 0xA0) or 0
+    if actor ~= 0 then
+        vana.memory.write_float(actor + 0x48, angle)
     end
 end
 
@@ -1272,7 +1699,11 @@ local RAISED = {
     ['incoming text'] = true, ['outgoing text'] = true, ['keyboard'] = true, ['action'] = true, ['action message'] = true,
     ['gain buff'] = true, ['lose buff'] = true, ['time change'] = true, ['day change'] = true, ['moon change'] = true,
     ['weather change'] = true, ['unhandled command'] = true, ['ipc message'] = true, ['add item'] = true,
-    ['remove item'] = true, ['party invite'] = true,
+    ['remove item'] = true, ['party invite'] = true, ['chat message'] = true, ['gain focus'] = true,
+    ['lose focus'] = true, ['examined'] = true, ['emote'] = true, ['gain experience'] = true, ['mpmax change'] = true,
+    ['level up'] = true, ['level down'] = true, ['linkshell change'] = true,
+    -- names Windower registers and never raises (LuaCore.dll has no code that does): nothing to do for them
+    ['hpmax change'] = true, ['lose experience'] = true, ['moonp change'] = true,
 }
 local handlers = {} -- event name -> list of { id, fn }
 local handler_names = {} -- id -> event name
@@ -1345,6 +1776,10 @@ local hear_mouse -- below, where raise is: listens for VanaCore's 'mouse'
 local hear_actions -- and the incoming packets 'action' and 'action message' come from
 local hear_items -- and the item packets 'add item' and 'remove item' come from
 local hear_invites -- and the party request packet 'party invite' comes from
+local hear_chat -- and the chat packet 'chat message' comes from
+local hear_packets -- and the packets 'examined', 'emote', 'gain experience', 'mpmax change' and the levels come from
+local PACKET_EVENTS = { ['examined'] = true, ['emote'] = true, ['gain experience'] = true, ['mpmax change'] = true,
+                        ['level up'] = true, ['level down'] = true }
 
 local function hear(name)
     if name == 'keyboard' and not heard[name] then
@@ -1365,6 +1800,16 @@ local function hear(name)
     if name == 'party invite' and not heard[name] then
         heard[name] = true
         hear_invites()
+        return
+    end
+    if name == 'chat message' and not heard[name] then
+        heard[name] = true
+        hear_chat()
+        return
+    end
+    if PACKET_EVENTS[name] and not heard.packets then
+        heard.packets = true
+        hear_packets()
         return
     end
     if name == 'mouse' and not heard[name] then
@@ -1640,6 +2085,83 @@ hear_invites = function ()
     end, 'windower invites')
 end
 
+-- 'chat message' (message, sender, mode, gm): what a player says, shouts, tells or says to the party or a linkshell,
+-- from the server's chat packet (0x017: the mode at +4, the GM flag at +5, the sender's name from +8, the message from
+-- +0x17), as the game gets it and not when an 'incoming chunk' handler blocked it. The message is as the server sent
+-- it (Shift-JIS, auto-translate codes and all). Listened for once an addon registers it.
+hear_chat = function ()
+    local byte = string.byte
+    vana.events.on('packet_in', function (e)
+        if e.blocked or e.id ~= 0x017 then
+            return false
+        end
+        local data = e.data_modified or e.data
+        if #data > 0x17 then
+            local sender = data:sub(0x09, 0x17):match('^[^%z]*')
+            local message = data:sub(0x18):match('^[^%z]*')
+            raise('chat message', message, sender, byte(data, 0x05), bit.band(byte(data, 0x06), 1) ~= 0)
+        end
+        return false
+    end, 'windower chat')
+end
+
+-- The events Windower raises straight from one of the server's packets, each as its LuaCore.dll does:
+-- 'examined' (name, index): another player examining this one (0x009 with message 0x59: the name at +0x15, the
+--   examiner's index at +0x08).
+-- 'gain experience' (amount, chain_number, limit): every 0x02D (its two parameters, and whether the byte at +0x0D is 1).
+-- 'emote' (emote_id, sender_id, target_id, motion): 0x05A (the emote at +0x10, who at +0x04, at whom at +0x08, motion
+--   only from bit 1 of +0x16).
+-- 'mpmax change' (new, old), 'level up' (level) and 'level down' (level): from the player's numbers packet (0x061: max MP
+--   at +0x08, the main job and its level at +0x0C and +0x0D) against the one before it; a level differing on another job
+--   is a job change, not a level.
+-- As the game gets the packet, and not when an 'incoming chunk' handler blocked it. Listened for once an addon
+-- registers one of them.
+hear_packets = function ()
+    local byte = string.byte
+    local function u16(data, at)
+        local a, b = byte(data, at + 1, at + 2)
+        return (a or 0) + (b or 0) * 0x100
+    end
+    local function u32(data, at)
+        return u16(data, at) + u16(data, at + 2) * 0x10000
+    end
+    local max_mp, job, level -- as the last 0x061 had them (the game's own to start with)
+    local stats = game.player()
+    if stats ~= nil and (stats.main_job or 0) ~= 0 then
+        max_mp, job, level = stats.mp_max, stats.main_job, stats.main_job_level
+    end
+    vana.events.on('packet_in', function (e)
+        local id = e.id
+        if e.blocked or (id ~= 0x009 and id ~= 0x02D and id ~= 0x05A and id ~= 0x061) then
+            return false
+        end
+        local data = e.data_modified or e.data
+        if id == 0x009 then
+            if #data > 0x15 and byte(data, 0x0B) == 0x59 then
+                raise('examined', data:sub(0x16):match('^[^%z]*'), u16(data, 0x08))
+            end
+        elseif id == 0x02D then
+            if #data >= 0x18 then
+                raise('gain experience', u32(data, 0x10), u32(data, 0x14), byte(data, 0x0E) == 1)
+            end
+        elseif id == 0x05A then
+            if #data >= 0x17 then
+                raise('emote', u16(data, 0x10), u32(data, 0x04), u32(data, 0x08), bit.band(byte(data, 0x17), 2) ~= 0)
+            end
+        elseif #data >= 0x10 then
+            local new_max, new_job, new_level = u32(data, 0x08), byte(data, 0x0D), byte(data, 0x0E)
+            if max_mp ~= nil and new_max ~= max_mp then
+                raise('mpmax change', new_max, max_mp)
+            end
+            if job ~= nil and level ~= nil and new_job == job and new_level ~= level then
+                raise(new_level > level and 'level up' or 'level down', new_level)
+            end
+            max_mp, job, level = new_max, new_job, new_level
+        end
+        return false
+    end, 'windower packet events')
+end
+
 -- 'add item' and 'remove item' (bag, index, id, count): an item put in an empty slot of one of the player's bags, and one
 -- gone from its slot, from the server's item packets as the game gets them (0x01F and 0x020 set a slot, 0x01E its count;
 -- 0 empties it): the slot as the game has it, before the packet, against the packet. An item replaced by another in its
@@ -1755,9 +2277,52 @@ local function poll_world()
     end
 end
 
+-- 'gain focus' and 'lose focus': the game's window becoming the one in front, and no longer being it. Looked at only
+-- while a handler listens for one of them.
+local focus_was = nil
+local function poll_focus()
+    local gain, lose = handlers['gain focus'], handlers['lose focus']
+    if (gain == nil or #gain == 0) and (lose == nil or #lose == 0) then
+        focus_was = nil
+        return
+    end
+    local focused = vana.system.focused() == true
+    if focus_was ~= nil and focused ~= focus_was then
+        raise(focused and 'gain focus' or 'lose focus')
+    end
+    focus_was = focused
+end
+
+-- 'linkshell change' (new, old): the equipped linkshell's name changing ('' with none on). Looked at once a second,
+-- while logged in and a handler listens.
+local linkshell_was, linkshell_at = nil, -1
+local function poll_linkshell()
+    local list = handlers['linkshell change']
+    if list == nil or #list == 0 then
+        linkshell_was = nil
+        return
+    end
+    local now = vana.time.clock()
+    if now - linkshell_at < 1 then
+        return
+    end
+    linkshell_at = now
+    if game.zoning() or not logged_in() then
+        return
+    end
+    local linkshell = game.linkshell(1)
+    local name = linkshell ~= nil and linkshell.name or ''
+    if linkshell_was ~= nil and name ~= linkshell_was then
+        raise('linkshell change', name, linkshell_was)
+    end
+    linkshell_was = name
+end
+
 vana.events.on('present', function ()
     poll()
     poll_world()
+    poll_focus()
+    poll_linkshell()
     raise('prerender')
     raise('postrender')
 end)
@@ -2087,6 +2652,13 @@ windower.has_focus = vana.system.focused
 -- Settings, files, text and misc
 -------------------------------------------------------------------------------
 
+-- What the VanaCore App wrote in the settings file as it started the game ([launch] profile, ffxi.version): nil when it
+-- wrote none (the game started another way)
+local function launch_value(key)
+    local value = vana.config.get('launch', key)
+    return value ~= nil and value ~= '' and value or nil
+end
+
 function windower.get_windower_settings()
     local width, height = vana.ui.screen()
     if width == 0 then
@@ -2096,6 +2668,11 @@ function windower.get_windower_settings()
     return {
         x_res = width, y_res = height, ui_x_res = width, ui_y_res = height,
         window_x_pos = 0, window_y_pos = 0, launcher_version = 'VanaCore ' .. vana.version,
+        -- strings on Windower too: its release branch and its hook's version, and its profile's name and the game's
+        -- version, which are the VanaCore App's here (the profile or server it started the game with, the install's
+        -- version as its patch.cfg has it: "30261102_1"), nil when the game wasn't started by the App
+        branch = 'vanacore', hook_version = tostring(vana.version),
+        profile_name = launch_value('profile'), ffxi_version = launch_value('ffxi.version'),
     }
 end
 

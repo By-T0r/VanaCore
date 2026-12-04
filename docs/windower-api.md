@@ -14,6 +14,7 @@ Companion to [`ashita-windower-compat.md`](ashita-windower-compat.md) (how the l
 - [The whole API](#the-whole-api)
 - [LuaCore's own pattern table](#luacores-own-pattern-table)
 - [Findings](#findings): the pieces that took reverse engineering
+- [The field-by-field audit](#the-field-by-field-audit): what each call returns and writes, against the binary
 - [What is still missing](#what-is-still-missing)
 
 ## Why the wiki isn't the list
@@ -74,7 +75,7 @@ VanaCore's column: **yes** it does the real thing, **stub** it is there and does
 | `get_dir(path)` | yes | |
 | `get_from_clipboard()` | yes | |
 | `get_item_display()` | yes | see [Findings](#windowerget_item_display) |
-| `get_windower_settings()` | yes | the back buffer's size |
+| `get_windower_settings()` | yes | the back buffer's size; Windower's version strings |
 | `has_focus()` | yes | |
 | `open_url(url)` | yes | |
 | `play_sound(path)` | yes | |
@@ -102,22 +103,22 @@ names.
 |---|---|---|
 | `cancel_buff(id)` | yes | packet 0x0F1 |
 | `drop_item(index, count)` | yes | packet 0x028 |
-| `follow(index)` | yes | the auto-follow structure |
-| `get_abilities()` | yes | the game's ability bits (packet 0xAC's) |
+| `follow(index)` | yes | the auto-follow structure; `follow()` or an index with no entity stops |
+| `get_abilities()` | yes | the game's ability bits (packet 0xAC's); `mounts` from 0x0AE |
 | `get_ability_recasts()` | yes | |
 | `get_bag_info([bag])` | yes | |
 | `get_info()` | yes | |
 | `get_item(bag, slot, count)` | yes | packet 0x029 |
 | `get_item_augments(id, extdata)` | **no** | see [What is still missing](#what-is-still-missing) |
-| `get_items([bag[, slot]])` | yes | |
+| `get_items([bag[, slot]])` | yes | with `treasure`, the pool (0x0D2, 0x0D3) |
 | `get_key_items()` | yes | |
 | `get_map_data(…)` | **no** | see [What is still missing](#what-is-still-missing) |
-| `get_mjob_data()` | yes | from the job data packet (0x044) |
+| `get_mjob_data()` | yes | from the job data packet (0x044): blue magic, the automaton, the Monstrosity species |
 | `get_mob_array()` | yes | the entity array |
 | `get_mob_by_id(id)` | yes | |
 | `get_mob_by_index(index)` | yes | |
 | `get_mob_by_name(name)` | yes | |
-| `get_mob_by_target(which)` | yes | |
+| `get_mob_by_target(which)` | yes | every target Windower takes |
 | `get_mob_list([name])` | yes | see [Findings](#get_mob_list) |
 | `get_mob_name(id)` | yes | |
 | `get_party()` | yes | |
@@ -134,13 +135,13 @@ names.
 | `remove_blue_magic_spell(index)` | yes | packet 0x102, see [Findings](#the-extended-job-packet-0x102) |
 | `reset_attachments()` | yes | packet 0x102 |
 | `reset_blue_magic_spells()` | yes | packet 0x102 |
-| `run(x, y)` / `run(radian)` / `run(true)` / `run()` | yes | the auto-follow structure |
+| `run(x, y)` / `run(radian)` / `run(true)` / `run()` / `run(false)` | yes | the auto-follow structure; only `run(false)` stops, `run()` runs the way the player faces |
 | `set_attachment(id[, slot])` | yes | packet 0x102 |
 | `set_blue_magic_spell(id, slot)` | yes | packet 0x102 |
 | `set_equip(index, slot, bag)` | yes | packet 0x050 |
 | `stack_items(bag)` | yes | packet 0x03A |
 | `toggle_walk([walk])` | yes | see [Findings](#toggle_walk) |
-| `turn(angle)` | yes | writes the player's heading |
+| `turn(angle)` | yes | writes the heading of the player's actor, as Windower does |
 | `wide_scan_get_tracking_info()` | yes | see [Findings](#widescan-tracking) |
 | `wide_scan_stop_tracking()` | yes | packet 0x0F5 with index 0 |
 | `wide_scan_track_index(index)` | yes | packet 0x0F5 |
@@ -280,6 +281,65 @@ Note that `InfoReplacer` calls this as `windower.ffxi.get_camera().camera_x` —
 fields Windower's camera table never had. It is broken on Windower too. VanaCore aliases the function onto
 `windower.ffxi` so the addon reads nil instead of raising, but does not invent the fields.
 
+## The field-by-field audit
+
+The list above says a call exists. It does not say the call does what Windower's does: `turn(angle)` was a "yes"
+for a month while writing the angle where the game never reads it, and `get_player()` was a "yes" without
+`target_locked`. On 4 December 2026 every `windower.ffxi.*` function was read in `LuaCore.dll` for the keys it sets
+and the memory it reads and writes, and compared with `windower.lua`.
+
+How, so it can be done again after a Windower update: disassemble each registered function (and the helpers only
+it calls), and list the strings it references: those are the table's keys, in order. The instructions just before
+each key say where the value comes from (`lea eax, [ebx + 0x1d0]` then a helper that reads a byte, a word, a dword
+or a float). For a call that acts, read what it writes.
+
+What that found, and what VanaCore does now:
+
+| Call | Windower | VanaCore before | Now |
+|---|---|---|---|
+| `turn(angle)` | writes the actor's heading (`[entity+0xA0]+0x48`) | wrote the entity's `Heading` (+0xE4): no turn | as Windower |
+| `run()` | runs the way the player faces (only a lone `false` stops) | stopped | as Windower |
+| `run(...)`, `follow(...)` | followed index a word, id `0x4000000` when nobody; `follow` clears the run direction | index a dword, id 0, direction left | as Windower |
+| `run` direction | the vector's length is speed / 60 (x2 mounted, /3 walking) | a unit vector | unchanged: a unit vector runs in game |
+| mob `heading`, `facing` | the entity's yaw (+0x18) | `Heading` (+0xE4) | as Windower |
+| mob `spawn_type` | the low **byte** of the spawn flags (13 the player) | all 32 bits (525 the player) | as Windower |
+| mob `is_npc` | the id's top byte | spawn flags bit 0 clear | as Windower |
+| mob `target_index` | always a number | nil when 0 | as Windower |
+| mob `valid_target` | within 50 yalms and render flags bit 14 clear | render flags bit 9 | as Windower |
+| mob `charmed` | render flags 3, bit 13 | always false | as Windower |
+| mob `status` | the server's status (+0x16C) | the client's (+0x170) | as Windower |
+| mob `target_type`, `animation_speed`, `fellow_index` | set | missing (`entity_type` instead, a name LuaCore never had) | set, `entity_type` kept |
+| `get_player()` `autorun`, `follow_index` | the run direction or false; who is followed | missing | set |
+| `get_player()` `main_job_full`, `sub_job_full` | the job's full name | missing | set |
+| `get_info().mog_house` | from the zone-in packet | always false | from the zone-in packet |
+| `get_party_info().alliance_count` | the three counts added | missing | set |
+| party member `flags`, `is_leader`, `is_quartermaster` | the member's flags, bits 2 and 4 | missing | set |
+| `chat message`, `gain focus`, `lose focus` events | raised | not raised | raised |
+| `get_mob_by_target` `bt`, `ht`, `ft`, `focust`, `lastst`, `scan` | the first claimed by the party within 50 yalms; the first calling for help; the fellow; the target data's +0x84 and +0xB8; what widescan tracks | nil | as Windower |
+| `get_items().treasure` | the pool by slot 0-9: `item_id`, `timestamp`, `dropper_id`, and `lot`, `lot_id`, `lot_index`, `lot_name` once lotted | missing | from the server's 0x0D2 and 0x0D3, kept from the first ask on |
+| `get_abilities()` | `weapon_skills` 256 bits, `job_abilities` all 1024 (pet commands in it), `job_traits`, `mounts` (0x0AE) | 512 weapon skills, pet commands only in `pet_commands`, no `mounts` | as Windower, `pet_commands` kept |
+| `get_mjob_data()` / `get_sjob_data()` | the automaton: `name`, `head`, `frame`, `attachments`, `available_*`, HP, MP, skills and stats; Monstrosity `species` | blue magic `spells` only | set |
+| mob `monstrosity_name`, `monstrosity_short_name` | the entity's +0x214 and +0x235 | missing | set |
+| `get_player().master_levels` | master level by job | missing | set |
+| `get_windower_settings()` strings | `profile_name`, `branch`, `ffxi_version`, `hook_version` | missing | set (`profile_name` and `ffxi_version` from the VanaCore App, nil without it) |
+| `examined`, `emote`, `gain experience`, `mpmax change`, `level up`, `level down`, `linkshell change` events | from 0x009, 0x05A, 0x02D, 0x061, 0x020 | not raised | raised (`linkshell change` from the equipped linkshell's name, looked at once a second) |
+| `chat message`'s `gm` | bit 0 of the packet's +0x05 | the whole byte | as Windower |
+| `get_mob_by_target` `r`, `stpt`, `stal` | the last tell's sender by name (the game's tell history, +0x11E); the member the party list's cursor is on while a sub target is held to the party (the target data's +0x59, the alliance record's +0x50 and +0x63) | nil | as Windower |
+| `get_player()` `food`, `medicine`, `costume` | the item used in the 3 seconds before effect 251, 155 or 127 was first seen; gone with the effect | missing | as Windower, kept with the rest of the hook's state (`compat\windower\state.cpp`), so Windower plugins read them too |
+| `get_player().job_points.<job>` | `cp`, `jp`, `jp_spent` and the job's ten categories by name | the three numbers | the categories too, from the server's 0x08D |
+| `get_mjob_data().instincts` | the 24 instinct slots (words from the 0x044's +0x0C) | missing | set |
+
+Left as they are:
+
+- `get_windower_settings()`: `profile_name` and `ffxi_version` are what Windower's launcher hands its hook. Here the
+  VanaCore App hands them over, in the settings file it starts the game with (`[launch] profile`: Retail's profile's
+  name, or a private server's name; `[launch] ffxi.version`: the install's version, the last line of `patch.cfg`'s
+  first block, like `30261102_1`). Started another way (another launcher, VanaCore.exe by hand), both are nil.
+- `hpmax change`, `lose experience` and `moonp change` are names in Windower's event list that nothing in
+  `LuaCore.dll` ever raises (a change of max HP raises `hp change`). VanaCore takes the registration and stays quiet.
+- `food`, `medicine` and `costume` name an item only when it was seen used: an effect already on at login has none,
+  on Windower too.
+
 ## What is still missing
 
 Three of the 44, none used by any of the 152 addons in the coverage survey:
@@ -298,5 +358,5 @@ Two stubs are deliberate: `windower.debug` (Windower's own debug log, which Vana
 `windower.console.visible` (there is no console window). The `windower.chat.*` input calls are stubs because the
 chat line's text is not reachable from Lua yet.
 
-Events VanaCore does not raise yet are listed in [`windower-coverage.md`](windower-coverage.md); `chat message`
-and `linkshell change` are the ones addons actually want (`party invite` is raised now, from the server's 0x0DC).
+Events VanaCore does not raise yet are listed in [`windower-coverage.md`](windower-coverage.md) and in the audit
+above.

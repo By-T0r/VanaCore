@@ -36,6 +36,10 @@ void state_on_received(const std::uint8_t* buffer, std::size_t size);
 // From the same state: the server's clock (Unix seconds, the last buffer's header; 0 before one) and the zone's
 // weather (0x00A's, then 0x057's: Windower's weather id). Windower addons' get_info reads them (vana.game.world).
 void state_world(std::uint32_t& server_time, std::uint32_t& weather);
+// The items behind the player's food, medicine and costume effects (0 with none, or when the item wasn't seen used),
+// and what is spent on each job point category: 0x300 bytes, [job * 0x20 + category 0-9], from the server's 0x08D.
+void state_consumables(std::uint16_t& food, std::uint16_t& medicine, std::uint16_t& costume);
+const std::uint8_t* state_job_points();
 
 // Text for VanaCore's log and chat: a plugin's own name in front.
 void say(std::string_view source, std::string_view text);

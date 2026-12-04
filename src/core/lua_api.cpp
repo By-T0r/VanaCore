@@ -2161,6 +2161,12 @@ int game_player(lua_State* L)
     set_number(L, "homepoint", player.homepoint);
     set_number(L, "residence", player.residence);
     set_number(L, "su_level", player.su_level);
+    // the items behind the food, medicine and costume effects (0: none, or not seen used), as Windower tells them
+    std::uint16_t food = 0, medicine = 0, costume = 0;
+    windower::state_consumables(food, medicine, costume);
+    set_number(L, "food", food);
+    set_number(L, "medicine", medicine);
+    set_number(L, "costume", costume);
     set_number(L, "limit_points", player.limit_points);
     set_number(L, "merit_points", player.merit_points);
     set_number(L, "merit_points_max", player.merit_points_max);
@@ -2286,7 +2292,8 @@ int game_crafts(lua_State* L)
     return 1;
 }
 
-// vana.game.job_points(): { [job id] = { capacity, points, spent } }, or nil before login.
+// vana.game.job_points(): { [job id] = { capacity, points, spent, categories = { the job's 10 categories' levels, from
+// the server's 0x08D } } }, or nil before login.
 int game_job_points(lua_State* L)
 {
     game::Player player;
@@ -2300,6 +2307,12 @@ int game_job_points(lua_State* L)
         set_number(L, "capacity", player.job_points[job].capacity);
         set_number(L, "points", player.job_points[job].points);
         set_number(L, "spent", player.job_points[job].spent);
+        lua_createtable(L, 10, 0);
+        for (int category = 0; category < 10; ++category) {
+            lua_pushinteger(L, windower::state_job_points()[job * 0x20 + category]);
+            lua_rawseti(L, -2, category + 1);
+        }
+        lua_setfield(L, -2, "categories");
         lua_rawseti(L, -2, job);
     }
     return 1;

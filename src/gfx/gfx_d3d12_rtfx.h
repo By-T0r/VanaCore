@@ -2,8 +2,8 @@
  * effects in the ray-traced reflections ([graphics.effects] refl_rt_fx): a spell, a hike point's glow, a lamp's flare are no
  * surface - blended over the finished picture, no depth, in neither the screen's depth nor the zone's tree - so no ray from the
  * floor finds them. Each effect that adds light (3D, blended ONE + ADD, not the interface: as el_emit takes them), and each unlit
- * model blended over the world (a home point's crystal), is drawn again as it comes, from the scene's own camera, into a layer of
- * its own at half the scene's size each way: its colour (every effect's light added up, no depth test) and where that light is
+ * model blended over the world (a home point's crystal), is kept as it comes and drawn again, from the scene's own camera, into a
+ * layer of its own at half the scene's size each way: its colour (every effect's light added up, no depth test) and where that light is
  * (a second draw of each: its weight times its view z and its weight, added up - GFX_MO_WEIGH, gfx_hlsl.c - so the two sums'
  * quotient is the depth of a pixel's light). fx_zlate, once the game has drawn its last effect, sends each reflecting floor
  * pixel's ray through that layer as the screen-space reflections go through the scene - stepped across the picture, stopping
@@ -44,10 +44,12 @@ static struct
     uint64_t drawn;  /* the frame they were last begun in */
     float sx, sy;    /* the layer's size over the scene's: a draw's viewport by it (viewport_for) */
     uint32_t n;      /* effects drawn into it */
+    uint64_t traced; /* the frame its effects were last drawn in and traced (mfx_late_in): later ones aren't kept for it */
     float up[4];     /* this frame's up in view space times the effects' strength, for fx_zlate (mfx_refl_in) */
 } g_mfx;
 
-/* the models drawn before the scene ends, kept to be drawn into the layer (mfx_rec_new, mfx_replay) */
+/* the effects kept to be drawn into the layer (mfx_rec_new, mfx_replay): the models drawn before the scene ends, then (from late)
+ * the effects drawn after it */
 static struct
 {
     Caster* c;
@@ -55,7 +57,9 @@ static struct
     GfxDepthKey* depth;
     D3D12_GPU_VIRTUAL_ADDRESS* inst; /* a batch's pieces' transforms (gfx_d3d12_batch.h), copied to the ring; 0 a draw of its own */
     uint32_t* ninst;                 /* ... how many, and in which stream (GfxVsKey.inst) in the top byte */
+    D3D12_VIEWPORT* vp;              /* a late one's viewport in the layer: the draw's, made the layer's size */
     uint32_t n, cap;
+    uint32_t late;   /* the first of the effects drawn after the scene ended (mfx_begin) */
     uint64_t serial; /* the frame they're of */
 } g_mfr;
 
@@ -96,24 +100,51 @@ static void mfx_release(void)
     g_mfr.n = 0, g_mfr.serial = 0; /* (its arrays kept for the next) */
 }
 
-/* The models the game draws before the world's scene ends (the effects' compose runs at the first particle): a hike point's
- * crystal, blended over the world without writing depth. Too early for mfx_emit (this frame's layer isn't begun), each is kept as
- * draw_encode keeps a caster - its uniforms, streams, indices and textures, in this frame's ring - with its blend and depth test,
- * and drawn into the layer once it's begun (mfx_replay). Not the zone's decals (D3DRS_ZBIAS: a stain, a patch of other stone
- * blended over a wall): the wall's reflection has them where the screen shows the wall, and laid on their own, over nothing,
- * each came out a bright square on the floor. Only what mfx_takes takes: the zone's own LIT blended pieces (a plaza's stone,
- * the wall's own textures, blended without depth and drawn before the effects) were kept too, and the reflections' ray met them
- * a few yalms up - a big dark shape over the floor, stepped, after dark (2026-11-28) */
+/* Each effect for the layer, kept as draw_encode keeps a caster - its uniforms, streams, indices and textures, in this frame's ring
+ * - with its blend and depth test, to be drawn into the layer later (mfx_replay).
+ * - The models the game draws before the world's scene ends (the effects' compose runs at the first particle): a hike point's
+ *   crystal, blended over the world without writing depth. Drawn once the layer is begun (mfx_begin). Not the zone's decals
+ *   (D3DRS_ZBIAS: a stain, a patch of other stone blended over a wall): the wall's reflection has them where the screen shows the
+ *   wall, and laid on their own, over nothing, each came out a bright square on the floor. Only what mfx_takes takes: the zone's
+ *   own LIT blended pieces (a plaza's stone, the wall's own textures, blended without depth and drawn before the effects) were
+ *   kept too, and the reflections' ray met them a few yalms up - a big dark shape over the floor, stepped, after dark (2026-11-28).
+ * - The effects drawn after it (from g_mfr.late), each with its viewport made the layer's size: all drawn together when the trace
+ *   is about to read the layer (mfx_late_in). Each was drawn into it as it came till 2026-12-04, its two passes switching the
+ *   targets four times an effect, and the switching cost the GPU more than the effects did: 2 ms by Eastern Adoulin's mog house
+ *   (2560x1600, the game's own effects and interface 0.8 ms), 4.5 ms on an RTX 5070 there (Masi, with DLSS) */
 static int mfx_takes(const GfxDraw* d);
+
+/* A buffer this frame's kept effects draw from written again or freed, or a texture they sample freed (sun_forget): those
+ * effects are drawn no more. Kept till the trace, an effect still bound a texture the game had freed while logging in, and the
+ * replay's barrier on it crashed in D3D12Core (2026-12-04) */
+static void mfx_forget(const GfxBuf* b, const GfxTex* t)
+{
+    for (uint32_t i = 0; g_mfr.serial == g_serial && i < g_mfr.n; ++i)
+    {
+        Caster* c = &g_mfr.c[i];
+        int hit = 0;
+        for (int j = 0; b && j <= GFX_NSTREAMS; ++j)
+            hit |= c->buf[j] == b;
+        for (int j = 0; t && j < 8; ++j)
+            hit |= c->tex[j] == t;
+        if (hit)
+            c->dead = 1;
+    }
+}
 
 static Caster* mfx_rec_new(const GfxDraw* d)
 {
-    if (!mfx_wanted() || g_mfxout || g_mout || g_nout || g_mfx.serial == g_serial || !g_mfx.scene || g_rt != g_mfx.scene || g_rt_face ||
-        g_rt_level || d->vs.rhw || d->overlay || d->screen_fx || !d->pipe.blend || !d->depth.zenable || d->depth.zwrite || d->zbias ||
-        !mfx_takes(d))
+    if (!mfx_wanted() || g_mout || g_nout || !g_mfx.scene || g_rt != g_mfx.scene || g_rt_face || g_rt_level || d->vs.rhw || d->overlay ||
+        d->screen_fx)
+        return NULL;
+    const int late = g_mfx.serial == g_serial; /* the layer begun: an effect after the scene's end */
+    if (late ? g_mfx.traced == g_serial || d->ninst || !g_mfx.t
+             : !d->pipe.blend || !d->depth.zenable || d->depth.zwrite || d->zbias)
+        return NULL;
+    if (!mfx_takes(d))
         return NULL;
     if (g_mfr.serial != g_serial)
-        g_mfr.n = 0, g_mfr.serial = g_serial;
+        g_mfr.n = g_mfr.late = 0, g_mfr.serial = g_serial;
     if (g_mfr.n == g_mfr.cap)
     {
         const uint32_t cap = g_mfr.cap ? g_mfr.cap * 2 : 64;
@@ -130,9 +161,12 @@ static Caster* mfx_rec_new(const GfxDraw* d)
         if (iv)
             g_mfr.inst = iv;
         uint32_t* in = iv ? (uint32_t*)realloc(g_mfr.ninst, cap * sizeof *in) : NULL;
-        if (!in)
+        if (in)
+            g_mfr.ninst = in;
+        D3D12_VIEWPORT* vp = in ? (D3D12_VIEWPORT*)realloc(g_mfr.vp, cap * sizeof *vp) : NULL;
+        if (!vp)
             return NULL;
-        g_mfr.ninst = in, g_mfr.cap = cap;
+        g_mfr.vp = vp, g_mfr.cap = cap;
     }
     /* a batch of the zone's blended pieces (a hike point's crystal is one): their transforms, as draw_encode hands them */
     D3D12_GPU_VIRTUAL_ADDRESS iva = 0;
@@ -152,10 +186,20 @@ static Caster* mfx_rec_new(const GfxDraw* d)
     c->vs = gfx_tokens_kept(d->vs.prog, 0, d->vs_tokens), c->ps = gfx_tokens_kept(d->fs.prog, 1, d->ps_tokens);
     c->cull = d->cull, c->cpu_u = ~0u, c->mfx = 1;
     g_mfr.pipe[i] = d->pipe, g_mfr.depth[i] = d->depth;
+    if (late) /* the draw's viewport in the layer, within it */
+    {
+        float zmin, zmax;
+        memcpy(&zmin, &d->vp[4], 4);
+        memcpy(&zmax, &d->vp[5], 4);
+        const float lw = (float)g_mfx.t->w, lh = (float)g_mfx.t->h;
+        const float x = fminf((float)d->vp[0] * g_mfx.sx, lw), y = fminf((float)d->vp[1] * g_mfx.sy, lh);
+        const D3D12_VIEWPORT v = { x, y, fminf((float)d->vp[2] * g_mfx.sx, lw - x), fminf((float)d->vp[3] * g_mfx.sy, lh - y), zmin, zmax };
+        g_mfr.vp[i] = v;
+    }
     return c;
 }
 
-/* An effect's pipeline in the layer, by the pass (g_mfxout), neither with a depth test (every effect adds up, as on the screen,
+/* An effect's pipeline in the layer, by the pass (mfx_replay), neither with a depth test (every effect adds up, as on the screen,
  * where none writes depth): 2 where its light is - its weight times its view z and its weight (GFX_MO_WEIGH: by the light it
  * adds, or its cover), added into g_mfx.w; 1 its colour, and its alpha its cover (over 2, build_pipeline: mirror_cover - all of
  * its own for one blended over the world, none for one that adds light). The scene's own camera, the draw's own culling */
@@ -179,25 +223,31 @@ static void mfx_pass_key(PipeKey* k, int pass)
         k->pipe.over = 2;
 }
 
-/* the target an effect's pass 2 is drawn into (bind_targets, g_mfxout 2), in place of the layer's colour */
+/* the target an effect's pass 2 is drawn into (mfx_replay), in place of the layer's colour */
 static D3D12_CPU_DESCRIPTOR_HANDLE mfx_wview(void) { return heap_cpu(&g_rtv, g_mfx.w.rtv); }
 
-/* this frame's early models into the layer: all of them where their light is (pass 2, into g_mfx.w), then their colour (pass 1,
- * its target left bound: mfx_pass_key) */
-static uint32_t mfx_replay(ID3D12GraphicsCommandList* l, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv)
+/* this frame's kept effects from..to into the layer: all of them where their light is (pass 2, into g_mfx.w), then their colour
+ * (pass 1, its target left bound: mfx_pass_key). The early models in the viewport bound (the layer's whole), the late ones each in
+ * its own (g_mfr.vp) */
+static uint32_t mfx_replay(ID3D12GraphicsCommandList* l, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv, uint32_t from,
+    uint32_t to)
 {
     uint32_t drawn = 0;
     D3D12_INDEX_BUFFER_VIEW bound_ib;
     memset(&bound_ib, 0, sizeof bound_ib);
+    D3D12_VIEWPORT bound_vp;
+    memset(&bound_vp, 0, sizeof bound_vp);
     for (int pass = 2; pass >= 1; --pass)
     {
-        const D3D12_CPU_DESCRIPTOR_HANDLE to = pass == 2 ? mfx_wview() : rtv;
-        ID3D12GraphicsCommandList_OMSetRenderTargets(l, 1, &to, FALSE, &dsv);
-        for (uint32_t i = 0; g_mfr.serial == g_serial && i < g_mfr.n; ++i)
+        const D3D12_CPU_DESCRIPTOR_HANDLE target = pass == 2 ? mfx_wview() : rtv;
+        ID3D12GraphicsCommandList_OMSetRenderTargets(l, 1, &target, FALSE, &dsv);
+        for (uint32_t i = from; g_mfr.serial == g_serial && i < to && i < g_mfr.n; ++i)
         {
             Caster* cs = &g_mfr.c[i];
             if (cs->dead || !cs->n)
                 continue;
+            if (i >= g_mfr.late && memcmp(&g_mfr.vp[i], &bound_vp, sizeof bound_vp))
+                ID3D12GraphicsCommandList_RSSetViewports(l, 1, &g_mfr.vp[i]), bound_vp = g_mfr.vp[i];
             const uint32_t pieces = g_mfr.ninst[i] & 0xFFFFFF, islot = g_mfr.ninst[i] >> 24;
             PipeKey pk;
             memset(&pk, 0, sizeof pk);
@@ -252,11 +302,19 @@ static uint32_t mfx_replay(ID3D12GraphicsCommandList* l, D3D12_CPU_DESCRIPTOR_HA
  * only where there is something; then the trace (mfx_half, u.rtx.w 2; its inputs 2 the scene's depth, as zl_run has it, 3 the
  * effects' colour, 4, 5 where the effects' light is, 6 its coarse map), at the layer's size and by a pipeline that writes
  * its alpha (g_fx.pso[FX_ZLATE]), which fx_zlate's doesn't */
+static uint32_t mfx_late_draw(void);
+
 static void mfx_late_in(int32_t* in, FxU* u)
 {
     memset(u->rtx, 0, sizeof u->rtx);
-    if (!mfx_wanted() || !g_mfx.t || g_mfx.t->srv < 0 || !g_mfx.w.res || g_mfx.w.srv < 0 || g_mfx.serial != g_serial || !g_mfx.n ||
-        !g_fx.rl.res || g_fx.rl.srv < 0 || !g_zl.color || !g_fx.by_fmt[g_zl.fmt].zlate || !g_fx.pso[FX_ZLATE] || in[2] < 0)
+    if (!mfx_wanted() || !g_mfx.t || g_mfx.t->srv < 0 || !g_mfx.d || !g_mfx.w.res || g_mfx.w.srv < 0 || g_mfx.serial != g_serial ||
+        g_mfx.traced == g_serial)
+        return;
+    g_mfx.traced = g_serial; /* (the effects drawn after it go to the screen alone: mfx_rec_new) */
+    if (!g_fx.rl.res || g_fx.rl.srv < 0 || !g_zl.color || !g_fx.by_fmt[g_zl.fmt].zlate || !g_fx.pso[FX_ZLATE] || in[2] < 0)
+        return;
+    g_mfx.n += mfx_late_draw(); /* the effects drawn since the scene ended, into the layer together */
+    if (!g_mfx.n)
         return;
     const uint32_t cw = (g_mfx.w.w + 7) / 8, ch = (g_mfx.w.h + 7) / 8;
     if (!fx_tex(&g_mfx.c, (DXGI_FORMAT)g_zl.color->dxfmt, cw, ch) ||
@@ -283,6 +341,26 @@ static void mfx_late_in(int32_t* in, FxU* u)
     }
     in[4] = g_fx.rl.srv, in[7] = g_mfx.r.srv;
     memcpy(u->rtx, g_mfx.up, sizeof u->rtx);
+}
+
+/* The effects kept since the scene ended (mfx_rec_new, from g_mfr.late) drawn into the layer together, the targets bound once a
+ * pass (mfx_replay); the game's own draws bind theirs again after */
+static uint32_t mfx_late_draw(void)
+{
+    if (g_mfr.serial != g_serial || g_mfr.n <= g_mfr.late)
+        return 0;
+    ID3D12GraphicsCommandList* l = list();
+    tex_state(g_mfx.t, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    tex_state(g_mfx.d, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    fx_state(&g_mfx.w, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    const D3D12_RECT sc = { 0, 0, (LONG)g_mfx.t->w, (LONG)g_mfx.t->h };
+    ID3D12GraphicsCommandList_RSSetScissorRects(l, 1, &sc);
+    g_targets_bound = 0;
+    drawn_forget();
+    const uint32_t drawn = mfx_replay(l, target_view(g_mfx.t, 0, 0), target_view(g_mfx.d, 0, 0), g_mfr.late, g_mfr.n);
+    g_targets_bound = 0;
+    drawn_forget();
+    return drawn;
 }
 
 static int mfx_targets(uint32_t w, uint32_t h, uint32_t depth_fmt)
@@ -332,7 +410,10 @@ static void mfx_begin(GfxTex* color, const GfxScene* s)
     ID3D12GraphicsCommandList_RSSetScissorRects(l, 1, &sc);
     g_targets_bound = 0;
     drawn_forget();
-    const uint32_t early = mfx_replay(l, rtv, dsv); /* the models drawn before the scene ended (the hike point's crystal) */
+    if (g_mfr.serial != g_serial)
+        g_mfr.n = 0, g_mfr.serial = g_serial;
+    g_mfr.late = g_mfr.n; /* (the effects kept after this one are the late ones) */
+    const uint32_t early = mfx_replay(l, rtv, dsv, 0, g_mfr.late); /* the models drawn before the scene ended (the hike point's crystal) */
     g_targets_bound = 0; /* the game's next draw binds its own again */
     drawn_forget();
     gpu_part(part_was);
@@ -346,7 +427,7 @@ static void mfx_begin(GfxTex* color, const GfxScene* s)
     g_mfx.scene = color, g_mfx.serial = g_mfx.drawn = g_serial, g_mfx.n = early;
 }
 
-/* After a draw (gfx_draw): one of the game's effects that adds light into this frame's scene, drawn again into the layer. And an
+/* Whether a draw goes into the layer (mfx_rec_new): one of the game's effects that adds light into this frame's scene. And an
  * effect's model blended over the world, SRCALPHA onto INVSRCALPHA, unlit, no depth written: a home point's crystal is one the
  * game draws after its scene's effects, and with the adding ones alone its glow and rings were in the reflection and the crystal
  * wasn't. Not the zone's own blended parts (lit, a decal's by its D3DRS_ZBIAS) nor VanaCore's water. And nothing wide
@@ -366,31 +447,6 @@ static int mfx_takes(const GfxDraw* d)
     return 1;
 }
 
-/* ... where its light is (into g_mfx.w: bind_targets, mfx_wview), then its colour (mfx_pass_key) */
-static void mfx_emit(const GfxDraw* d)
-{
-    if (g_mfx.serial != g_serial || !g_mfx.t || g_rt != g_mfx.scene || g_rt_face || g_rt_level || d->vs.rhw || d->overlay ||
-        d->screen_fx || !mfx_takes(d))
-        return;
-    GfxTex *rt = g_rt, *ds = g_ds, *seen = g_mfx.t->depth_seen;
-    fx_state(&g_mfx.w, D3D12_RESOURCE_STATE_RENDER_TARGET); /* (an effect drawn after fx_zlate read it: into it all the same) */
-    for (int pass = 2; pass >= 1; --pass)
-    {
-        g_rt = g_mfx.t, g_ds = g_mfx.d, g_targets_bound = 0, g_mfxout = pass;
-        draw_encode(d);
-        g_mfxout = 0, g_rt = rt, g_ds = ds, g_targets_bound = 0;
-        drawn_forget(); /* (the viewport was the layer's) */
-    }
-    g_mfx.t->depth_seen = seen;
-    g_mfx.n++;
-}
-
-/* A draw's viewport drawn again into the layer (viewport_for, g_mfxout): the scene's made the layer's size */
-static void mfx_viewport(float* x, float* y, float* w, float* h)
-{
-    *x *= g_mfx.sx, *w *= g_mfx.sx, *y *= g_mfx.sy, *h *= g_mfx.sy;
-}
-
 /* fx_zlate's u.rtx for the effects (mfx_late_in): this frame's up in view space (the view's own, as rt_bind's: u->up is eased and
  * trails a camera that pitches), as long as the effects' strength, the floor the rays leave taken as level (the reflections keep to
  * floors that face up) */
@@ -406,11 +462,4 @@ static void mfx_refl_in(int ssr, int32_t* refl_in, int* refl_n, const FxU* u, co
     for (int k = 0; k < 3; ++k)
         g_mfx.up[k] = l > 1e-6f ? up[k] / l * st : 0.0f;
     g_mfx.up[3] = 0.0f;
-}
-
-/* the pipeline an effect is drawn again with (pipeline, g_mfxout: the pass) */
-static void mfx_key(PipeKey* k, const GfxDraw* d)
-{
-    (void)d;
-    mfx_pass_key(k, g_mfxout);
 }

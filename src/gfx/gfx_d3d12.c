@@ -869,6 +869,7 @@ static void kmap_clear(KeyMap* m, uint32_t want, size_t klen)
 
 static Map g_pipes, g_samplers;
 static void sun_forget(GfxBuf* b, GfxTex* t);
+static void mfx_forget(const GfxBuf* b, const GfxTex* t); /* (gfx_d3d12_rtfx.h: the reflections' kept effects, as sun_forget's casters) */
 static void forget_note(const GfxBuf* b, const GfxTex* t, const char* what);
 
 /* --- the frame profile ------------------------------------------------------------------------------------ */
@@ -2999,14 +3000,13 @@ static D3D12_CPU_DESCRIPTOR_HANDLE nout_view(void);
  * before's transform in the Sun buffer (g_mo_m), the least alpha or light of its pixels that count after it (sun_f.x,
  * g_mo_f), and the frame before's positions, where they're its own, in stream g_mo_slot (at g_mo_va) */
 static int g_mout;
-static int g_mfxout;  /* the draw being encoded is an effect drawn again mirrored, for the reflections (gfx_d3d12_rtfx.h) */
 static int g_maskout; /* ... with g_mout: the plants' mask for FSR (mask_draw), into its own target (R16G16_FLOAT), no motion */
 static uint8_t g_mo_key;
 static int g_mo_slot = -1;
 static D3D12_GPU_VIRTUAL_ADDRESS g_mo_va;
 static float g_mo_m[16];
 static float g_mo_f[4];
-static D3D12_CPU_DESCRIPTOR_HANDLE mout_view(void), mfx_wview(void); /* (mfx_wview: gfx_d3d12_rtfx.h, the effects' depth, g_mfxout 2) */
+static D3D12_CPU_DESCRIPTOR_HANDLE mout_view(void);
 #ifdef VANACORE
 /* The scene's draw just encoded, while gfx_draw asks (g_enc_take): what it bound, which its redraws kept to be drawn later
  * (mo_keep) bind again - its textures, its uniforms and its streams' and indices' copies in the ring */
@@ -3038,7 +3038,7 @@ static int bind_targets(void)
         g_rt->scene = 0; /* drawn to: its chain is behind */
     if (!g_targets_bound)
     {
-        D3D12_CPU_DESCRIPTOR_HANDLE rtv = g_mout ? mout_view() : g_nout ? nout_view() : g_mfxout == 2 ? mfx_wview() : target_view(g_rt, g_rt_face, g_rt_level), dsv;
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv = g_mout ? mout_view() : g_nout ? nout_view() : target_view(g_rt, g_rt_face, g_rt_level), dsv;
         if (ds)
             dsv = target_view(ds, 0, 0);
         ID3D12GraphicsCommandList_OMSetRenderTargets(l, 1, &rtv, FALSE, ds ? &dsv : NULL);
@@ -3089,7 +3089,6 @@ typedef struct PipeKey
     int32_t zbias;
     uint8_t x8, cull, fill, topo; /* topo: D3D12_PRIMITIVE_TOPOLOGY_TYPE */
 } PipeKey;
-static void mfx_key(PipeKey* k, const GfxDraw* d), mfx_viewport(float* x, float* y, float* w, float* h); /* (gfx_d3d12_rtfx.h) */
 
 static char g_pipe_failed; /* PIPE_FAILED: a pipeline that failed to build, at an address no pipeline has ((void*)1 before) */
 #define PIPE_FAILED ((void*)&g_pipe_failed)
@@ -3675,8 +3674,6 @@ static ID3D12PipelineState* pipeline(const GfxDraw* d, GfxTex* ds)
         k.x8 = 0;
     }
 #ifdef VANACORE
-    if (g_mfxout)
-        mfx_key(&k, d); /* an effect drawn again mirrored for the reflections (gfx_d3d12_rtfx.h) */
     void rt_log(const char* fmt, ...);
     if (d->fs.nmap) /* what became of the draws that have a normal map (the log says once per texture why it's unused) */
     {
@@ -3798,8 +3795,6 @@ static D3D12_VIEWPORT viewport_for(const uint32_t vp[6])
     uint32_t w, h;
     color_size(&w, &h);
     float x = (float)vp[0], y = (float)vp[1], vw = (float)vp[2], vh = (float)vp[3];
-    if (g_mfxout) /* an effect drawn again into the reflections' smaller mirror (gfx_d3d12_rtfx.h) */
-        mfx_viewport(&x, &y, &vw, &vh);
     if (x > w)
         x = (float)w;
     if (y > h)
@@ -4110,7 +4105,6 @@ static void el_on_draw(const GfxDraw* d);
 static void zl_on_draw(const GfxDraw* d);
 static int sky_obj_draw(const GfxDraw* d);
 static void el_emit(const GfxDraw* d);
-static void mfx_emit(const GfxDraw* d);
 static void mo_draw(const GfxDraw* d);
 static void mask_draw(const GfxDraw* d);
 static int g_fg_hudless_next; /* the draw just made laid the scene onto the frame (frame generation's hudless) */
@@ -4179,8 +4173,7 @@ static void draw_one(const GfxDraw* d)
      * gfx_d3d12_batch.h batch_slot) */
     if (!d->ninst)
     {
-        el_emit(d);   /* a light from the effects: drawn again into its own target */
-        mfx_emit(d);  /* ... and mirrored, for the reflections (refl_rt_fx) */
+        el_emit(d);   /* a light from the effects: drawn again into its own target (the reflections keep theirs: mfx_rec_new) */
         mo_draw(d);   /* a moving thing: drawn again into the motion target, with where it was the frame before (dlss_motion) */
         mask_draw(d); /* a moving thing: drawn again into the upscaler's mask of what isn't the static world */
     }
@@ -4389,7 +4382,7 @@ static void draw_encode(const GfxDraw* d)
      * each is kept for the sun's shadow map */
     if (d->caster && !g_rt_face && !g_rt_level && ds)
         g_rt->depth_world = ds;
-    Caster* rec = d->caster && !g_nout && !g_mout && !g_mfxout && (g_fxs.fx != 0.0f || mirror_wanted()) && caster_wanted(d) ? caster_new(d) : mfx_rec_new(d);
+    Caster* rec = d->caster && !g_nout && !g_mout && (g_fxs.fx != 0.0f || mirror_wanted()) && caster_wanted(d) ? caster_new(d) : mfx_rec_new(d);
     if (g_mout) /* the motion pass's transform the frame before (gfx_hlsl.c: its VS reads it as the sun's maps read theirs), and
                  * the least alpha of its pixels that count (sun_f.x) */
     {
@@ -4405,7 +4398,8 @@ static void draw_encode(const GfxDraw* d)
         rec->dead = 1; /* until it is drawn */
         rec->ub = u.gpu, rec->need = (uint32_t)need, rec->topo = (uint8_t)topology(d->prim);
         rec->n = vertex_count(d->prim, d->count), rec->vstart = d->vertex_start;
-        if (alpha_tested(&d->fs) || mirror_wanted()) /* (the mirror's: kept with the effects off too) */
+        if (alpha_tested(&d->fs) || mirror_wanted() || rec->mfx) /* (the mirror's: kept with the effects off too; an effect's for the
+                                                                   * reflections' layer: drawn later, its textures as it had them) */
         {
             rec->textured = (uint8_t)mirror_wanted();
             memcpy(rec->bind, bind, sizeof bind);

@@ -900,6 +900,7 @@ static void sun_forget(GfxBuf* b, GfxTex* t)
                 c->dead = 1;
         }
     }
+    mfx_forget(b, t); /* the reflections' effects kept this frame (their sun_seen is this frame's too) */
     if (b)
         b->sun_seen = 0, b->sun_cached = 0;
     if (t)

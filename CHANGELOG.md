@@ -1,6 +1,13 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.33
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.34
+
+### Changed
+- Reflections: Reflect Effects draws the game's effects into its layer all at once (Eastern Adoulin's frame rate dip)
+- VanaCore App: tells the game the profile it was started with and the install's version
+- Windower: every windower.ffxi call checked field by field against LuaCore.dll, and the gaps closed
+
+## 0.9.33
 
 ### Changed
 - Windower: get_player() has target_locked

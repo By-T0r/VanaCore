@@ -281,6 +281,12 @@ typedef struct VanaZoneMesh
     const unsigned* col;
     const int* tex;
     const unsigned* cut_col;
+    /* the canopy, or NULL: over a grid on the zone (canopy_nx by canopy_nz cells of canopy_cell yalms from the corner canopy_lo,
+     * x and z), each cell's highest cut-out surface, the world's y in sixteenths of a yalm (INT16_MAX none). The settling snow
+     * lies thinner under leaves (gfx: d3d8_canopy.h) */
+    const short* canopy;
+    unsigned canopy_nx, canopy_nz;
+    float canopy_lo[2], canopy_cell;
 } VanaZoneMesh;
 void vanacore_gfx_set_zone_mesh(const VanaZoneMesh* mesh);
 /* Bit 1 while the reflections want the zone's floors too (Direct3D 12, [graphics.effects] refl and refl_floors on): they keep to

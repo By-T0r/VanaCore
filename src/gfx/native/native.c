@@ -726,6 +726,10 @@ void vanacore_gfx_set_zone_mesh(const VanaZoneMesh* in)
 {
     zonemesh_set(in);
     d3d8_set_cover_mesh(in ? in->zone : 0, in ? in->pos : NULL, in ? in->npos : 0); /* the rain's roofs too (d3d8_rain.h) */
+    if (in) /* ... and the leaves over them, for the settling snow (d3d8_canopy.h) */
+        d3d8_set_canopy(in->zone, in->canopy, in->canopy_nx, in->canopy_nz, in->canopy_lo, in->canopy_cell);
+    else
+        d3d8_set_canopy(0, NULL, 0, 0, NULL, 0.0f);
 }
 static GrassFloors floors_of(const VanaFloors* in)
 {

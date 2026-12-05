@@ -16562,7 +16562,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
 #ifdef VANACORE
             /* the lines without the grass: the depth before it, the ninth input; Render visual 26 (the grass in red) too, the depth
              * itself when this scene has none before it (no grass drawn: nothing differs) */
-            if (u.toon3[2] > 0.0f || (int)g_fxs.debug == 26)
+            if (snow_grass_u(&u, depth) || u.toon3[2] > 0.0f || (int)g_fxs.debug == 26) /* (or the snow on the grass) */
             {
                 GfxTex* before = g_fx.wdepth && g_fx.wdepth_of == depth && g_fx.wdepth_serial == g_serial ? g_fx.wdepth : depth;
                 if (before != depth)

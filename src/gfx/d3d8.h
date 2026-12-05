@@ -134,6 +134,10 @@ void d3d8_set_rain(const RainSettings* settings);
 void d3d8_set_cover(const GrassFloors* collision);
 /* the zone's own meshes' solid triangles (in the world, vanacore_gfx_set_zone_mesh), roofs for the rain's shelter too; 0: none */
 void d3d8_set_cover_mesh(int zone, const float* pos, uint32_t npos);
+/* ... and the leaves over it (d3d8_canopy.h): a grid over the zone, nx by nz cells of `cell` yalms from the corner lo (x, z), each
+ * its highest cut-out surface's y in sixteenths of a yalm (INT16_MAX none); copied. The settling snow lies thinner under them.
+ * zone 0, or none: let go */
+void d3d8_set_canopy(int zone, const short* y, uint32_t nx, uint32_t nz, const float* lo, float cell);
 /* the weather the server last gave (0x057's id: 6 rain, 7 squall...), each frame; known 0 before any packet has */
 void d3d8_set_weather(unsigned weather, int known);
 /* the weathers the zone's model DAT has (bit n for 0x057's weather n, rain and squall only with rain in them; bit 31 known, 0

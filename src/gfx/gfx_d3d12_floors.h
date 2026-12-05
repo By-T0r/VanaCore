@@ -65,6 +65,7 @@ void gfx_scene_snow(float world, float chars, GfxTex* shelter, const float* at, 
     for (int k = 0; k < GFX_SNOW_ENTS && !ents; ++k) /* none followed: each far off, where no pixel is */
         g_snow_in.ents[k][0] = g_snow_in.ents[k][1] = 1e9f, g_snow_in.ents[k][2] = g_snow_in.ents[k][3] = 0.0f;
     g_fx_snow = world + chars; /* (the characters' mask: cmask_usable, from the next frame's draws on) */
+    grass_set_snow(g_dev && g_fxs.fx != 0.0f ? world : 0.0f); /* VanaCore's grass stands lower in it (grass_vs.h) */
 }
 
 /* gfx.h: the prints in it and the paths worn this frame (d3d8_snowprints.h), for the composite (gfx_d3d12_snowprints_hlsl.h) */
@@ -121,6 +122,15 @@ static void snow_coat_u(FxU* u, const GfxScene* s)
     }
     gfx_watch_value("snow: built on the world", u->snow[0]);
     gfx_watch_value("snow: built on the characters", u->snow[1]);
+}
+
+/* fx_comp's ninth input wanted for the snow on VanaCore's grass: the world's snow lies and this scene has its depth before the
+ * grass (gfx_scene_world_depth). u.snowq.w says the input is that, and snow_coat takes a pixel the grass covers for grass */
+static int snow_grass_u(FxU* u, const GfxTex* depth)
+{
+    const int on = u->snow[0] > 0.0f && g_fx.wdepth && g_fx.wdepth_of == depth && g_fx.wdepth_serial == g_serial && g_fx.wdepth->srv >= 0;
+    u->snowq[3] = on ? 1.0f : 0.0f;
+    return on;
 }
 
 /* the rain's wet ground reflecting this frame (or the last: the floors are asked for before the rain pass runs): only with the

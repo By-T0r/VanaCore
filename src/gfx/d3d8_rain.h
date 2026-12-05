@@ -159,7 +159,7 @@ static int rain_game_skip(const GfxDraw* d, uint32_t tex0)
 #define COVER_ROWS 6 /* rows laid a frame (12 before the zone's own meshes made each cell's cast dearer) */
 #define COVER_MOST 400000u /* triangles kept, at most */
 #define COVER_SKY 1e9f
-#define COVER_FMT 21u /* D3DFMT_A8R8G8B8: the roof's height about the map's reference, 8.8 fixed point in R (whole) and G (fraction), 0xFFFF the sky */
+#define COVER_FMT 21u /* D3DFMT_A8R8G8B8: the roof's height about the map's reference, 8.8 fixed point in R (whole) and G (fraction), 0xFFFF the sky; the leaves' in B and A (d3d8_canopy.h) */
 #define COVER_RANGE 128.0f
 static struct
 {
@@ -444,6 +444,8 @@ static float cover_at(float x, float z, float ref, int exact)
     return exact ? cover_roof(x, z, ref) : rain_ground_roof(x, z);
 }
 
+#include "d3d8_canopy.h" /* the leaves over it, for the settling snow (d3d8_set_canopy, cover_texel) */
+
 /* the laid map (next) into the one in use, each roof kept only where the four cells round it are under a roof too: a cell's
  * roof is its middle's, so a roof's edge reached out up to a cell past its wall (dry steps along a building's front, dry
  * squares round a plinth); drawn in by a cell, it never does, and things under some 1.5 yalms across (a statue's arm, a
@@ -490,13 +492,8 @@ static void cover_update(float x, float y, float z)
     }
     if (g_cover.dirty)
     {
-        for (int i = 0; i < COVER_N * COVER_N; ++i) /* the roof about the reference, in 1/256 yalms, 0xFFFF the sky (or anything that far below) */
-        {
-            const float r = g_cover.map[i] >= COVER_SKY ? COVER_RANGE : g_cover.map[i] - g_cover.oy;
-            const float q = (r + COVER_RANGE) * 256.0f;
-            const uint32_t v = q <= 0.0f ? 0u : q >= 65535.0f ? 65535u : (uint32_t)q;
-            g_cover.px[i] = 0xFF000000u | ((v >> 8) << 16) | ((v & 255u) << 8);
-        }
+        for (int i = 0; i < COVER_N * COVER_N; ++i) /* the roof about the reference, and the leaves over it (d3d8_canopy.h) */
+            g_cover.px[i] = cover_texel(i);
         if (!g_cover.tex)
             g_cover.tex = gfx_tex_create(GFX_TEX_2D, COVER_FMT, COVER_N, COVER_N, 1, GFX_USE_SAMPLE);
         if (g_cover.tex)

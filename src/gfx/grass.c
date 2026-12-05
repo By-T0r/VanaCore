@@ -3206,7 +3206,7 @@ static void kept_state(GfxDraw* d, const GfxScene* s)
         for (int j = 0; j < 4; ++j)
             d->u.vsc[i][j] = vpm[j * 4 + i]; /* column i */
     const float R = g.radius;
-    const float c[][4] = { { s->focus[0], s->focus[1], s->focus[2], 0 }, { 0, 0, 0, 0 },
+    const float c[][4] = { { s->focus[0], s->focus[1], s->focus[2], 0 }, SNOW_C5,
         { -1.0f / (0.2f * R), 5.0f, -1.0f / ((1.0f - KEEP_EDGE) * R), 1.0f / (1.0f - KEEP_EDGE) }, { 0, 1, 0.3f, 1e-6f } };
     memcpy(d->u.vsc[4], c, sizeof c);
     const float c11[4] = { 2, -1, 4, 255 };
@@ -3728,7 +3728,7 @@ void grass_scene(GfxTex* color, GfxTex* depth, const GfxScene* s)
             memcpy(g.ground_shown, g.ground_light, sizeof g.ground_shown);
         g.nlit = 0, g.ground_known = 1;
     }
-    light_ease();
+    light_ease(), snow_take();
     scene_one(color, depth, s);
     if (g.tex_full) /* the scene drawn: nothing of this frame's still points at the table */
         tex_make_room();

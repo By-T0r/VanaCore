@@ -4,12 +4,30 @@
 
 /* The tufts' vertex function, vs.1.1 tokens (translated like the game's own, gfx_hlsl_shaders.c). In (PVert): v0 the root from the
  * square's middle and u, v8 the corner from the root and v, v5 its colour, v9 the keep draw and height band (PVert.keep). The
- * constants: c0-c3 the view-projection's columns, c4 the player, c6 (-1 / 0.2R, 5, the edge's thinning: -1 / (1 - KEEP_EDGE) R,
+ * constants: c0-c3 the view-projection's columns, c4 the player, c5 the corners' scale under the settling snow (snow_take: across,
+ * up, across; 1 with none), c6 (-1 / 0.2R, 5, the edge's thinning: -1 / (1 - KEEP_EDGE) R,
  * 1 / (1 - KEEP_EDGE)), c7 (0, 1, 0.3, 1e-6), c8 / c9 / c10 the sway's waves (x's share, z's, the time's, in turns), c11
  * (2, -1, 4, 255), c12 / c13 the rings' ramps (dd * c13 + c12, each 0 to 1) and c14 their steps, c15 the square's middle and its
  * roots' step (GChunk.org), c16 (the corners' step, 1 / 32767, the kind's sway share, 0), c17 the light on them (k, k, k, 1:
  * grass_set_light, times the colour), c18 / c19 the game's two directional lights' directions in the world, c20-c22 their slope
  * light's terms (grass_slope.h slope_light). v9.zw (PVert.keep's blue and alpha) the ground's light normal's x and z. */
+/* The settling snow on the world, 0 none to 1 (grass_set_snow: the back end that lays its coat says so each scene, Direct3D 12's
+ * gfx_scene_snow), for c5: the tufts stood whole out of a field of snow, dark blades through the white. As it builds they stand
+ * lower, to 55 hundredths of their height (four tenths read as too short) and a little narrower, from a dusting (a quarter built) to most of a coat (0.85); the
+ * coat's own colour on them is the composite's (gfx_d3d12_snow_hlsl.h snow_coat). Taken once a scene (grass_scene), the one
+ * before's: a back end that lays no coat says nothing, and the grass stands whole. */
+static float g_snow_said, g_snow_low;
+
+void grass_set_snow(float built) { g_snow_said = isfinite(built) ? clampf(built, 0.0f, 1.0f) : 0.0f; }
+
+static void snow_take(void)
+{
+    const float t = clampf((g_snow_said - 0.25f) / 0.6f, 0.0f, 1.0f);
+    g_snow_low = t * t * (3.0f - 2.0f * t), g_snow_said = 0.0f;
+}
+
+#define SNOW_C5 { 1.0f - 0.15f * g_snow_low, 1.0f - 0.45f * g_snow_low, 1.0f - 0.15f * g_snow_low, 0 } /* c5: across, up, across */
+
 #define VS_D(type, n, mask) (0x80000000u | ((uint32_t)(type) << 28) | ((uint32_t)(mask) << 16) | (n))
 #define VS_S(type, n, sw) (0x80000000u | ((uint32_t)(type) << 28) | ((uint32_t)(sw) << 16) | (n))
 #define VS_NEG(src) ((src) | (1u << 24))
@@ -29,6 +47,7 @@ static const uint32_t g_tuft_vs[] = {
      * r10: the texture coordinate */
     4 /* mad */, TD(8, 0x7), VR(0, XYZW), CR(15, WWWW), CR(15, XYZW),
     5 /* mul */, TD(9, 0x7), VR(8, XYZW), CR(16, XXXX),
+    5 /* mul */, TD(9, 0x7), TR(9, XYZW), CR(5, XYZW),
     11 /* max */, TD(8, 0x8), VS_NEG(TR(9, YYYY)), CR(7, XXXX),
     5 /* mul */, TD(8, 0x8), TR(8, WWWW), CR(16, ZZZZ),
     1 /* mov */, TD(10, 0xF), CR(7, SW(0, 0, 0, 1)),

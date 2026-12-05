@@ -2,7 +2,9 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -26,6 +28,10 @@ struct Job {
     int zone = 0;
     bool shade = false; // the ray-traced reflections want the meshes' textures and colours too (refl_rt 2)
     zonemesh::Mesh mesh;
+    // the canopy (canopy(), below): each cell's highest leaf, the world's y in sixteenths of a yalm; empty: none
+    std::vector<std::int16_t> canopy;
+    unsigned canopy_nx = 0, canopy_nz = 0, canopy_cells = 0; // ... its cells each way, and how many have leaves over them
+    float canopy_lo[2] = {0, 0}, canopy_cell = 0;             // ... its corner in the world (x, z) and a cell's side
     bool ok = false;
     std::string why;
     std::atomic<bool> done{false};
@@ -41,6 +47,76 @@ std::uint32_t model_file(int zone)
     if (zone >= kRoom)
         return 100u + static_cast<std::uint32_t>(zone - kRoom);
     return zone < 0x100 ? 100u + static_cast<std::uint32_t>(zone) : 0x147B3u + static_cast<std::uint32_t>(zone - 0x100);
+}
+
+// The canopy: over a grid laid on the whole zone, the highest cut-out surface over each cell - a tree's leaves, an awning's
+// cloth. The rain's shelter map has the zone's solid parts for its roofs (d3d8_set_cover_mesh) and none of these, so the settling
+// snow lay as thick under a tree as in the open; with this it lies thinner there (gfx: d3d8_canopy.h, snow_open). Laid here, on
+// the reading thread: East Ronfaure has 594 thousand cut-out triangles, the Sanctuary of Zi'Tah 1.5 million. A cell is a yalm,
+// more in a zone too wide for 2.5 million of them (5 MB). Each triangle marks the cells whose middle it covers, and the one its
+// own middle is in (a leaf narrower than a cell); the nearly upright ones (within 10 degrees: a fence, a banner, a trunk's ivy)
+// cover nothing. y counts down, so the highest is the smallest.
+constexpr std::int16_t kNoCanopy = INT16_MAX;
+
+void canopy(Job& job)
+{
+    const zonemesh::Mesh& m = job.mesh;
+    const std::size_t nv = m.cut.size() / 5;
+    float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    for (const zonemesh::Range& r : m.ranges)
+        if (r.texture >= 0 && !r.rt_only && r.count >= 3 && std::size_t{r.first} + r.count <= nv) {
+            lo[0] = std::min(lo[0], r.lo[0]), lo[1] = std::min(lo[1], r.lo[2]);
+            hi[0] = std::max(hi[0], r.hi[0]), hi[1] = std::max(hi[1], r.hi[2]);
+        }
+    if (!(hi[0] > lo[0]) || !(hi[1] > lo[1]) || hi[0] - lo[0] > 1e5f || hi[1] - lo[1] > 1e5f)
+        return;
+    const float cell = std::max(1.0f, std::sqrt((hi[0] - lo[0]) * (hi[1] - lo[1]) / 2.5e6f));
+    const int nx = static_cast<int>((hi[0] - lo[0]) / cell) + 1, nz = static_cast<int>((hi[1] - lo[1]) / cell) + 1;
+    std::vector<std::int16_t> grid(static_cast<std::size_t>(nx) * static_cast<std::size_t>(nz), kNoCanopy);
+    const auto put = [&](int i, int j, float y) {
+        if (i < 0 || j < 0 || i >= nx || j >= nz)
+            return;
+        std::int16_t& at = grid[static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i)];
+        at = std::min(at, static_cast<std::int16_t>(std::clamp(y * 16.0f, -32767.0f, 32766.0f)));
+    };
+    for (const zonemesh::Range& r : m.ranges) {
+        if (r.texture < 0 || r.rt_only || r.count < 3 || std::size_t{r.first} + r.count > nv)
+            continue;
+        for (std::size_t t = r.first; t + 2 < std::size_t{r.first} + r.count; t += 3) {
+            const float* a = &m.cut[t * 5];
+            const float* b = a + 5;
+            const float* c = a + 10;
+            const float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+            const float px = uy * vz - uz * vy, py = uz * vx - ux * vz, pz = ux * vy - uy * vx;
+            const float l2 = px * px + py * py + pz * pz;
+            if (!(l2 > 1e-12f) || py * py < 0.03f * l2)
+                continue;
+            put(static_cast<int>(((a[0] + b[0] + c[0]) / 3.0f - lo[0]) / cell), static_cast<int>(((a[2] + b[2] + c[2]) / 3.0f - lo[1]) / cell),
+                (a[1] + b[1] + c[1]) / 3.0f);
+            const int i0 = std::max(0, static_cast<int>((std::min({a[0], b[0], c[0]}) - lo[0]) / cell));
+            const int i1 = std::min(nx - 1, static_cast<int>((std::max({a[0], b[0], c[0]}) - lo[0]) / cell));
+            const int j0 = std::max(0, static_cast<int>((std::min({a[2], b[2], c[2]}) - lo[1]) / cell));
+            const int j1 = std::min(nz - 1, static_cast<int>((std::max({a[2], b[2], c[2]}) - lo[1]) / cell));
+            for (int j = j0; j <= j1; ++j)
+                for (int i = i0; i <= i1; ++i) {
+                    const float x = lo[0] + (static_cast<float>(i) + 0.5f) * cell, z = lo[1] + (static_cast<float>(j) + 0.5f) * cell;
+                    const float d0 = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
+                    const float d1 = (c[0] - b[0]) * (z - b[2]) - (c[2] - b[2]) * (x - b[0]);
+                    const float d2 = (a[0] - c[0]) * (z - c[2]) - (a[2] - c[2]) * (x - c[0]);
+                    if ((d0 < 0.0f || d1 < 0.0f || d2 < 0.0f) && (d0 > 0.0f || d1 > 0.0f || d2 > 0.0f))
+                        continue;
+                    const float area = d0 + d1 + d2;
+                    if (std::fabs(area) > 1e-9f)
+                        put(i, j, (a[1] * d1 + b[1] * d2 + c[1] * d0) / area); // the height by the barycentric weights
+                }
+        }
+    }
+    job.canopy_cells = static_cast<unsigned>(std::count_if(grid.begin(), grid.end(), [](std::int16_t y) { return y != kNoCanopy; }));
+    if (job.canopy_cells == 0)
+        return;
+    job.canopy = std::move(grid);
+    job.canopy_nx = static_cast<unsigned>(nx), job.canopy_nz = static_cast<unsigned>(nz);
+    job.canopy_lo[0] = lo[0], job.canopy_lo[1] = lo[1], job.canopy_cell = cell;
 }
 
 // Why: a thread's uncaught exception ends the game at once (std::terminate, no crash report). The Sanctuary of Zi'Tah's meshes
@@ -60,11 +136,18 @@ void read(std::shared_ptr<Job> job)
     } catch (const std::exception& e) {
         job->mesh = zonemesh::Mesh{}, job->ok = false, job->why = e.what();
     }
+    try { // (short of memory for it: the meshes stay, the snow lies under trees as it did)
+        if (job->ok)
+            canopy(*job);
+    } catch (const std::exception&) {
+        job->canopy.clear();
+    }
     job->done = true;
 }
 
-void hand(int zone, const zonemesh::Mesh* m)
+void hand(int zone, const Job* job)
 {
+    const zonemesh::Mesh* m = job != nullptr ? &job->mesh : nullptr;
     VanaZoneMesh v{};
     v.zone = zone;
     std::vector<VanaZoneMeshRange> ranges;
@@ -82,6 +165,10 @@ void hand(int zone, const zonemesh::Mesh* m)
             m->cut_col.size() == m->cut.size() / 5)
             v.uv = m->uv.data(), v.col = m->col.data(), v.tex = m->tex.data(), v.cut_col = m->cut_col.data();
         v.textures = textures.data(), v.ntextures = static_cast<unsigned>(textures.size());
+        if (!job->canopy.empty()) {
+            v.canopy = job->canopy.data(), v.canopy_nx = job->canopy_nx, v.canopy_nz = job->canopy_nz;
+            v.canopy_lo[0] = job->canopy_lo[0], v.canopy_lo[1] = job->canopy_lo[1], v.canopy_cell = job->canopy_cell;
+        }
     }
     vanacore_gfx_set_zone_mesh(&v);
 }
@@ -148,7 +235,10 @@ void update(int zone, bool wanted, int known_as)
             names += (names.empty() ? "" : ", ") + n;
         log::write(L"Graphics: zone %d: placements with no mesh in the model DAT, the first: %hs", zone, names.c_str());
     }
-    hand(known_as, &m);
+    if (!job->canopy.empty())
+        log::write(L"Graphics: zone %d's canopy for the settling snow: %u by %u cells of %.2f yalms, %u under leaves", zone, job->canopy_nx,
+                   job->canopy_nz, static_cast<double>(job->canopy_cell), job->canopy_cells);
+    hand(known_as, job.get());
 }
 
 void forget()

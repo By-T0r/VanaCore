@@ -138,6 +138,9 @@ int grass_floor_tops(int tx, int tz, float* top);
 /* the light on the tufts and flowers, times their brightness (0.05 to 1; 1 as made): VanaCore's time of day
  * (grass.brightness.auto). The grass is drawn easing toward it, settled in about ten seconds; nothing is made again. */
 void grass_set_light(float k);
+/* the settling snow built on the world this scene, 0 none to 1, from the back end that lays its coat (gfx_scene_snow): the tufts
+ * stand lower in it (grass_vs.h); said each scene, a scene without it has them whole */
+void grass_set_snow(float built);
 /* where the tufts grow round in place of where the player stands: the free camera's eye with grass.freecam (VanaCore's track_focus,
  * each frame), the world as the game draws it; known 0, round the player again. They grow round the ground under it. */
 void grass_set_centre(float x, float y, float z, int known);

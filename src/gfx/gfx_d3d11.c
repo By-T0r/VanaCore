@@ -2866,7 +2866,7 @@ static char* fx_source(void)
         "#define LIFT_AT(px) flift.Load(int3(int2(px), 0)).rgb\n"
         /* (the rain's wet ground's mask is Direct3D 12's: none, u.rain.w 0) */
         "#define RAIN_AT(px) float4(0.0, 0.0, 0.0, 0.0)\n"
-        "#define SNOW_MAP(c) float4(1.0, 1.0, 0.0, 0.0)\n" /* (the settling snow's shelter map: Direct3D 12's, u.snow 0) */
+        "#define SNOW_MAP(c) float4(1.0, 1.0, 1.0, 1.0)\n" /* (the settling snow's shelter map: Direct3D 12's, u.snow 0) */
         "#define SNOWP_AT(c) float4(0.5, 0.0, 0.0, 0.0)\n" /* (... and the map of the prints in it) */
         "#define SNOWQ_AT(c) float4(0.0, 0.0, 0.0, 0.0)\n" /* (... and of the paths worn in it) */
         "SamplerState fsmp : register(s0);\n"

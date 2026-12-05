@@ -22,7 +22,7 @@
 
 #define SNOWP_U_HLSL \
     "  float4 snowp;  // ... the prints in it: the x and z in the world they are shown round, their map's heap slot + 1 (0 none), the clock in ticks\n" \
-    "  float4 snowq;  // ... the paths worn in it: their map's heap slot + 1 (0 none), its clock in ticks, how much of the snow a bare path loses\n"
+    "  float4 snowq;  // ... the paths worn in it: their map's heap slot + 1 (0 none), its clock in ticks, how much of the snow a bare path loses; w 1 input 8 is the depth before VanaCore's grass (snow_coat)\n"
 
 /* a map's cell, by its heap slot + 1 (u.snowp.z, u.snowq.x); with SNOW_MAP among the helpers Direct3D 11 swaps for its own (flat) */
 #define SNOWP_SLOT_HLSL \

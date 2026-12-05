@@ -10,7 +10,8 @@
  *     With the smooth normals drawn and neither at the pixel, no snow: VanaCore's water, its grass, a zone shader with no
  *     normal - the depth's own facing would lay it on a lake. With none drawn at all (the sun's shading off), the depth's;
  *   - where: the pixel's place in the world (u.snowx, y, z: the view's inverse, a row each) read against the rain's shelter map
- *     (snow_open, as gfx_hlsl_rain.h's `open`: nine cells, a tent each): none under a roof, a bridge or in a cave;
+ *     (snow_open, as gfx_hlsl_rain.h's `open`: nine cells, a tent each): none under a roof, a bridge or in a cave, and
+ *     less under a tree's leaves (the map's canopy: d3d8_canopy.h);
  *   - how much: u.snow.x on the world, and on a character (the stencil's mask, input 10) its own (snow_on: u.snowe, the
  *     characters followed, what they shed as they moved off them), each 0 to 1 as it builds. The world's settles first where it
  *     lies flattest, the line it has reached broken up by a gradient noise laid in the world and taken across a wide band, so
@@ -27,6 +28,10 @@
  *     shows its own texture and the prints pressed into it;
  *   - on Stone Relief's paving (snow_relief, weather.snow.relief): it lies on the stones and thins out down the joints, by the
  *     relief's own depth as the reflections read it, further down in some stretches than others (a noise in the world);
+ *   - VanaCore's grass (u.snowq.w: input 8 is the depth before it, and a pixel whose depth differs is a tuft's): a blade has
+ *     no facing to go by, so it wears what a level top holds at its own place in the world - the same pattern and shelter
+ *     as the ground it stands in, white in the snow and green on a bare patch or under a roof - nine tenths at most, so a
+ *     blade still tells from the snow round it. The tufts stand lower too as it builds (grass_vs.h);
  *   - what the composite does with it (snowk, how much of the pixel is snow): the occlusion leaves it (dark blotches round a
  *     character's feet on white), and the player's light, a gain made for dark ground, is held back on it (snow_pl);
  *   - no reflection where it lies (SNOW_REFL_HLSL, in the reflections' layer): the floor under it is not seen. */
@@ -54,7 +59,7 @@ static float g_snow_relief;
 #define SNOW_SLOT_HLSL \
     "float4 snow_map(int2 c) {\n" \
     "  [branch] if (u.snow.w > 0.5) return tx2[(uint)u.snow.w - 1].Load(int3(c, 0));\n" \
-    "  return float4(1.0, 1.0, 0.0, 0.0);\n" \
+    "  return float4(1.0, 1.0, 1.0, 1.0);\n" \
     "}\n" \
     "#define SNOW_MAP(c) snow_map(c)\n" \
     SNOWP_SLOT_HLSL
@@ -99,21 +104,33 @@ static float g_snow_relief;
     "  float m = lerp(snow_noise(r * 2.6 + 41.0), 0.5, smoothstep(0.15, 0.5, foot * 2.6));\n" \
     "  return float2(a * 0.55 + b * 0.3 + m * 0.15, m);\n" \
     "}\n" \
-    /* the roof over the map's cell c (the world's y, down; 1e9 open sky, and off the map: 128 cells a side, COVER_N) */ \
-    "float snow_roof(float2 c) {\n" \
-    "  if (any(c < 0.0) || any(c > 127.0)) return 1e9;\n" \
-    "  float4 t = SNOW_MAP(int2(c)); float v = t.r * 255.0 * 256.0 + t.g * 255.0;\n" \
-    "  return v >= 65534.0 ? 1e9 : u.snowc.w + v / 256.0 - 128.0;\n" \
+    /* the roof over the map's cell c in x, and in y the leaves (d3d8_canopy.h: a tree's, in the map's blue and alpha) - each the \
+     * world's y, down; 1e9 open sky, and off the map: 128 cells a side, COVER_N */ \
+    "float2 snow_roof(float2 c) {\n" \
+    "  if (any(c < 0.0) || any(c > 127.0)) return float2(1e9, 1e9);\n" \
+    "  float4 t = SNOW_MAP(int2(c)); float2 v = float2(t.r, t.b) * (255.0 * 256.0) + float2(t.g, t.a) * 255.0;\n" \
+    "  return float2(v.x >= 65534.0 ? 1e9 : u.snowc.w + v.x / 256.0 - 128.0, v.y >= 65534.0 ? 1e9 : u.snowc.w + v.y / 256.0 - 128.0);\n" \
     "}\n" \
-    /* how open to the sky the world's point W is, 0 under a roof to 1: a roof counts 1.2 yalms or more over it */ \
+    /* how open to the sky the world's point W is, 0 under a roof to 1: a roof counts 1.2 yalms or more over it. Under a \
+     * tree's leaves, patches: some of the snow comes through the gaps in them, so a noise in the world (some three yalms \
+     * across, a finer one in it) says how much - next to none in one spot, as much as the open in the next, most of it \
+     * between. The coat's own threshold (snow_lies2) turns that into bare ground, a dusting and drifts (a tree's three \
+     * tenths everywhere were an even grey under it) */ \
     "float snow_open(float3 W) {\n" \
     "  if (u.snow.z <= 0.0) return 1.0;\n" \
-    "  float2 tc = (W.xz - u.snowm.xy) * u.snow.z * 128.0 - 0.5; float2 tb = floor(tc + 0.5); float sw = 0.0, so = 0.0;\n" \
+    "  float2 tc = (W.xz - u.snowm.xy) * u.snow.z * 128.0 - 0.5; float2 tb = floor(tc + 0.5); float sw = 0.0, so = 0.0, sl = 0.0;\n" \
     "  [unroll] for (int oy = -1; oy <= 1; ++oy) { [unroll] for (int ox = -1; ox <= 1; ++ox) {\n" \
     "    float2 c = tb + float2(ox, oy); float2 dd = abs(tc - c);\n" \
     "    float wt = max(0.0, 1.0 - dd.x / 1.5) * max(0.0, 1.0 - dd.y / 1.5);\n" \
-    "    so += wt * (W.y > snow_roof(c) + 1.2 ? 0.0 : 1.0); sw += wt;\n" \
+    "    float2 rf = snow_roof(c);\n" \
+    "    if (W.y > rf.x + 1.2) {} else if (W.y > rf.y + 1.2) sl += wt; else so += wt;\n" \
+    "    sw += wt;\n" \
     "  } }\n" \
+    "  [branch] if (sl > 0.0) {\n" \
+    "    float2 q = float2(W.x * 0.6 + W.z * 0.8, W.z * 0.6 - W.x * 0.8);\n" \
+    "    float n = 0.62 * snow_noise(q * 0.33 + 13.0) + 0.38 * snow_noise(q * 1.1 + 29.0);\n" \
+    "    so += sl * lerp(0.04, 1.0, smoothstep(0.36, 0.66, n));\n" \
+    "  }\n" \
     "  return sw > 0.0 ? so / sw : 1.0;\n" \
     "}\n" \
     /* a character's own snow at W: that of the followed character it is nearest (u.snowe: within a yalm of its body), else \
@@ -243,8 +260,12 @@ static float g_snow_relief;
     "float4 snow_coat(float3 c, float2 fpx, float z) {\n" \
     "  float3 P = view_pos(fpx, z), up = -u.snowy.xyz, N;\n" \
     "  float cover, lump = 0.5, lip = 0.0, rel = 1.0, fg;\n" \
-    "  bool chr = u.aoc.w > 0.0 && texel(10, int2(fpx)).r > 0.5;\n" \
-    "  if (chr) {\n" \
+    "  bool grs = u.snowq.w > 0.5 && texel(8, int2(fpx)).r != texel(2, int2(fpx)).r;\n" \
+    "  bool chr = !grs && u.aoc.w > 0.0 && texel(10, int2(fpx)).r > 0.5;\n" \
+    "  if (grs) {\n" \
+    "    N = up; fg = 1.0;\n" \
+    "    cover = 0.9 * snow_top(snow_world(P), 2.0 * abs(z) / max(abs(u.proj.x) * u.vp.z, 1e-3));\n" \
+    "  } else if (chr) {\n" \
     "    float foot;\n" \
     "    N = snow_face(2, fpx, P, foot);\n" \
     "    float4 Ns = smooth_at(fpx, P);\n" \

@@ -104,7 +104,7 @@ static int sf_snowing(void)
 /* the snow lies on the world: in a weather it is set to lie in (weather.snow.in.*: as made snow and blizzards, and clouds),
  * with weather.snow.zones only in a zone whose own files have snow or blizzards, a preview's weather or no - and only while
  * snow falls: in one that is not snow it falls too (wx_snow_too), so none lies under a sky nothing falls from */
-enum { SF_LIES, SF_NO_WEATHER, SF_NOT_TICKED, SF_NOT_SNOW_ZONE, SF_NOT_FALLING }; /* sf_lies: it lies, or why not */
+enum { SF_LIES, SF_NO_WEATHER, SF_NOT_TICKED, SF_NOT_SNOW_ZONE, SF_NOT_FALLING, SF_INDOORS }; /* sf_lies: it lies, or why not */
 static int sf_lies(int snowing)
 {
     const int weather = wx_weather();
@@ -112,6 +112,8 @@ static int sf_lies(int snowing)
         return SF_NO_WEATHER;
     if (!(g_wx_set.settle_in >> weather & 1u))
         return SF_NOT_TICKED;
+    if (wx_kind_of(weather) != 3 && wx_indoors()) /* (snow beside a weather that is not snow: outdoors only, wx_snow_too) */
+        return SF_INDOORS;
     if (g_wx_set.settle_zones && !((g_rain_zone_weathers & 0x80000000u) && (g_rain_zone_weathers & (1u << 12 | 1u << 13))))
         return SF_NOT_SNOW_ZONE;
     return snowing ? SF_LIES : SF_NOT_FALLING;
@@ -135,9 +137,11 @@ static void sf_note_rule(int why, int snowing, float was, uint64_t now)
 {
     static const char* const whys[] = { "", "no weather is known", "its weather.snow.in box isn't ticked",
                                         "weather.snow.zones is on and the zone's files have no snow",
-                                        "nothing falls (the weather effects off, weather.snow 0, or the zone's files have not this weather)" };
+                                        "nothing falls (the weather effects off, weather.snow 0, or the zone's files have not this weather)",
+                                        "indoors (a Mog House, a fixed light's zone, or the sun not seen moving yet): this weather's snow is outdoors only" };
     const int weather = wx_weather();
-    if (why == g_sf_said || (why == SF_NO_WEATHER && !(was > 0.0f))) /* (no weather yet at a zone-in is no news) */
+    /* (no weather yet at a zone-in is no news, nor is indoors with none lying: every zone is that for its first second or two) */
+    if (why == g_sf_said || ((why == SF_NO_WEATHER || why == SF_INDOORS) && !(was > 0.0f)))
         return;
     if (why != SF_LIES)
         SF_NOTE("weather %d, zone %d, %.1f s in the zone: %s from %.2f: %s\n", weather, g_sf_zone, g_sf_since, was > 0.0f ? "thaws" : "none", was, whys[why]);

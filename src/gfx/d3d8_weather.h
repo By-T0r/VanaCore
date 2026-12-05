@@ -171,10 +171,18 @@ static float wx_wrap(float v, float c, float r)
 /* The settling snow is set to lie in this weather, one that is not snow (weather.snow.in.*, weather.snow.zones;
  * d3d8_snowfall.h): then snow falls in it too, a snowfall's worth, beside whatever the weather's own kind is, in any zone.
  * Snow lying under a sky nothing fell from read as a fault (2026-12-04: if snow is settled, the snow weather effect should
- * be playing) */
+ * be playing). Outdoors only (wx_indoors): a cloudy day's snow fell in Gusgen Mines' tunnels and Garlaige Citadel's halls and
+ * lay on their beams and walls, the shelter map having no roof over much of them (2026-12-05) */
+static int wx_indoors(void)
+{
+    return g_scene.s.indoors > 0.5f; /* a Mog House, a zone lit by a fixed light alone, one whose sun isn't seen moving (d3d8_sun.c) */
+}
+
 static int wx_snow_too(int weather)
 {
     if (!g_wx_set.settle || weather < 0 || weather > 19 || wx_kind_of(weather) == 3 || !(g_wx_set.settle_in >> weather & 1u))
+        return 0;
+    if (wx_indoors())
         return 0;
     return !g_wx_set.settle_zones || ((g_rain_zone_weathers & 0x80000000u) && (g_rain_zone_weathers & (1u << 12 | 1u << 13)));
 }

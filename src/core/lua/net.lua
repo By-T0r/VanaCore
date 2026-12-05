@@ -12,7 +12,7 @@ local vana = vana
 local pcall, xpcall, type, tostring, tonumber, setmetatable, getmetatable, select, pairs, ipairs, next, error, rawget, unpack, traceback =
     pcall, xpcall, type, tostring, tonumber, setmetatable, getmetatable, select, pairs, ipairs, next, error, rawget, unpack, debug.traceback
 local sort, concat, floor, format = table.sort, table.concat, math.floor, string.format
-local running, yield = coroutine.running, coroutine.yield
+local running = coroutine.running
 local protect = hooks.protect
 
 -------------------------------------------------------------------------------
@@ -236,7 +236,7 @@ function Promise:await()
     end
     self.handled = true
     while self.state == 'pending' do
-        yield()
+        coroutine.sleepf(1) -- the answer comes in at a frame's start: a plain yield can carry on this frame (Windower)
     end
     if self.state == 'rejected' then
         error(self.reason, 0)

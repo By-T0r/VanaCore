@@ -11,6 +11,11 @@ local vana = vana
 local game = vana.game
 local getinfo = debug.getinfo -- kept: an addon may replace `debug` (SimpleLog sets it to false)
 
+-- A plain coroutine.yield() carries on at once on Windower (LuaCore puts it straight back in the addon's own thread's
+-- queue), not at the next frame: FindAll's search yields ~200 times. Up to a millisecond of each frame.
+vana.tasks.native_yield_soon(0.001)
+vana.tasks.native_yield_soon = nil
+
 -- Tables whose missing entries raise "not supported yet" errors naming the call; but the names in `absent` read nil, as
 -- they do on Windower's own tables until something sets them (addons test for them: GearSwap's
 -- `if windower.text.saved_texts`, which the texts library sets).

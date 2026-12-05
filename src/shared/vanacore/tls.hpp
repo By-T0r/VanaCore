@@ -66,6 +66,30 @@ inline std::string key_fingerprint(PCCERT_CONTEXT certificate)
     return "SHA256:" + base64;
 }
 
+// What a connection offers the server
+enum class Offer {
+    Default, // Windows' default versions as SCHANNEL_CRED gives them: TLS 1.2 at most, on every Windows
+    Tls13,   // Windows' default versions as SCH_CREDENTIALS gives them: TLS 1.3 too where Windows has it (11, Server 2022)
+    Tls12,   // TLS 1.2 alone: Windows 7 offers only 1.0 unless asked
+};
+
+// schannel.h's SCH_CREDENTIALS, the settings that offer TLS 1.3 (SCHANNEL_CRED never does). Laid out here because the
+// header has it only behind SCHANNEL_USE_BLACKLISTS, which whoever includes schannel.h first would have to define. A
+// Windows before 10 1809 doesn't know it and refuses the credentials.
+struct Credentials13 {
+    DWORD dwVersion = 5; // SCH_CREDENTIALS_VERSION
+    DWORD dwCredFormat = 0;
+    DWORD cCreds = 0;
+    PCCERT_CONTEXT* paCred = nullptr;
+    HCERTSTORE hRootStore = nullptr;
+    DWORD cMappers = 0;
+    void* aphMappers = nullptr;
+    DWORD dwSessionLifespan = 0;
+    DWORD dwFlags = 0;
+    DWORD cTlsParameters = 0; // none: no version or cipher turned off
+    void* pTlsParameters = nullptr;
+};
+
 // One TLS connection, as a client. The server's certificate isn't checked: LandSandBoat's is self-signed.
 // One thread at a time: reads and writes of one connection aren't safe from two threads at once.
 class Client {
@@ -84,15 +108,22 @@ public:
             closesocket(socket_);
     }
 
-    // Connects and completes the handshake; false with the reason in `error`. `protocols` are the TLS versions to offer
-    // (SP_PROT_*_CLIENT), 0 for Windows' default. `timeout_ms` bounds each send and receive (0: none).
-    bool connect(std::uint32_t address, std::uint16_t port, const std::wstring& host, DWORD protocols,
-                 DWORD timeout_ms, std::wstring& error)
+    // Connects and completes the handshake; false with the reason in `error`. `offer` is the TLS versions to offer.
+    // `timeout_ms` bounds each send and receive (0: none). Credentials Windows refuses (Offer::Tls13 on a Windows
+    // that doesn't know it) fail before anything is connected.
+    bool connect(std::uint32_t address, std::uint16_t port, const std::wstring& host, Offer offer, DWORD timeout_ms,
+                 std::wstring& error)
     {
         if (socket_ != INVALID_SOCKET) {
             error = L"already connected";
             return false;
         }
+        const SECURITY_STATUS status = acquire(offer);
+        if (status != SEC_E_OK) {
+            error = L"Windows' TLS wouldn't start (" + status_text(status) + L")";
+            return false;
+        }
+        have_credentials_ = true;
         socket_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (socket_ == INVALID_SOCKET) {
             error = L"couldn't make a socket (winsock error " + std::to_wstring(WSAGetLastError()) + L")";
@@ -108,19 +139,6 @@ public:
             return false;
         }
         connected_ = true;
-
-        SCHANNEL_CRED settings{};
-        settings.dwVersion = SCHANNEL_CRED_VERSION;
-        settings.grbitEnabledProtocols = protocols;
-        settings.dwFlags = SCH_CRED_MANUAL_CRED_VALIDATION | SCH_CRED_NO_DEFAULT_CREDS | SCH_USE_STRONG_CRYPTO;
-        const SECURITY_STATUS status =
-            AcquireCredentialsHandleW(nullptr, const_cast<wchar_t*>(UNISP_NAME_W), SECPKG_CRED_OUTBOUND, nullptr,
-                                      &settings, nullptr, nullptr, &credentials_, nullptr);
-        if (status != SEC_E_OK) {
-            error = L"Windows' TLS wouldn't start (" + status_text(status) + L")";
-            return false;
-        }
-        have_credentials_ = true;
         host_ = host;
         return handshake({}, error);
     }
@@ -208,6 +226,21 @@ public:
     }
 
 private:
+    // Schannel's credentials for `offer`, into credentials_; Windows' status
+    SECURITY_STATUS acquire(Offer offer)
+    {
+        constexpr DWORD kFlags = SCH_CRED_MANUAL_CRED_VALIDATION | SCH_CRED_NO_DEFAULT_CREDS | SCH_USE_STRONG_CRYPTO;
+        Credentials13 newer;
+        newer.dwFlags = kFlags;
+        SCHANNEL_CRED settings{};
+        settings.dwVersion = SCHANNEL_CRED_VERSION;
+        settings.grbitEnabledProtocols = offer == Offer::Tls12 ? SP_PROT_TLS1_2_CLIENT : 0;
+        settings.dwFlags = kFlags;
+        void* const given = offer == Offer::Tls13 ? static_cast<void*>(&newer) : static_cast<void*>(&settings);
+        return AcquireCredentialsHandleW(nullptr, const_cast<wchar_t*>(UNISP_NAME_W), SECPKG_CRED_OUTBOUND, nullptr,
+                                         given, nullptr, nullptr, &credentials_, nullptr);
+    }
+
     bool send_all(const char* data, size_t size)
     {
         while (size > 0) {
@@ -346,23 +379,32 @@ private:
     std::vector<char> incoming_; // encrypted bytes not decrypted yet
 };
 
-// Connects with Windows' default TLS versions, then once more asking for 1.2 if that handshake failed: Windows 7 offers
-// only 1.0 unless asked for more (1.1 and 1.2 are off by default for clients there) and the server takes 1.2 and up,
-// refusing it (0x80090302). Null, with the reason in `error`, if neither connects.
+// Connects with Windows' default TLS versions, and if that handshake failed, twice more. First offering TLS 1.3: a
+// server that takes nothing older (vanadreams.online, 2026-12) answers the default's 1.2 with an alert (0x80090326);
+// only Windows 11 and Server 2022 have 1.3, and an older Windows offers 1.2 again, or refuses the credentials with
+// nothing connected. Then asking for 1.2: Windows 7 offers only 1.0 unless asked for more (1.1 and 1.2 are off by
+// default for clients there) and the server takes 1.2 and up, refusing it (0x80090302). A server that connects today
+// connects as it did, at the first. Null, with the reason in `error`, if none connects.
 inline std::unique_ptr<Client> connect(std::uint32_t address, std::uint16_t port, const std::wstring& host,
                                        DWORD timeout_ms, std::wstring& error)
 {
     auto client = std::make_unique<Client>();
-    if (client->connect(address, port, host, 0, timeout_ms, error))
+    if (client->connect(address, port, host, Offer::Default, timeout_ms, error))
         return client;
     if (!client->connected())
         return nullptr;
-    const std::wstring first = error;
+    std::wstring said = error;
     error.clear();
     client = std::make_unique<Client>();
-    if (client->connect(address, port, host, SP_PROT_TLS1_2_CLIENT, timeout_ms, error))
+    if (client->connect(address, port, host, Offer::Tls13, timeout_ms, error))
         return client;
-    error = first + L"; asking for TLS 1.2, " + error;
+    if (client->connected())
+        said += L"; offering TLS 1.3, " + error;
+    error.clear();
+    client = std::make_unique<Client>();
+    if (client->connect(address, port, host, Offer::Tls12, timeout_ms, error))
+        return client;
+    error = said + L"; asking for TLS 1.2, " + error;
     return nullptr;
 }
 

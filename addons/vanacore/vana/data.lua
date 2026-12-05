@@ -2199,6 +2199,7 @@ TIPS.rows = {
         .. 'glow, never on its own. Darkening isn\'t limited. Off: no limit.',
     -- Draw distance
     ['graphics.drawdistance.enabled'] = 'On: the distances below apply. Off: the game\'s own.',
+    ['graphics.trees.extend'] = 'The giant trees the game cuts off where its fog used to hide them grow on up into the sky, branches and all. The Sanctuary of Zi\'Tah so far.',
     ['graphics.drawdistance'] = 'How far away scenery (buildings, trees, ground) is drawn. 1x is the game\'s.',
     ['graphics.drawdistance.mobs'] = 'How far away players, NPCs and monsters are drawn. 1x is the game\'s.',
     ['graphics.crowd'] = 'The most characters shown at once. The game shows the nearest and leaves the rest of a crowd out. 50 is the game\'s.',
@@ -4570,6 +4571,9 @@ local TABS = {
                 free(slider('Characters', 'graphics', 'drawdistance.mobs', 5, 1, 10, 1, '%.0fx'), 0.1, 100),
                 free(slider('Boat rides', 'graphics', 'drawdistance.ship', 1, 1, 10, 1, '%.0fx'), 0.1, 100),
                 scenery_detail,
+                -- Giant trees (src/core/tall_trees.cpp): the giant trees a zone cuts off where its fog hid them (Zi'Tah's cedars)
+                -- drawn on up into the sky, with their branches ([graphics] trees.extend, off by default for now; any renderer)
+                toggle('Giant trees', 'graphics', 'trees.extend', false),
                 -- (what was the Hiding sub-panel: with the distances, above the Advanced Settings group)
                 slider('Characters shown at once', 'graphics', 'crowd', 50, 10, 130, 1, '%d'),
                 (function (row)
@@ -7723,6 +7727,7 @@ local layers = {
         { 'Mass Grass', 'graphics', 'grass' },
         { 'Snow Trails', 'graphics', 'snow' },
         { 'Mass Birds', 'graphics', 'birds' },
+        { 'Giant Trees', 'graphics', 'trees.extend' },
         { 'Water', 'graphics', 'water' },
         { 'Less shimmer', FX, 'filter' },
         { 'Bump mapping', 'graphics', 'bump' },

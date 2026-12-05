@@ -138,9 +138,10 @@ void d3d8_set_cover_mesh(int zone, const float* pos, uint32_t npos);
  * its highest cut-out surface's y in sixteenths of a yalm (INT16_MAX none); copied. The settling snow lies thinner under them.
  * zone 0, or none: let go */
 void d3d8_set_canopy(int zone, const short* y, uint32_t nx, uint32_t nz, const float* lo, float cell);
-/* Extended trees (d3d8_tall.h, vanacore_gfx_tall): while on, the game's indexed draws keep only their triangles whose vertices'
- * own y are all from y_lo to y_hi, and its other draws are left out; forget lets the bands made so far go (a new zone) */
-void d3d8_set_tall(int on, float y_lo, float y_hi);
+/* Extended trees (d3d8_tall.h, vanacore_gfx_tall): while on (1), the game's draws keep only their triangles whose vertices' own
+ * y are all from y_bot to y_top, moved onto a frustum of `sides` from radius r_bot to r_top (sides 0: as they are), and its other
+ * draws are left out; 2: its draws whole, normals normalized; forget lets the bands made so far go (a new zone) */
+void d3d8_set_tall(int on, float y_bot, float y_top, float r_bot, float r_top, int sides, float phase);
 void d3d8_tall_forget(void);
 /* the weather the server last gave (0x057's id: 6 rain, 7 squall...), each frame; known 0 before any packet has */
 void d3d8_set_weather(unsigned weather, int known);

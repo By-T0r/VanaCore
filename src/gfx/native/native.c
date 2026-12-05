@@ -642,7 +642,10 @@ float vanacore_gfx_seek_reach(float* stretch)
     return 0.0f;
 }
 void vanacore_gfx_seek(uint32_t piece) { d3d8_set_seek(piece); }
-void vanacore_gfx_tall(int on, float y_lo, float y_hi) { d3d8_set_tall(on, y_lo, y_hi); }
+void vanacore_gfx_tall(int on, float y_bot, float y_top, float r_bot, float r_top, int sides, float phase)
+{
+    d3d8_set_tall(on, y_bot, y_top, r_bot, r_top, sides, phase);
+}
 void vanacore_gfx_tall_forget(void) { d3d8_tall_forget(); }
 void vanacore_gfx_batch(int open) { gfx_batch(open); }
 int vanacore_gfx_batch_wanted(void) { return g_gfx_batch && !gfx_selected_d3d11(); }

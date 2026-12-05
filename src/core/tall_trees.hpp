@@ -2,11 +2,12 @@
 
 #include <cstdint>
 
-// Extended trees ([graphics] trees.extend, on): the giant trees of a zone built for the game's near fog drawn taller. The
+// Extended trees ([graphics] trees.extend, off by default for now): the giant trees of a zone built for the game's near fog drawn taller. The
 // Sanctuary of Zi'Tah's cedars are cut off flat 120 yalms up, where its fog hid them; with the fog pushed out (drawdistance, fog)
-// their tops stood open against the sky. Each such tree is drawn again by the game's own renderer through a matrix of ours, the
-// top band of its trunk only (gfx: d3d8_tall.h), a little smaller and higher each time: its trunk goes on tapering, to a point
-// far overhead. Called from the end of each zone slot's draw (casters.cpp's hook, the camera's own view and eye).
+// their tops stood open against the sky. Each such tree's trunk is drawn on up by the game's own renderer through matrices of
+// ours: the top band of its trunk (gfx: d3d8_tall.h), made a straight piece of the trunk's own six sides, one piece on another
+// with no seam, to a point, each tree its own height; its branches drawn again up the trunk, smaller and turned. Called from the
+// end of each zone slot's draw (casters.cpp's hook, the camera's own view and eye).
 
 namespace vanacore::tall_trees {
 

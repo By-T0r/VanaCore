@@ -90,8 +90,13 @@ VanaCore's column: **yes** it does the real thing, **stub** it is there and does
 
 Also `windower.ffxi_path`, `pol_path`, `windower_path`, `addon_path`, and `_addon`. `windower.text.*`,
 `windower.prim.*`, `windower.packets.*`, `windower.regex.*`, `windower.console.*`, `windower.chat.*` and
-`coroutine.sleep`/`schedule`/`close` are all present; `console.visible` is a stub (there is no console window) and
-the `chat.*` input calls are stubs (the chat line's text is not reachable from Lua yet).
+`coroutine.sleep`/`schedule`/`close` are all present; `console.visible` is a stub (there is no console window). The
+`chat.*` input calls read and set the chat line (`chat::input_line`, `chat::set_input_line`: the text the game edits,
+its parsed copy and what it shows, at Ashita's `[chat.inputtext]` offsets).
+
+Modules Windower's Lua host carries: `sqlite3` (LuaSQLite3) is built into VanaCore.Core.dll (`third_party\sqlite`,
+`third_party\lsqlite3`, `lua_sqlite.cpp`; Trust needs it to load). LuaSec's `ssl.https` is a module whose requests
+fail as a timed-out one does (its `ssl.dll` can't load into our LuaJIT).
 
 There is **no `windower.net`**. The coverage report listed one for a year because `linker`'s default setting is the
 string `'http://windower.net/'`; `tools/windower_coverage.py` now strips string literals before looking for API
@@ -388,8 +393,7 @@ Three of the 44, none used by any of the 152 addons in the coverage survey:
   only be checked with a map open. Related work: `D:\cexi-maps`.
 
 Two stubs are deliberate: `windower.debug` (Windower's own debug log, which VanaCore has no window for) and
-`windower.console.visible` (there is no console window). The `windower.chat.*` input calls are stubs because the
-chat line's text is not reachable from Lua yet.
+`windower.console.visible` (there is no console window). LuaSec (`ssl.https`) answers every request as failed.
 
 Events VanaCore does not raise yet are listed in [`windower-coverage.md`](windower-coverage.md) and in the audit
 above.

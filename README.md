@@ -266,7 +266,7 @@ grown past its allowance in `tools\lint\baseline.json`.
 | `addons/vanacore/` | VanaCore's own Lua addons, the /vana window among them |
 | `docs/` | The reference, and the addon and plugin docs (see [Documentation](#documentation)) |
 | `tools/` | Code generators (the Ashita ABI and Lua bindings, game data, docs), lint, and test programs |
-| `third_party/` | LuaJIT, Dear ImGui, AsmJit, LuaSocket, the Ashita SDK's headers, FSR's headers, the DLSS fetch script |
+| `third_party/` | LuaJIT, Dear ImGui, AsmJit, LuaSocket, SQLite and lsqlite3, the Ashita SDK's headers, FSR's headers, the DLSS fetch script |
 | `fonts/`, `assets/`, `scripts/` | Fonts and images loaded into the game, and the default `boot.txt` |
 
 ## Documentation
@@ -294,6 +294,7 @@ VanaCore builds on:
 - [Dear ImGui](https://github.com/ocornut/imgui)
 - [AsmJit](https://github.com/asmjit/asmjit)
 - [LuaSocket](https://github.com/lunarmodules/luasocket)
+- [SQLite](https://www.sqlite.org) and [lsqlite3](http://lua.sqlite.org)
 
 Their licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

@@ -381,13 +381,10 @@ struct ChatImpl {
         if (text != nullptr)
             put(kInputDisplay, text, std::strlen(text));
     }
-    static void SetInputText(void* c, const char* text)
+    static void SetInputText(void*, const char* text)
     {
-        if (text == nullptr)
-            return;
-        SetInputTextRaw(c, text, static_cast<uint32_t>(std::strlen(text)));
-        SetInputTextParsed(c, text);
-        SetInputTextDisplay(c, text);
+        if (text != nullptr)
+            chat::set_input_line(text);
     }
 };
 

@@ -2474,17 +2474,17 @@ function windower.send_command(command)
     end
 end
 
--- The chat line's own text isn't reachable from Lua yet: it reads as empty and closed, and what an addon puts in it is
--- dropped.
+-- The chat line: its text as the game keeps it (Shift-JIS), read and set (Trust's command list puts '// trust ...' in it,
+-- and its autocomplete reads what's typed). paste: the clipboard's text after what's in it.
 windower.chat = partial('windower.chat', {
     input = function (text)
         vana.chat.run(tostring(text))
     end,
     is_open = function () return game.world().chat_open end,
-    get_input = function () return '' end,
-    set_input = function () end,
-    add_to_input = function () end,
-    paste = function () end,
+    get_input = function () return (vana.chat.input()) end,
+    set_input = function (text) vana.chat.set_input(tostring(text or '')) end,
+    add_to_input = function (text) vana.chat.set_input(vana.chat.input() .. tostring(text or '')) end,
+    paste = function () vana.chat.set_input(vana.chat.input() .. vana.system.clipboard()) end,
 })
 
 -- IPC: a message for this addon in the other VanaCore instances on the PC (multiboxing), where it comes as 'ipc message'
@@ -3459,12 +3459,17 @@ do
 end
 -- <<< pack
 
--- require 'sqlite3': Windower's Lua host has LuaSQLite3 built in; VanaCore doesn't carry SQLite yet. The module is
--- there, so an addon that only requires it loads (GearSwap's dev branch requires it and never uses it), and each call
--- into it fails, naming it. lsqlite3 sets the global sqlite3 too.
-package.preload['sqlite3'] = function ()
-    sqlite3 = partial('sqlite3')
-    return sqlite3
+-- require 'sqlite3': Windower's Lua host has LuaSQLite3 built in, and so has VanaCore (lua_sqlite.cpp, package.preload
+-- for every addon); it sets the global sqlite3 too, as lsqlite3 does.
+
+-- require 'ssl.https': Windower carries LuaSec, whose ssl.dll can't load into VanaCore's LuaJIT, so it isn't here. The
+-- module is, so an addon that requires it loads (Trust, for its update check), and each request comes back failed as one
+-- that timed out does in Windower: nil and the reason. Not sent at all, so nothing waits on the network.
+package.preload['ssl.https'] = function ()
+    local function request()
+        return nil, 'HTTPS (LuaSec) is not in VanaCore'
+    end
+    return { request = request, PORT = 443, TIMEOUT = 60 }
 end
 
 -------------------------------------------------------------------------------

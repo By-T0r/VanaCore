@@ -3186,6 +3186,29 @@ bool input_line(bool& open, std::string& text)
     return true;
 }
 
+bool set_input_line(std::string_view text)
+{
+    // in the chat manager, after the line's text (Ashita's ashita.offsets.ini [chat.inputtext]): each buffer has
+    // kInputCapacity bytes
+    constexpr size_t kCaret = 0x7E30 + 0xA58;
+    constexpr size_t kParsed = 0x7E30 + 0x88C;
+    constexpr size_t kParsedLength = 0x7E30 + 0xA50;
+    constexpr size_t kDisplay = 0x7E30 + 0x6E04;
+    const std::uintptr_t manager = input_object();
+    if (manager == 0)
+        return false;
+    const size_t length = std::min(strnlen(text.data(), text.size()), kInputCapacity - 1);
+    const std::uint32_t stored = static_cast<std::uint32_t>(length);
+    for (const size_t at : {kInputText, kParsed, kDisplay}) {
+        auto* to = reinterpret_cast<char*>(manager + at);
+        std::memcpy(to, text.data(), length);
+        to[length] = 0;
+    }
+    for (const size_t at : {kInputLength, kCaret, kParsedLength})
+        std::memcpy(reinterpret_cast<void*>(manager + at), &stored, 4);
+    return true;
+}
+
 void menu_state(const void*& window, int& rows, int& setting, unsigned long long& since_ms)
 {
     window = g_menu_ctrl;

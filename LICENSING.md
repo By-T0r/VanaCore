@@ -72,6 +72,8 @@ version must replace them.
 | `addons/vanacore/libs/ashita/`, `ashita-4.16/`, `ashita-4.30/` | GPL-3.0-or-later, Copyright (c) Ashita Development Team, unmodified; a few files MIT (`addons/vanacore/libs/NOTICE.md`) |
 | `third_party/luajit/` | MIT (LuaJIT, Lua, dlmalloc's public domain), with VanaCore's changes (`third_party/luajit-vanacore.patch`) |
 | `third_party/luasocket/` | MIT |
+| `third_party/sqlite/` | Public domain: SQLite's amalgamation, unmodified |
+| `third_party/lsqlite3/` | MIT: lsqlite3, unmodified |
 | `third_party/stb/` | Public domain or MIT, at your choice: `stb_image.h`, unmodified, of which only its zlib decoder is compiled (`stb_zlib.c`) |
 | `third_party/imgui/` | MIT |
 | `third_party/asmjit/`, `third_party/asmtk/` | Zlib |

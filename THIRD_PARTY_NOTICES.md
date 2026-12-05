@@ -185,6 +185,51 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+## SQLite
+
+Source: https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip (SQLite 3.54.1, the amalgamation: `sqlite3.c`, `sqlite3.h`, `sqlite3ext.h`), vendored unmodified in `third_party/sqlite`, built into VanaCore.Core.dll for addons (`require 'sqlite3'`). SQLite is in the public domain:
+
+```
+The author disclaims copyright to this source code.  In place of
+a legal notice, here is a blessing:
+
+   May you do good and not evil.
+   May you find forgiveness for yourself and forgive others.
+   May you share freely, never taking more than you give.
+```
+
+## lsqlite3
+
+Source: http://lua.sqlite.org/home/zip/lsqlite3_v096.zip (lsqlite3 0.9.6, check-in 0311791a70), `lsqlite3.c` vendored unmodified in `third_party/lsqlite3` (with its `README` and `HISTORY`): the `sqlite3` module for addons, built into VanaCore.Core.dll.
+
+```
+lsqlite3
+Copyright (C) 2002-2016 Tiago Dionizio, Doug Currie
+All rights reserved.
+Author    : Tiago Dionizio <tiago.dionizio@ist.utl.pt>
+Author    : Doug Currie <doug.currie@alum.mit.edu>
+Library   : lsqlite3 - an SQLite 3 database binding for Lua 5
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## stb_image
 
 Source: https://github.com/nothings/stb, `stb_image.h` v2.30, vendored unmodified in `third_party/stb`. VanaCore compiles

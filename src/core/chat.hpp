@@ -102,6 +102,10 @@ bool log_window(const void* ctrl);
 // wasn't found.
 bool input_line(bool& open, std::string& text);
 
+// Puts `text` (Shift-JIS, as the game keeps it) in the chat line, the caret at its end: the text the game edits, its
+// parsed copy and what it shows, up to the line's room. False if the chat manager isn't found.
+bool set_input_line(std::string_view text);
+
 // The chat line's state as the game keeps it (the chat manager's +0xF108): 4 while the chat line is open, 5 while
 // another text field is (a bazaar or search comment), 1 to 3 closed; 0 if the chat manager isn't found.
 std::uint32_t input_state();

@@ -158,3 +158,8 @@ vana.system.set_clipboard(text)        -- Shift-JIS text onto the clipboard; tru
 
 `vana.game.world().chat_open` is true while the chat line is open. Addons that act on keys should hold off then
 ([Input](09-input.md)); the `chat_input_open` and `chat_input_close` events mark the moments.
+
+```lua
+local text, open = vana.chat.input()   -- the chat line's text (Shift-JIS, as the game keeps it), and whether it's open
+vana.chat.set_input('/p ')             -- puts that text in the chat line, the caret at its end; true if it did
+```

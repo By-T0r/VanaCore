@@ -63,6 +63,7 @@
 #include "lua_ashita.hpp"
 #include "lua_entity.hpp"
 #include "lua_maxhp.hpp"
+#include "lua_sqlite.hpp"
 #include "zoneload.hpp"
 #include "lua_gamewin.hpp"
 #include "lua_imgui.hpp"
@@ -875,6 +876,27 @@ int chat_run(lua_State* L)
     const int mode = static_cast<int>(luaL_optinteger(L, 2, 1));
     chat::run(mode, std::string(line, length));
     return 0;
+}
+
+// chat.input() -> text, open: the chat line's text (Shift-JIS, as the game keeps it: auto-translate phrases and colour
+// codes in it), '' if the line isn't found; open: whether it's open (the player is typing)
+int chat_input(lua_State* L)
+{
+    bool open = false;
+    std::string text;
+    chat::input_line(open, text);
+    lua_pushlstring(L, text.data(), text.size());
+    lua_pushboolean(L, open ? 1 : 0);
+    return 2;
+}
+
+// chat.set_input(text): puts that text in the chat line (open or not), the caret at its end
+int chat_set_input(lua_State* L)
+{
+    size_t length = 0;
+    const char* text = luaL_checklstring(L, 1, &length);
+    lua_pushboolean(L, chat::set_input_line(std::string_view(text, length)) ? 1 : 0);
+    return 1;
 }
 
 // chat.preview(key, value): a chat window's place ([client] chat.x / chat.y / chat.width, chat2.*) as the /vana window's
@@ -3728,6 +3750,9 @@ void open(lua_State* L, Context& context)
     lua_setfield(L, -2, "socket.core");
     lua_pushcfunction(L, &luaopen_mime_core);
     lua_setfield(L, -2, "mime.core");
+    // SQLite (lsqlite3), built in: Windower's Lua host has it (lua_sqlite.hpp)
+    lua_pushcfunction(L, &lua_sqlite::open);
+    lua_setfield(L, -2, "sqlite3");
     lua_pop(L, 2);
 
     // Folders go to Lua without a trailing backslash.
@@ -3784,6 +3809,8 @@ void open(lua_State* L, Context& context)
     set_function(L, "write", &chat_write);
     set_function(L, "run", &chat_run);
     set_function(L, "preview", &chat_preview);
+    set_function(L, "input", &chat_input);
+    set_function(L, "set_input", &chat_set_input);
     lua_setfield(L, -2, "chat");
 
     lua_newtable(L);

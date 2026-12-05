@@ -305,6 +305,23 @@ exit /b 0</Command>
       <PreprocessorDefinitions>LUASOCKET_API=;_WINSOCK_DEPRECATED_NO_WARNINGS;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemGroup>
+  <!-- SQLite (third_party\sqlite, the amalgamation) and lsqlite3 (third_party\lsqlite3, its Lua binding), as they are:
+       require 'sqlite3' for addons (Windower's Lua host has LuaSQLite3 built in; Trust keeps its settings in it), linked
+       in as LuaSocket is (lua_sqlite.cpp opens it) and not exported -->
+  <ItemGroup>
+    <ClCompile Include="..\..\third_party\sqlite\sqlite3.c">
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <PreprocessorDefinitions>SQLITE_DEFAULT_MEMSTATUS=0;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\third_party\lsqlite3\lsqlite3.c">
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\..\third_party\sqlite;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>LSQLITE_VERSION="0.9.6";_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="lua_sqlite.cpp" />
+  </ItemGroup>
   <!-- AsmJit (third_party\asmjit, its x86 assembler only) and AsmTK (third_party\asmtk, AsmJit's text parser), as they
        are, for Ashita addons' ashita.memory.assembler (asm_text.cpp): their own warning level, objects in a folder of
        their own (AsmJit's assembler.cpp, string.cpp, ... aren't VanaCore's) -->

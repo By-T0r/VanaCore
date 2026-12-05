@@ -2206,7 +2206,7 @@ static void IDirect3DDevice8_ValidateDevice(Guest* g)
 /* --- IDirect3DDevice8: drawing ----------------------------------------------------------------------------- */
 static void draw(uint32_t prim, uint32_t count, uint32_t start, uint32_t indices, uint32_t index_size, uint32_t up_data,
     uint32_t up_stride);
-#include "d3d8_tall.h" /* tall_draw: [graphics] trees.extend, a giant tree's copies drawn as the band of its trunk */
+#include "d3d8_tall.h" /* tall_keep: [graphics] trees.extend, a giant tree's copies drawn as the band of its trunk */
 
 /* DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount) */
 static void IDirect3DDevice8_DrawPrimitive(Guest* g)
@@ -2223,12 +2223,12 @@ static void IDirect3DDevice8_DrawIndexedPrimitive(Guest* g)
 {
     g_cap_esp = g->esp;
     const Obj* ib = obj(g_dev.cur.ib);
-    if (tall_draw(ARG(1), ARG(5), ARG(4)))
-        ;
-    else if (ib && ib->mem)
+    if (ib && ib->mem)
     {
         uint32_t isize = ib->format == FMT_INDEX32 ? 4 : 2;
+        const uint32_t was_ib = g_dev.cur.ib; /* (a giant tree's copy draws from its band's: tall_band) */
         draw(ARG(1), ARG(5), 0, ib->mem + ARG(4) * isize, isize, 0, 0);
+        g_dev.cur.ib = was_ib;
     }
     else
         gfx_prof_skip(GFX_SKIP_NO_INDICES);
@@ -6004,6 +6004,8 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     if (!relief_build_draw(d)) /* build_draw, with a texture pack's paving laid by the world (d3d8_kerb.h) */
         return;
     if (game_shadow_hidden(d))
+        return;
+    if (!tall_keep(d, &prim, &count, &indices, index_size, up_data, &n)) /* a giant tree's copy: its band alone */
         return;
     uint32_t first = start, nverts = n;
     if (indices)

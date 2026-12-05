@@ -16,7 +16,7 @@ static struct
 /* a band of one of the game's draws: its indices, the vertices they index, the band; and the index buffer made of it */
 typedef struct
 {
-    uint32_t ib, start, count, prim, vb, base, stride, size;
+    uint32_t ib, start, count, prim, vb, base, stride, size, off; /* off: the position's within a vertex */
     int32_t lo, hi; /* the band in 1/64ths */
     uint32_t cut;   /* the band's index buffer (guest pointer), 0 none made: no triangle of it is in the band */
     uint32_t tris;
@@ -41,9 +41,9 @@ void d3d8_tall_forget(void)
 }
 
 /* vertex i's y in the mesh's own space, or 1e30 past the buffer */
-static float tall_y(const Obj* vb, uint32_t stride, uint32_t i)
+static float tall_y(const Obj* vb, uint32_t stride, uint32_t off, uint32_t i)
 {
-    const uint32_t at = i * stride + 4;
+    const uint32_t at = i * stride + off + 4;
     return at + 4 <= vb->size ? u2f(rd32(vb->mem + at)) : 1e30f;
 }
 
@@ -55,6 +55,7 @@ static uint32_t tall_index(const Obj* ib, uint32_t isize, uint32_t at)
 /* the band's triangles of the draw (a list or a strip) as a list in a buffer of their own */
 static void tall_make(TallCut* c, const Obj* ib, const Obj* vb, uint32_t isize)
 {
+    const uint32_t off = c->off;
     const float lo = g_tall.y_lo, hi = g_tall.y_hi;
     const uint32_t n = c->count; /* triangles, a list's or a strip's */
     uint32_t* keep = (uint32_t*)malloc((size_t)n * 3 * sizeof *keep);
@@ -77,7 +78,7 @@ static void tall_make(TallCut* c, const Obj* ib, const Obj* vb, uint32_t isize)
         int in = 1;
         for (int k = 0; k < 3 && in; ++k)
         {
-            const float y = tall_y(vb, c->stride, v[k] + c->base);
+            const float y = tall_y(vb, c->stride, off, v[k] + c->base);
             in = y >= lo && y <= hi;
         }
         if (!in)
@@ -102,26 +103,29 @@ static void tall_make(TallCut* c, const Obj* ib, const Obj* vb, uint32_t isize)
     free(keep);
 }
 
-/* DrawIndexedPrimitive while a tree's copy is drawn: 1 when it was handled here (the band drawn, or nothing of it) */
-static int tall_draw(uint32_t prim, uint32_t count, uint32_t start)
+/* A draw of the game's while a tree's copy is drawn (draw_packet, once the draw is built: its position element known, the fixed
+ * function's or a vertex shader's): 0 when nothing of it is drawn; else 1, with its primitive, count and indices now the band's
+ * list, and the device's index buffer the band's (DrawIndexedPrimitive puts the game's back). Only the indexed draws of the game's
+ * buffers; normals normalized, as each copy is smaller (its inverse transpose larger) */
+static int tall_band(GfxDraw* d, uint32_t* prim, uint32_t* count, uint32_t* indices, uint32_t index_size, uint32_t up_data)
 {
-    if (!g_tall.on)
-        return 0;
     const State* s = &g_dev.cur;
     const Obj* ib = obj(s->ib);
-    const Obj* vb = obj(s->stream[0]);
-    /* a list or strip of the fixed function's vertices, the position first */
-    if (!ib || !ib->mem || !vb || !vb->mem || (prim != 4 && prim != 5) || (s->vs & 1) || (s->vs & 0xE) != 2 || !s->stride[0])
-        return 1;
-    const uint32_t isize = ib->format == FMT_INDEX32 ? 4 : 2;
+    const GfxElem* e = &d->vs.el[GFX_R_POSITION];
+    const Obj* vb = e->used && e->stream < NSTREAMS ? obj(s->stream[e->stream]) : NULL;
+    if (up_data || !*indices || !ib || !ib->mem || *indices < ib->mem || !vb || !vb->mem || e->type != GFX_FLOAT3 ||
+        (*prim != 4 && *prim != 5) || !s->stride[e->stream])
+        return 0;
+    const uint32_t stride = s->stride[e->stream], off = (uint32_t)d->u.offset[GFX_R_POSITION];
+    const uint32_t start = (*indices - ib->mem) / index_size;
     const int32_t lo = (int32_t)floorf(g_tall.y_lo * 64.0f), hi = (int32_t)floorf(g_tall.y_hi * 64.0f);
     TallCut* c = NULL;
     for (uint32_t i = 0; i < g_tall_ncuts && !c; ++i)
     {
-        TallCut* e = &g_tall_cuts[i];
-        if (e->ib == s->ib && e->start == start && e->count == count && e->prim == prim && e->vb == s->stream[0] &&
-            e->base == s->base_vertex && e->stride == s->stride[0] && e->size == vb->size && e->lo == lo && e->hi == hi)
-            c = e;
+        TallCut* t = &g_tall_cuts[i];
+        if (t->ib == s->ib && t->start == start && t->count == *count && t->prim == *prim && t->vb == s->stream[e->stream] &&
+            t->base == s->base_vertex && t->off == off && t->stride == stride && t->size == vb->size && t->lo == lo && t->hi == hi)
+            c = t;
     }
     if (!c)
     {
@@ -129,17 +133,28 @@ static int tall_draw(uint32_t prim, uint32_t count, uint32_t start)
             d3d8_tall_forget();
         c = &g_tall_cuts[g_tall_ncuts++];
         memset(c, 0, sizeof *c);
-        c->ib = s->ib, c->start = start, c->count = count, c->prim = prim, c->vb = s->stream[0], c->base = s->base_vertex;
-        c->stride = s->stride[0], c->size = vb->size, c->lo = lo, c->hi = hi;
-        tall_make(c, ib, vb, isize);
+        c->ib = s->ib, c->start = start, c->count = *count, c->prim = *prim, c->vb = s->stream[e->stream];
+        c->base = s->base_vertex, c->off = off, c->stride = stride, c->size = vb->size, c->lo = lo, c->hi = hi;
+        tall_make(c, ib, vb, index_size);
     }
     const Obj* cut = obj(c->cut);
     if (!cut || !c->tris)
+        return 0;
+    g_dev.cur.ib = c->cut;
+    *prim = 4, *count = c->tris, *indices = cut->mem;
+    d->vs.normalize = 1;
+    return 1;
+}
+
+/* draw_packet's: 0 when nothing of the draw is drawn. While a giant tree's copy is drawn the draw is made its band
+ * (tall_band), `n` its vertices (a triangle list's) */
+static int tall_keep(GfxDraw* d, uint32_t* prim, uint32_t* count, uint32_t* indices, uint32_t index_size, uint32_t up_data,
+                     uint32_t* n)
+{
+    if (!g_tall.on)
         return 1;
-    /* drawn with the band's indices in the game's place; normals normalized, as each copy is smaller (its inverse transpose larger) */
-    const uint32_t was_ib = g_dev.cur.ib, was_norm = g_dev.cur.rs[143];
-    g_dev.cur.ib = c->cut, g_dev.cur.rs[143] = 1;
-    draw(4, c->tris, 0, cut->mem, isize, 0, 0);
-    g_dev.cur.ib = was_ib, g_dev.cur.rs[143] = was_norm;
+    if (!tall_band(d, prim, count, indices, index_size, up_data))
+        return 0;
+    *n = *count * 3;
     return 1;
 }

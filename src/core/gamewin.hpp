@@ -116,6 +116,10 @@ private:
 // chatfont.cpp's hook of the game's letter printer: letter `code` (the font sheet's cell) at pen x, y, sx x sy times 16 pixels
 void letter(int code, int x, int y, float sx, float sy, std::uint32_t colour);
 
+// The game's own bytes (Shift-JIS, the 85 row's European letters) for letter `code` of its font sheet (its cell), empty for a
+// cell that's no character (an icon): chattext.cpp reads a chat row's text from the letters the game prints
+std::string letter_bytes(int code);
+
 // itemslot.cpp's hook of the game's quad draw: a quad of a menu picture drawn at x, y, its own corners times sx, sy
 void quad(const char* quad, int x, int y, float sx, float sy, std::uint32_t colour);
 

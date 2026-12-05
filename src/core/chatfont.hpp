@@ -79,6 +79,9 @@ bool labels_on();
 // labels, the name plates' big letters), by the sprite's place on the sheet (u, v: its texels, from the top left), 0 for none.
 int game_width(int code);
 char label_char(int u, int v);
+// The width the game steps on by for letter `code` now, the table as it is (the chat font's while a chat row is drawn: hold), -1
+// while it isn't found (chattext.cpp: the spaces between the letters it's given)
+int drawn_width(int code);
 
 // A menu label's letter alone (not the name plates' big ones), by its sprite's place on the "font    font" sheet: the
 // character, and how far below the sprite's top its baseline is (the sheet's texels: a label is drawn a texel to a unit).

@@ -24,9 +24,10 @@ static uint32_t cf_nunder;
 static uint8_t cf_under_mark[CF_MOST]; /* (1 taken by cf_under_add, 2 a word's letter drawn with one) */
 
 /* Whether kept glyph g is one cf_under can lay under a draw: the Equipment window's slot names, or a plain font sheet letter (no
- * label's sprite, picture, centred, scrolling or chat line letter: each has its own laying) of the menus', the item lists', Menu
- * Lists', the help's, the Target window's or a cf_whole area's (the trade windows', Current Gil's, the Profile panel's, the
- * Equipment stats') text, which cf_row lays a word at a time from the game's pens (cf_per_word). A letter of the others went back
+ * label's sprite, picture, centred, scrolling or chat line letter: each has its own laying) of the chat log's, the menus', the
+ * item lists', Menu Lists', the help's, the Target window's or a cf_whole area's (the trade windows', Current Gil's, the Profile
+ * panel's, the Equipment stats') text, which cf_row lays a word at a time from the game's pens (cf_per_word; the chat's from its
+ * pens as the game lays it, by the font's own widths). A letter of the others went back
  * to the game's font whenever the mouse pointer or a highlight was drawn over it (asked about 2026-11-14: "all the old examples") */
 static int cf_under_font(const CfGlyph* g)
 {
@@ -34,8 +35,10 @@ static int cf_under_font(const CfGlyph* g)
         return 0;
     if (g->font == VANA_FONT_EQUIP)
         return 1;
-    const int plain = g->font == VANA_FONT_MENUS || g->font == VANA_FONT_ITEMS || g->font == VANA_FONT_LISTS ||
-                      g->font == VANA_FONT_HELP || g->font == VANA_FONT_TARGET || cf_whole(g->font);
+    /* (the chat log's rows too: the log's own corner arrow and its "Window 1: Say" caption are drawn over its top row, and the
+     * words under them were the game's font amid True Font's: reported 2026-12-05) */
+    const int plain = g->font == VANA_FONT_CHAT || g->font == VANA_FONT_MENUS || g->font == VANA_FONT_ITEMS ||
+                      g->font == VANA_FONT_LISTS || g->font == VANA_FONT_HELP || g->font == VANA_FONT_TARGET || cf_whole(g->font);
     return plain && !(g->label_w > 0.0f) && !g->centred && !g->rolled && !g->line && !g->cut;
 }
 

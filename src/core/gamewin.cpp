@@ -572,6 +572,11 @@ void noted(const void* window, const Capture& c)
 
 } // namespace
 
+std::string letter_bytes(int code)
+{
+    return sjis_of(code);
+}
+
 std::vector<std::string> names()
 {
     std::vector<std::string> out;

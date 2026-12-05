@@ -16,6 +16,7 @@
 
 #include "../gfx/vanacore_gfx.h"
 #include "chatline.hpp"
+#include "chattext.hpp"
 #include "gametext.hpp"
 #include "gamewin.hpp"
 #include "hudwin.hpp"
@@ -207,6 +208,8 @@ void __fastcall letter_hook(void* quad, void* edx, int code, const int* pos, std
 {
     ++g_counts.letters;
     gamewin::letter(code, pos[0], pos[1], sx, sy, colour); // vana.gameui.window: the window drawn now's text, when it's kept
+    if (chattext::letter(quad, code, pos[0], pos[1], colour, sx, sy))
+        return; // (a chat row's: VanaCore's own whole text, chattext.cpp)
     vanacore_gfx_letter_draw(1, static_cast<short>(code), pos[0], pos[1], sx, sy);
     g_letter(quad, edx, code, pos, colour, sx, sy);
     vanacore_gfx_letter_draw(0, 0, 0, 0, 0.0f, 0.0f);
@@ -251,11 +254,12 @@ void tips_again()
     itemtips::set_lines(g_tips_self, {g_tips_lines, tips_px(g_tips_lines), g_tips_on ? &tips_wide : nullptr, true}, g_set_lines);
 }
 
-// A chat row drawn as chat.font has it: the font's widths and glyphs, chat.shadow's shadow (the log maximized's too, which
-// isn't one of the chat windows chat.cpp knows)
+// A chat row drawn as chat.font has it: laid out by the font's widths, its letters VanaCore's own whole text (chattext.cpp; the
+// log maximized's too, which isn't one of the chat windows chat.cpp knows)
 int __cdecl draw_row_hook(RowArgs args)
 {
     const Drawing drawing;
+    const chattext::Row row;
     ++g_counts.rows;
     return g_draw_row(args);
 }
@@ -1365,6 +1369,11 @@ bool labels_on()
 int game_width(int code)
 {
     return g_table != nullptr && code >= 0 && code < static_cast<int>(kWidths) ? g_game[code] : -1;
+}
+
+int drawn_width(int code)
+{
+    return g_table != nullptr && code >= 0 && code < static_cast<int>(kWidths) ? g_table[code] : -1;
 }
 
 bool area_on(int area) { return area >= 0 && area < kAreas && g_built[area].on; }

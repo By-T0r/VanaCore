@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 // The item lists' names as VanaCore's own text: each name in the Items, Satchel, Mog storage and bank lists one whole text in
 // True Font (the items' area: items.font), drawn in VanaCore's interface pass where the game prints it, as the macro bar's names
@@ -30,6 +31,10 @@
 // member elsewhere, at the right-aligned text draw (chatfont.cpp's hook). Before, each letter was a sprite kept by the graphics
 // layer and laid a word at a time. Each is one whole text in the list's True Font (party.font, alliance.font; a number in
 // party.font.numbers.size's while that's set), drawn at the window's own scale (<id>.scale). The party list's pet's name too.
+//
+// The chat log's rows the same way (chattext.cpp, asked for 2026-12-05: "could we make chat into a true text and not a
+// replacement?"): each run of one colour of a row one whole text in the chat's True Font (chat.font) from the game's pen of its
+// first letter, cut to the chat window's rectangle and where a window drawn after it starts.
 namespace vanacore::listtext {
 
 // The items' True Font is on: itemrarity.cpp puts its text hook in for it
@@ -95,7 +100,14 @@ bool keep_party_name(int x, int y, const char* text, std::uint32_t colour, int r
 // number whose own size is 0 (party.font.numbers.size) is left out: true, and nothing is drawn.
 bool keep_party_number(int x, int y, const char* text, std::uint32_t colour);
 
-// In VanaCore's interface pass (`width` x `height` the drawn pixels): the names the game printed this frame.
+// The chat's True Font is on: chattext.cpp takes the chat rows' letters for it
+bool chat_wanted();
+
+// A run of a chat row (chattext.cpp): `text`, its first letter's cell's top left at x, y (the interface's units), in `colour` (the
+// game's, A R G B, 80h full), its letters `s` times their 16 units: kept to be drawn whole. False with no room for it this frame.
+bool keep_chat(int x, int y, const std::wstring& text, std::uint32_t colour, float s);
+
+// In VanaCore's interface pass (`width` x `height` the drawn pixels): the names the game printed this frame, and the chat runs.
 void draw(void* device, unsigned width, unsigned height);
 
 } // namespace vanacore::listtext

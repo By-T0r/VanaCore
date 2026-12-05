@@ -54,6 +54,10 @@ constexpr std::size_t kNameMost = 8, kNameCut = 7;
 constexpr int kMoreRoom = 8;
 constexpr wchar_t kEllipsis = L'\x2026';
 constexpr char kPartyLayout[] = "partywin", kAllianceLayout[] = "raid";
+// The chat log's runs (chattext.cpp): kept a frame, each at most this long; a chat window's rows above about 30, the log
+// maximized's about 50, a run of each colour in them
+constexpr int kChatMost = 512;
+constexpr std::size_t kChatLetters = 160;
 
 struct Placed {
     const void* window;
@@ -71,6 +75,17 @@ struct Text {
     bool more;          // an ellipsis after it (a party list's name cut short)
     float s, ox, oy;    // its window's scale about ox, oy (hudwin's <id>.scale: the party list's); 1 none
     char text[kLetters];
+};
+// A run of one colour of a chat row (keep_chat)
+struct ChatRun {
+    int index;            // its window's place in the frame's windows (the chat's own place when it's in none: chat_index)
+    bool own;             // in no window noted: not cut to one's rectangle
+    int x, y;             // its first letter's pen: the cell's top left, the interface's units
+    std::uint32_t colour; // the game's (A R G B, 80h full)
+    float s;              // its letters' scale (their cells 16 x s)
+    float ws, ox, oy;     // its window's scale about ox, oy (hudwin's <id>.scale); 1 none
+    std::size_t n;
+    wchar_t text[kChatLetters];
 };
 // A square or an icon the Equipment window drew: its window (and its place in the frame's windows) and top left
 struct Spot {
@@ -118,6 +133,10 @@ int g_square_count = 0, g_icon_count = 0;
 DWORD g_when = 0; // GetTickCount as an item list (or the Equipment window) was last drawn
 
 text::SpriteCache<256> g_sprites; // the names' and stats' pictures, each made once and kept while it's drawn (textcache.hpp)
+ChatRun g_chat[kChatMost] = {};
+int g_chat_count = 0;
+const char g_chat_mark = 0;           // the window noted for chat rows drawn in none (chat_index)
+text::SpriteCache<kChatMost> g_chat_sprites; // the chat runs' pictures
 
 bool read_rect(const void* window, short (&rect)[4])
 {
@@ -309,17 +328,18 @@ void set_colour(text::Style& style, std::uint32_t colour)
     style.color[3] = 1.0f;
 }
 
-// What of box `own` (a text's picture) is left inside text `t`'s list's rectangle after the windows drawn after the list
-Pieces visible(const Box& own, const Text& t, const Frame& frame)
+// What of box `own` (a text's picture) is left inside the rectangle of the window placed `index` (`alone`: not cut to it) after
+// the windows drawn after that one
+Pieces visible(const Box& own, int index, bool alone, const Frame& frame)
 {
-    const Box& list = frame.boxes[t.index];
+    const Box& list = frame.boxes[index];
     Pieces pieces;
-    if (t.own)
+    if (alone)
         pieces.add(own);
     else
         pieces.add({std::max(own.left, list.left), std::max(own.top, list.top), std::min(own.right, list.right),
                     std::min(own.bottom, list.bottom)});
-    for (int w = t.index + 1; w < frame.windows && pieces.count > 0; ++w)
+    for (int w = index + 1; w < frame.windows && pieces.count > 0; ++w)
         if (frame.known[w])
             cut(pieces, frame.boxes[w]);
     return pieces;
@@ -350,8 +370,39 @@ void draw_text(void* device, unsigned width, unsigned height, const Look& look, 
     const int x = static_cast<int>(std::lround(px)) - sprite.pen_left() - (t.right ? sprite.advance() : 0);
     const int y = static_cast<int>(std::lround(py)) - (t.corner ? 0 : sprite.baseline());
     const Box own = {x, y, x + sprite.width(), y + sprite.height()};
-    const Pieces pieces = visible(own, t, frame);
+    const Pieces pieces = visible(own, t.index, t.own, frame);
     const float opacity = std::min(1.0f, static_cast<float>(t.colour >> 24) / 128.0f);
+    for (int i = 0; i < pieces.count; ++i) {
+        const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
+        sprite.draw(device, x, y, opacity, 1.0f, text::Wave{}, &crop);
+    }
+}
+
+// A chat run (keep_chat) from its first letter's pen, on the baseline its cell has, as see-through as the game drew it, the
+// parts of it no window drawn later covers
+void draw_chat(void* device, unsigned width, unsigned height, const Look& look, const ChatRun& r, const Frame& frame)
+{
+    if (!frame.known[r.index])
+        return;
+    const float s = r.s * r.ws;
+    text::Style style = look.style;
+    if (s > 0.0f && s != 1.0f)
+        fit_style(style, s);
+    set_colour(style, r.colour);
+    std::wstring shown(r.text, r.n);
+    if (look.upper)
+        for (wchar_t& c : shown)
+            c = static_cast<wchar_t>(std::towupper(c));
+    text::Sprite& sprite = g_chat_sprites.get(shown, style);
+    const float base = static_cast<float>(r.y) + static_cast<float>(kCellBaseline) * r.s;
+    const float tx = r.ox + (static_cast<float>(r.x) - r.ox) * r.ws, ty = r.oy + (base - r.oy) * r.ws;
+    float px = 0.0f, py = 0.0f, scale = 0.0f;
+    if (!uispace::to_pixels(tx, ty, width, height, px, py, scale) || !sprite.upload(device))
+        return;
+    const int x = static_cast<int>(std::lround(px)) - sprite.pen_left();
+    const int y = static_cast<int>(std::lround(py)) - sprite.baseline();
+    const Pieces pieces = visible({x, y, x + sprite.width(), y + sprite.height()}, r.index, r.own, frame);
+    const float opacity = std::min(1.0f, static_cast<float>(r.colour >> 24) / 128.0f);
     for (int i = 0; i < pieces.count; ++i) {
         const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
         sprite.draw(device, x, y, opacity, 1.0f, text::Wave{}, &crop);
@@ -492,16 +543,21 @@ bool equip_wanted()
     return chatfont::area_on(VANA_FONT_EQUIP);
 }
 
+bool chat_wanted()
+{
+    return chatfont::area_on(VANA_FONT_CHAT);
+}
+
 Window::Window(const void* window, const char* layout)
     : was_(g_now), was_equip_(g_equip_now), was_cur_(g_cur), was_party_(g_party), index_(-1), window_(window)
 {
     g_now = g_equip_now = g_cur = g_party = -1;
     short rect[4];
-    const bool items = wanted(), slots = equip_wanted(), stats = stats_wanted(), lists = party_wanted();
-    if (window == nullptr || !(items || slots || stats || lists) || gameui::veiled(window) || !read_rect(window, rect))
+    const bool items = wanted(), slots = equip_wanted(), stats = stats_wanted(), lists = party_wanted(), chat = chat_wanted();
+    if (window == nullptr || !(items || slots || stats || lists || chat) || gameui::veiled(window) || !read_rect(window, rect))
         return;
     if (g_window_count == kWindowsMost) // (the interface hidden: nothing draws, so nothing takes them)
-        g_window_count = 0, g_count = 0, g_square_count = 0, g_icon_count = 0;
+        g_window_count = 0, g_count = 0, g_square_count = 0, g_icon_count = 0, g_chat_count = 0;
     Placed& placed = g_windows[g_window_count];
     placed.window = window;
     std::memcpy(placed.rect, rect, sizeof rect);
@@ -613,6 +669,43 @@ bool keep_party_number(int x, int y, const char* text, std::uint32_t colour)
     return true;
 }
 
+namespace {
+
+// The place in the frame's windows of the chat rows drawn now: the window being drawn's, else one noted for them where they come
+// in the order (the windows drawn after still cut them), the last one when it's that already; -1 with no room
+int chat_index()
+{
+    if (g_cur >= 0 && g_cur < g_window_count)
+        return g_cur;
+    if (g_window_count > 0 && g_windows[g_window_count - 1].window == &g_chat_mark)
+        return g_window_count - 1;
+    if (g_window_count == kWindowsMost)
+        return -1;
+    Placed& placed = g_windows[g_window_count];
+    placed.window = &g_chat_mark;
+    placed.rect[0] = placed.rect[1] = -32768, placed.rect[2] = placed.rect[3] = 32767;
+    return g_window_count++;
+}
+
+} // namespace
+
+bool keep_chat(int x, int y, const std::wstring& text, std::uint32_t colour, float s)
+{
+    const int index = g_chat_count < kChatMost && !text.empty() ? chat_index() : -1;
+    if (index < 0)
+        return false;
+    ChatRun& r = g_chat[g_chat_count++];
+    r.index = index, r.own = g_windows[index].window == &g_chat_mark;
+    r.x = x, r.y = y, r.colour = colour, r.s = s > 0.0f ? s : 1.0f;
+    double ws = 1.0, ox = 0.0, oy = 0.0;
+    const bool scaled = !r.own && hudwin::scaled(g_windows[index].window, ws, ox, oy);
+    r.ws = scaled ? static_cast<float>(ws) : 1.0f, r.ox = static_cast<float>(ox), r.oy = static_cast<float>(oy);
+    r.n = std::min(text.size(), kChatLetters);
+    std::copy_n(text.data(), r.n, r.text);
+    g_when = GetTickCount();
+    return true;
+}
+
 void set_stats(bool on)
 {
     g_stats_on = on;
@@ -620,11 +713,11 @@ void set_stats(bool on)
 
 void draw(void* device, unsigned width, unsigned height)
 {
-    const int count = g_count, windows = g_window_count;
-    g_count = 0, g_window_count = 0;
+    const int count = g_count, windows = g_window_count, chats = g_chat_count;
+    g_count = 0, g_window_count = 0, g_chat_count = 0;
     Look slots;
     const bool equip = g_square_count > 0 && look_of(VANA_FONT_EQUIP, slots);
-    if ((count > 0 || equip) && GetTickCount() - g_when <= kStale) {
+    if ((count > 0 || equip || chats > 0) && GetTickCount() - g_when <= kStale) {
         Frame frame;
         frame.windows = windows;
         for (int w = 0; w < windows; ++w)
@@ -632,6 +725,11 @@ void draw(void* device, unsigned width, unsigned height)
         g_sprites.begin(device);
         Looks looks;
         looks.ratio = layer_ratio(width, height);
+        if (chats > 0)
+            g_chat_sprites.begin(device);
+        if (const Look* look = chats > 0 ? looks.of(VANA_FONT_CHAT) : nullptr)
+            for (int i = 0; i < chats; ++i)
+                draw_chat(device, width, height, *look, g_chat[i], frame);
         for (int i = 0; i < count; ++i)
             if (const Look* look = looks.of(g_texts[i].area))
                 draw_text(device, width, height, *look, g_texts[i], frame);

@@ -139,6 +139,7 @@ exit /b 0</Command>
     <ClCompile Include="chattabs.cpp" />
     <ClCompile Include="chatfont.cpp" />
     <ClCompile Include="chatline.cpp" />
+    <ClCompile Include="chattext.cpp" />
     <ClCompile Include="clipboard.cpp" />
     <ClCompile Include="commands.cpp" />
     <ClCompile Include="configmenu.cpp" />
@@ -440,6 +441,7 @@ exit /b 0</Command>
     <ClInclude Include="chatfont.hpp" />
     <ClInclude Include="chattabs.hpp" />
     <ClInclude Include="chatline.hpp" />
+    <ClInclude Include="chattext.hpp" />
     <ClInclude Include="mcp.hpp" />
     <ClInclude Include="mcp_tools.hpp" />
     <ClInclude Include="json.hpp" />

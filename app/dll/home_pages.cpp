@@ -565,6 +565,9 @@ std::vector<Home::Choice> Home::choices(int d) const
             if (d == kMaxFps)
                 out.push_back({L"45", L"45 FPS"});
             out.push_back({L"60", L"60 FPS"});
+            if (d == kMaxFps) // (above 60 with TrueFPS's timing, as /vana's)
+                for (const wchar_t* rate : {L"120", L"144", L"165", L"240"})
+                    out.push_back({rate, std::wstring(rate) + L" FPS"});
             out.push_back({L"0", L"Unlocked"});
         }
         const std::wstring now = drop_value(d);

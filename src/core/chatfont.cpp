@@ -22,6 +22,7 @@
 #include "imports.hpp"
 #include "itemtips.hpp"
 #include "jplabels.hpp"
+#include "listtext.hpp"
 #include "log.hpp"
 #include "macrotext.hpp"
 #include "scan.hpp"
@@ -227,6 +228,11 @@ int __cdecl centred_text_hook(int x, int y, const char* text, std::uint32_t colo
 // layer as one text, laid by the font to end where the game's do
 int __cdecl right_text_hook(int x, int y, const char* text, std::uint32_t colour, int flag, float sx, float sy)
 {
+    // the party list's and the alliance lists' numbers (HP, MP, TP, a member elsewhere's zone): VanaCore's own text, each
+    // drawn whole in the list's True Font (listtext.cpp), nothing printed here (the game reads x and y as shorts)
+    if (flag == 0 && sx == 1.0f && sy == 1.0f &&
+        listtext::keep_party_number(static_cast<short>(x), static_cast<short>(y), text, colour))
+        return static_cast<short>(x);
     vanacore_gfx_text_right(1);
     const int result = g_right_text(x, y, text, colour, flag, sx, sy);
     vanacore_gfx_text_right(0);
@@ -1362,6 +1368,9 @@ int game_width(int code)
 }
 
 bool area_on(int area) { return area >= 0 && area < kAreas && g_built[area].on; }
+
+// (as the settings have it: an area left out with its own True Font off is never built, the lists' numbers at size 0)
+bool area_left_out(int area) { return area >= 0 && area < kAreas && g_want[area].none; }
 
 float text_width(int area, const char* text)
 {

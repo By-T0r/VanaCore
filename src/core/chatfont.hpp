@@ -92,6 +92,9 @@ float text_width(int area, const char* text);
 // Whether `area` (VANA_FONT_*) is True Font's now (on and built): profilewin.cpp switches its titles' letters to theirs only then
 bool area_on(int area);
 
+// Whether `area`'s letters are left out (its True Font size 0): listtext.cpp draws none of the lists' numbers then
+bool area_left_out(int area);
+
 // The chat input line's True Font as built (input.font on, its letters not left out): its letters' style at the screen's size,
 // the same with its outline's stroke (0: no outline), and whether its letters are capitals. False while it's off.
 bool input_style(text::Style& letters, text::Style& stroked, bool& upper);

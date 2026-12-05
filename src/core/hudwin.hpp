@@ -180,6 +180,10 @@ struct Scaled {
     bool on = false;
 };
 
+// The scale window `ctrl` is drawn at (Scaled's) and the point it's about (the interface's units): true for one that has one,
+// false for a window drawn at its own size. listtext.cpp draws the party list's own text by it.
+bool scaled(const void* ctrl, double& s, double& ox, double& oy);
+
 // The mouse's `point` (x, y, the interface's units) for window `window`, drawn scaled lately: taken back to where the game
 // laid the window out (for its IsOnButton), true with `mapped` set; false for a window drawn at its own size.
 bool map_point(const void* window, const int* point, int mapped[2]);

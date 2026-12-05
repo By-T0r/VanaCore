@@ -12,6 +12,8 @@
 #include "../gfx/vanacore_gfx.h"
 #include "chatfont.hpp"
 #include "gameui.hpp"
+#include "gamewin.hpp"
+#include "hudwin.hpp"
 #include "log.hpp"
 #include "text.hpp"
 #include "textcache.hpp"
@@ -42,6 +44,16 @@ constexpr std::uint32_t kSlotColour = 0x66707078;
 constexpr std::uint32_t kStatColour = 0x80808080; // a stat's: white, full (equipstats.cpp's kWhite)
 constexpr int kRowGap = 16; // squares whose tops are further apart than this are on different rows (a row is 35 apart)
 constexpr int kIconSlack = 2; // an icon covers a square when the square's middle is inside the icon's 32, this much out
+// The party list's and the alliance lists' letters: the name plates' big ones, each a 19 x 23 texel sprite drawn 9 x 11 units with
+// its top left at the pen (the left-aligned draw 0x101C7F10 and the right-aligned 0x101C82B0, whose last letter ends a unit past
+// its x; the shapes read live 2026-12-05). A capital stands 21 texels below its sprite's top: 10 units below the pen's y.
+constexpr int kBigBaseline = 10, kBigPast = 1;
+// A member's name longer than 8 letters is its first 7 and an ellipsis (the game's name draw, 0x101C88E0); the pet's name is cut
+// to its room, the ellipsis taking a letter's (8 units)
+constexpr std::size_t kNameMost = 8, kNameCut = 7;
+constexpr int kMoreRoom = 8;
+constexpr wchar_t kEllipsis = L'\x2026';
+constexpr char kPartyLayout[] = "partywin", kAllianceLayout[] = "raid";
 
 struct Placed {
     const void* window;
@@ -56,6 +68,8 @@ struct Text {
     int area;           // the True Font area it's in (VANA_FONT_ITEMS, VANA_FONT_EQUIP, VANA_FONT_EQUIP_STATS)
     bool right;         // x is where its pen ends, not where it starts (a stat's number)
     bool own;           // cut to its own box, not its window's rectangle (a stats box that stands outside the window)
+    bool more;          // an ellipsis after it (a party list's name cut short)
+    float s, ox, oy;    // its window's scale about ox, oy (hudwin's <id>.scale: the party list's); 1 none
     char text[kLetters];
 };
 // A square or an icon the Equipment window drew: its window (and its place in the frame's windows) and top left
@@ -95,6 +109,8 @@ int g_window_count = 0;
 int g_now = -1;       // the item list being drawn's place in them, -1 none
 int g_equip_now = -1; // the Equipment window being drawn's, -1 none
 int g_cur = -1;       // the window being drawn's, whichever it is (a stat is kept in it), -1 none
+int g_party = -1;     // the True Font area (VANA_FONT_PARTY, _ALLIANCE) of the party or alliance list being drawn, -1 none
+float g_party_scale[3] = {1.0f, 0.0f, 0.0f}; // ... its scale and the point it's about
 Text g_texts[kTextsMost] = {};
 int g_count = 0;
 Spot g_squares[kSquaresMost] = {}, g_icons[kIconsMost] = {}; // the Equipment window's squares and icons this frame
@@ -125,6 +141,17 @@ bool list_window(const char* layout)
 }
 
 bool equip_layout(const char* layout) { return std::memcmp(layout + kLayoutName, kEquipLayout, sizeof kEquipLayout) == 0; }
+
+// The True Font area of the party list's layout ("menu    partywin") or an alliance list's ("raid1", "raid2"), -1 for any other
+int party_area(const char* layout)
+{
+    const char* name = layout + kLayoutName;
+    if (std::memcmp(name, "menu    ", 8) != 0)
+        return -1;
+    if (std::memcmp(name + 8, kPartyLayout, sizeof kPartyLayout - 1) == 0)
+        return VANA_FONT_PARTY;
+    return std::memcmp(name + 8, kAllianceLayout, sizeof kAllianceLayout - 1) == 0 ? VANA_FONT_ALLIANCE : -1;
+}
 
 bool g_stats_on = false; // [client] equip.stats (set_stats)
 
@@ -236,20 +263,23 @@ float layer_ratio(unsigned width, unsigned height)
     return std::fabs(ratio - 1.0f) < 0.03f ? 1.0f : std::clamp(ratio, 0.25f, 4.0f);
 }
 
-// `look` for a layer `ratio` the frame's size: its size and its outline that much
-void fit_look(Look& look, float ratio)
+// `style` `ratio` times its size: its letters and its outline that much
+void fit_style(text::Style& style, float ratio)
 {
     if (ratio == 1.0f)
         return;
-    look.style.size = std::max(1, static_cast<int>(std::lround(static_cast<float>(look.style.size) * ratio)));
-    look.style.exact_stroke *= ratio;
-    look.style.stroke = static_cast<int>(std::ceil(look.style.exact_stroke));
+    style.size = std::max(1, static_cast<int>(std::lround(static_cast<float>(style.size) * ratio)));
+    style.exact_stroke *= ratio;
+    style.stroke = static_cast<int>(std::ceil(style.exact_stroke));
 }
+
+// `look` for a layer `ratio` the frame's size
+void fit_look(Look& look, float ratio) { fit_style(look.style, ratio); }
 
 // The Looks of the areas this frame's texts are in (the items', the stats'), each built once a frame at `ratio` (layer_ratio); none
 // for an area that's off
 struct Looks {
-    static constexpr int kMost = 4;
+    static constexpr int kMost = 8;
     int area[kMost] = {};
     bool ok[kMost] = {};
     Look look[kMost];
@@ -299,16 +329,23 @@ Pieces visible(const Box& own, const Text& t, const Frame& frame)
 // parts of it no window drawn later covers
 void draw_text(void* device, unsigned width, unsigned height, const Look& look, const Text& t, const Frame& frame)
 {
+    // (a window drawn at a scale of its own: the text that many times its size, its place taken about the window's point)
+    const bool scaled = t.s > 0.0f && t.s != 1.0f;
     text::Style style = look.style;
+    if (scaled)
+        fit_style(style, t.s);
     set_colour(style, t.colour);
     std::wstring shown(t.text, t.text + std::strlen(t.text));
     if (look.upper)
         for (wchar_t& c : shown)
             c = static_cast<wchar_t>(std::towupper(c));
+    if (t.more)
+        shown += kEllipsis;
     text::Sprite& sprite = g_sprites.get(shown, style);
+    const float tx = scaled ? t.ox + (static_cast<float>(t.x) - t.ox) * t.s : static_cast<float>(t.x);
+    const float ty = scaled ? t.oy + (static_cast<float>(t.base) - t.oy) * t.s : static_cast<float>(t.base);
     float px = 0.0f, py = 0.0f, scale = 0.0f;
-    if (!frame.known[t.index] ||
-        !uispace::to_pixels(static_cast<float>(t.x), static_cast<float>(t.base), width, height, px, py, scale) || !sprite.upload(device))
+    if (!frame.known[t.index] || !uispace::to_pixels(tx, ty, width, height, px, py, scale) || !sprite.upload(device))
         return;
     const int x = static_cast<int>(std::lround(px)) - sprite.pen_left() - (t.right ? sprite.advance() : 0);
     const int y = static_cast<int>(std::lround(py)) - (t.corner ? 0 : sprite.baseline());
@@ -378,11 +415,76 @@ void draw_slots(void* device, unsigned width, unsigned height, const Look& look,
     }
 }
 
+// The next text of the frame with `text` in it and nothing else set but what most have (no ellipsis, no scale), not yet counted;
+// null with no room for one, or for a text that's empty, past ASCII or longer than a text is (the game's own letters then)
+Text* next_text(const char* text)
+{
+    if (text == nullptr || g_count == kTextsMost)
+        return nullptr;
+    Text& t = g_texts[g_count];
+    std::size_t n = 0;
+    for (; text[n] != '\0'; ++n) {
+        const auto c = static_cast<unsigned char>(text[n]);
+        if (c < 0x20 || c > 0x7E || n + 1 >= kLetters)
+            return nullptr;
+        t.text[n] = static_cast<char>(c);
+    }
+    if (n == 0)
+        return nullptr;
+    t.text[n] = '\0';
+    t.corner = false, t.right = false, t.own = false, t.more = false, t.s = 1.0f, t.ox = 0.0f, t.oy = 0.0f;
+    return &t;
+}
+
+// The party list or an alliance list being drawn (`window`, placed `index`), its True Font on: its names and numbers are taken,
+// at the scale the window is drawn at (hudwin's <id>.scale, which the renderer gives the game's own letters)
+void enter_party(const void* window, const char* layout)
+{
+    const int area = party_area(layout);
+    if (area < 0 || !chatfont::area_on(area))
+        return;
+    double s = 1.0, ox = 0.0, oy = 0.0;
+    const bool scaled = hudwin::scaled(window, s, ox, oy);
+    g_party_scale[0] = scaled ? static_cast<float>(s) : 1.0f;
+    g_party_scale[1] = static_cast<float>(ox), g_party_scale[2] = static_cast<float>(oy);
+    g_party = area;
+    forget(window);
+    g_when = GetTickCount();
+}
+
+// `t` (next_text's) kept in the party or alliance list being drawn, in `area`: its letters' top left at x, y (`right`: its end)
+void keep_party(Text& t, int area, int x, int y, std::uint32_t colour, bool right)
+{
+    t.window = g_windows[g_cur].window, t.index = g_cur, t.x = x, t.base = y + kBigBaseline, t.colour = colour;
+    t.area = area, t.right = right, t.own = true;
+    t.s = g_party_scale[0], t.ox = g_party_scale[1], t.oy = g_party_scale[2];
+    ++g_count;
+    g_when = GetTickCount();
+}
+
+// A number as the lists' numbers' own size takes one (d3d8_chatfont_big.h cf_number_part): digits, with their signs and points
+bool numeric(const char* text)
+{
+    bool digit = false;
+    for (const char* c = text; *c != '\0'; ++c) {
+        if (*c >= '0' && *c <= '9')
+            digit = true;
+        else if (std::strchr("+-.,%", *c) == nullptr)
+            return false;
+    }
+    return digit;
+}
+
 } // namespace
 
 bool wanted()
 {
     return chatfont::area_on(VANA_FONT_ITEMS);
+}
+
+bool party_wanted()
+{
+    return chatfont::area_on(VANA_FONT_PARTY) || chatfont::area_on(VANA_FONT_ALLIANCE);
 }
 
 bool equip_wanted()
@@ -391,12 +493,12 @@ bool equip_wanted()
 }
 
 Window::Window(const void* window, const char* layout)
-    : was_(g_now), was_equip_(g_equip_now), was_cur_(g_cur), index_(-1), window_(window)
+    : was_(g_now), was_equip_(g_equip_now), was_cur_(g_cur), was_party_(g_party), index_(-1), window_(window)
 {
-    g_now = g_equip_now = g_cur = -1;
+    g_now = g_equip_now = g_cur = g_party = -1;
     short rect[4];
-    const bool items = wanted(), slots = equip_wanted(), stats = stats_wanted();
-    if (window == nullptr || !(items || slots || stats) || gameui::veiled(window) || !read_rect(window, rect))
+    const bool items = wanted(), slots = equip_wanted(), stats = stats_wanted(), lists = party_wanted();
+    if (window == nullptr || !(items || slots || stats || lists) || gameui::veiled(window) || !read_rect(window, rect))
         return;
     if (g_window_count == kWindowsMost) // (the interface hidden: nothing draws, so nothing takes them)
         g_window_count = 0, g_count = 0, g_square_count = 0, g_icon_count = 0;
@@ -409,6 +511,8 @@ Window::Window(const void* window, const char* layout)
         forget(window); // (its stats of an earlier draw)
     if (layout == nullptr)
         return;
+    if (lists)
+        enter_party(window, layout);
     if (items && list_window(layout)) {
         g_now = index_;
         forget(window);
@@ -446,6 +550,7 @@ Window::~Window()
     g_now = was_;
     g_equip_now = was_equip_;
     g_cur = was_cur_;
+    g_party = was_party_;
     short rect[4];
     // (the rectangle as the draw left it: a window the game places as it draws is laid out inside its draw)
     if (index_ >= 0 && index_ < g_window_count && g_windows[index_].window == window_ && read_rect(window_, rect))
@@ -454,44 +559,57 @@ Window::~Window()
 
 bool keep(int x, int y, const char* text, std::uint32_t colour)
 {
-    if (g_now < 0 || text == nullptr || g_count == kTextsMost)
-        return false;
-    Text& t = g_texts[g_count];
-    std::size_t n = 0;
-    for (; text[n] != '\0'; ++n) {
-        const auto c = static_cast<unsigned char>(text[n]);
-        if (c < 0x20 || c > 0x7E || n + 1 >= kLetters)
-            return false; // (past ASCII, or longer than a name: the game's own letters)
-        t.text[n] = static_cast<char>(c);
-    }
-    if (n == 0)
-        return false;
-    t.text[n] = '\0';
-    t.window = g_windows[g_now].window, t.index = g_now, t.x = x, t.base = y + kCellBaseline, t.colour = colour;
-    t.corner = false, t.area = VANA_FONT_ITEMS, t.right = false, t.own = false;
+    Text* const t = g_now >= 0 ? next_text(text) : nullptr;
+    if (t == nullptr)
+        return false; // (past ASCII, or longer than a name: the game's own letters)
+    t->window = g_windows[g_now].window, t->index = g_now, t->x = x, t->base = y + kCellBaseline, t->colour = colour;
+    t->area = VANA_FONT_ITEMS;
     ++g_count;
     return true;
 }
 
 bool keep_stat(int area, int x, int y, const char* text, bool right)
 {
-    if (g_cur < 0 || g_cur >= g_window_count || text == nullptr || g_count == kTextsMost || !chatfont::area_on(area))
-        return false;
-    Text& t = g_texts[g_count];
-    std::size_t n = 0;
-    for (; text[n] != '\0'; ++n) {
-        const auto c = static_cast<unsigned char>(text[n]);
-        if (c < 0x20 || c > 0x7E || n + 1 >= kLetters)
-            return false; // (past ASCII, or longer than a stat's line: the game's own letters)
-        t.text[n] = static_cast<char>(c);
-    }
-    if (n == 0)
-        return false;
-    t.text[n] = '\0';
-    t.window = g_windows[g_cur].window, t.index = g_cur, t.x = x, t.base = y + kCellBaseline, t.colour = kStatColour;
-    t.corner = false, t.area = area, t.right = right, t.own = true;
+    Text* const t = g_cur >= 0 && g_cur < g_window_count && chatfont::area_on(area) ? next_text(text) : nullptr;
+    if (t == nullptr)
+        return false; // (past ASCII, or longer than a stat's line: the game's own letters)
+    t->window = g_windows[g_cur].window, t->index = g_cur, t->x = x, t->base = y + kCellBaseline, t->colour = kStatColour;
+    t->area = area, t->right = right, t->own = true;
     ++g_count;
     g_when = GetTickCount();
+    return true;
+}
+
+bool keep_party_name(int x, int y, const char* text, std::uint32_t colour, int room)
+{
+    Text* const t = g_party >= 0 && g_cur >= 0 && g_cur < g_window_count ? next_text(text) : nullptr;
+    if (t == nullptr)
+        return false;
+    std::size_t n = std::strlen(t->text);
+    if (room <= 0 && n > kNameMost)
+        n = kNameCut, t->more = true;
+    t->text[n] = '\0';
+    // (the pet's: the letters that fit its room in the list's font, an ellipsis after them when any are left out)
+    while (room > 0 && n > 1 && chatfont::text_width(g_party, t->text) > static_cast<float>(room - (t->more ? kMoreRoom : 0)))
+        t->text[--n] = '\0', t->more = true;
+    gamewin::label(x, y, t->text, colour, false); // vana.gameui.window: the window's text as the game's letters gave it
+    keep_party(*t, g_party, x, y, colour, false);
+    return true;
+}
+
+bool keep_party_number(int x, int y, const char* text, std::uint32_t colour)
+{
+    if (g_party < 0 || g_cur < 0 || g_cur >= g_window_count || text == nullptr)
+        return false;
+    const int numbers = g_party == VANA_FONT_PARTY ? VANA_FONT_PARTY_NUMBERS : VANA_FONT_ALLIANCE_NUMBERS;
+    const bool number = numeric(text);
+    Text* const t = next_text(text);
+    if (t == nullptr)
+        return false;
+    gamewin::label(x, y, t->text, colour, true);
+    if (number && chatfont::area_left_out(numbers))
+        return true; // (party.font.numbers.size 0: the numbers not drawn)
+    keep_party(*t, number && chatfont::area_on(numbers) ? numbers : g_party, x + kBigPast, y, colour, true);
     return true;
 }
 

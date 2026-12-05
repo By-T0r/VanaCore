@@ -829,7 +829,7 @@ void draw(void* device, const d3d8::SurfaceDesc& desc, unsigned width, unsigned 
             chattabs::draw(device, width, height);  // chattabs.font: the chat log's tabs' names in True Font
             macrotext::draw(device, width, height); // menu.font, macrobar.font: the macro bar's names and keys' labels in True Font
             labeltext::draw(device, width, height); // buttons.font, titles.font: the Config windows' labels in True Font
-            listtext::draw(device, width, height);  // items.font: the item lists' names in True Font
+            listtext::draw(device, width, height);  // items.font, party.font: the item lists' names, the party list's text in True Font
             statuswindow::draw(device, width, height); // status.name.font: the Status window's name in True Font
             text::record(false);
             damagetext::draw_preview(device, width, height); // [graphics] damage.preview: sample numbers

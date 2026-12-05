@@ -23,6 +23,13 @@
 // "Sub", ... "Ear 1", "Ring 2": always the same words) one whole text in the Equipment Slots' True Font (equip.font), its top left
 // kPadLeft, kPadTop in from the square's. The squares are read off the picture hook as the game draws them (itemslot.cpp), in rows
 // of four; a square with an item's icon over it (the item-icon hook, itemrarity.cpp) has no name, as the game's was under the icon.
+//
+// The party list's and the alliance lists' names and numbers the same way (asked for 2026-12-05: "doesn't the party get the
+// character name so it would know that, and what number to render for hp"): the game has each as a string where it prints it,
+// a member's name at its row's name draw (partylist.cpp points those calls at itself) and its HP, MP and TP, and the zone of a
+// member elsewhere, at the right-aligned text draw (chatfont.cpp's hook). Before, each letter was a sprite kept by the graphics
+// layer and laid a word at a time. Each is one whole text in the list's True Font (party.font, alliance.font; a number in
+// party.font.numbers.size's while that's set), drawn at the window's own scale (<id>.scale). The party list's pet's name too.
 namespace vanacore::listtext {
 
 // The items' True Font is on: itemrarity.cpp puts its text hook in for it
@@ -45,6 +52,7 @@ private:
     int was_;
     int was_equip_;
     int was_cur_;
+    int was_party_;
     int index_;
     const void* window_;
 };
@@ -73,6 +81,19 @@ bool keep_stat(int area, int x, int y, const char* text, bool right);
 // [client] equip.stats is on (equipstats.cpp's reload): every window drawn is noted, as keep_stat's text is kept in the one it's
 // drawn in
 void set_stats(bool on);
+
+// The party list's or the alliance lists' True Font is on: partylist.cpp points the rows' name draws at itself for it
+bool party_wanted();
+
+// A name the game is about to print in the party list or an alliance list being drawn, its letters' top left at x, y (the
+// interface's units), in `colour` (the game's): kept to be drawn whole (true: the game prints nothing). `room` 0 for a member's
+// (the game's rule: one longer than 8 letters is its first 7 and an ellipsis), else the units the pet's name has, cut to fit them.
+// False outside those windows, with the list's True Font off, in a window an addon hides, or for a name past ASCII.
+bool keep_party_name(int x, int y, const char* text, std::uint32_t colour, int room);
+
+// The same for a text the game right-aligns there, ending at x (a member's HP, MP or TP, or "(Zone)" for one elsewhere). A
+// number whose own size is 0 (party.font.numbers.size) is left out: true, and nothing is drawn.
+bool keep_party_number(int x, int y, const char* text, std::uint32_t colour);
 
 // In VanaCore's interface pass (`width` x `height` the drawn pixels): the names the game printed this frame.
 void draw(void* device, unsigned width, unsigned height);

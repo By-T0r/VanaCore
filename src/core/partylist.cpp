@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cwchar>
 
+#include "listtext.hpp"
 #include "log.hpp"
 #include "scan.hpp"
 
@@ -26,7 +27,9 @@ namespace {
 //    TP): "%d" through the same string draw, grey 0x80606060, blue 0x802060D0 from 1000.
 // The party list's pet row (under the members) draws its pet's TP by 0x10201020 too, and its name by 0x101C84B0 (__cdecl:
 // 66h, x, y, the text, the colour). The colours are 0xAARRGGBB, 0x80 a channel at full (the letters are drawn MODULATE2X).
-// VanaCore points those calls at itself, and writes the MP's pushed colour, only while a setting wants them.
+// VanaCore points those calls at itself, and writes the MP's pushed colour, only while a setting wants them. The names' calls
+// too while the lists' True Font is on: each name is then VanaCore's own text, drawn whole (listtext.cpp), as the numbers are
+// from the string draw's own hook (chatfont.cpp).
 enum List { kParty, kAlliance, kLists };
 
 struct Pattern {
@@ -101,6 +104,7 @@ std::uint32_t g_grey = 0x80606060; // the game's TP colours, as found
 std::uint32_t g_blue = 0x802060D0;
 bool g_searched = false; // FFXiMain.dll was looked through
 bool g_pending = false;  // the settings changed since they were last put into the game's code
+bool g_whole = false;    // the lists' True Font is on: their names are drawn whole (listtext::party_wanted, as last seen)
 
 // The game's colour for #RRGGBB: each channel 0x80 at full, opaque (0x80)
 std::uint32_t game_colour(unsigned long rgb)
@@ -169,17 +173,29 @@ std::uint32_t __fastcall alliance_hp(void* self, void* /*edx*/, const std::uint8
     return hp_colour(kAlliance, self, member);
 }
 
+// A member's name: in capitals (names.upper), then VanaCore's own text drawn whole while the list's True Font is on (the
+// game's draw reads x and y as shorts), else the game's letters
+void member_name(int list, void* self, int x, int y, const char* text, std::uint32_t colour)
+{
+    if (g_want[list].upper)
+        text = capitals(text);
+    if (!listtext::keep_party_name(static_cast<short>(x), static_cast<short>(y), text, colour, 0))
+        g_name(self, x, y, text, colour);
+}
 void __fastcall party_name(void* self, void* /*edx*/, int x, int y, const char* text, std::uint32_t colour)
 {
-    g_name(self, x, y, g_want[kParty].upper ? capitals(text) : text, colour);
+    member_name(kParty, self, x, y, text, colour);
 }
 void __fastcall alliance_name(void* self, void* /*edx*/, int x, int y, const char* text, std::uint32_t colour)
 {
-    g_name(self, x, y, g_want[kAlliance].upper ? capitals(text) : text, colour);
+    member_name(kAlliance, self, x, y, text, colour);
 }
 void __cdecl pet_name(int room, int x, int y, const char* text, std::uint32_t colour)
 {
-    g_pet(room, x, y, g_want[kParty].upper ? capitals(text) : text, colour);
+    if (g_want[kParty].upper)
+        text = capitals(text);
+    if (room <= 0 || !listtext::keep_party_name(static_cast<short>(x), static_cast<short>(y), text, colour, static_cast<short>(room)))
+        g_pet(room, x, y, text, colour);
 }
 
 std::uint32_t tp_colour_of(int list, int tp)
@@ -337,13 +353,13 @@ void apply()
         const Want& want = g_want[list];
         Rows& rows = g_rows[list];
         point(rows.hp, reinterpret_cast<const void*>(kHpHooks[list]), want.hp != 0);
-        point(rows.name, reinterpret_cast<const void*>(kNameHooks[list]), want.upper);
-        point(rows.away, reinterpret_cast<const void*>(kNameHooks[list]), want.upper);
+        point(rows.name, reinterpret_cast<const void*>(kNameHooks[list]), want.upper || g_whole);
+        point(rows.away, reinterpret_cast<const void*>(kNameHooks[list]), want.upper || g_whole);
         point(rows.tp, reinterpret_cast<const void*>(kTpHooks[list]), want.tp != 0);
         paint(rows.mp, want.mp);
     }
     point(g_pet_tp, reinterpret_cast<const void*>(kTpHooks[kParty]), g_want[kParty].tp != 0);
-    point(g_pet_name, reinterpret_cast<const void*>(&pet_name), g_want[kParty].upper);
+    point(g_pet_name, reinterpret_cast<const void*>(&pet_name), g_want[kParty].upper || g_whole);
 }
 
 void read(const wchar_t* ini, int list, const wchar_t* prefix)
@@ -373,6 +389,9 @@ void install(const wchar_t* ini)
 
 void on_frame()
 {
+    // (the lists' True Font switched on or off, or built: the names' draws pointed here or back)
+    if (const bool whole = listtext::party_wanted(); whole != g_whole)
+        g_whole = whole, g_pending = true;
     if (g_pending)
         apply();
 }

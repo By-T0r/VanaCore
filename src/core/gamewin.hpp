@@ -119,6 +119,11 @@ void letter(int code, int x, int y, float sx, float sy, std::uint32_t colour);
 // itemslot.cpp's hook of the game's quad draw: a quad of a menu picture drawn at x, y, its own corners times sx, sy
 void quad(const char* quad, int x, int y, float sx, float sy, std::uint32_t colour);
 
+// listtext.cpp: a text of the name plates' big letters the game was about to draw at x, y (`right`: ending at x), which VanaCore
+// draws whole in its place (the party list's names and numbers): kept letter by letter as the game's own sprites were (each 9 x 11
+// units, the next 8 on), so the window reads the same to an addon
+void label(int x, int y, const char* text, std::uint32_t colour, bool right);
+
 // itemslot.cpp: the quad hook is wanted (an addon has read a window)
 bool wants_quads();
 

@@ -767,6 +767,19 @@ void quad(const char* quad, int x, int y, float sx, float sy, std::uint32_t colo
                                colour});
 }
 
+void label(int x, int y, const char* text, std::uint32_t colour, bool right)
+{
+    if (g_now == nullptr || text == nullptr)
+        return;
+    constexpr int kStep = 8;
+    constexpr float kWide = 9.0f, kTall = 11.0f;
+    const int count = static_cast<int>(std::strlen(text));
+    int pen = right ? x - count * kStep : x;
+    for (int i = 0; i < count && g_now->glyphs.size() < kMostGlyphs; ++i, pen += kStep)
+        if (text[i] != ' ')
+            g_now->glyphs.push_back({static_cast<float>(pen), static_cast<float>(y), kWide, kTall, std::string(1, text[i]), colour});
+}
+
 bool wants_quads()
 {
     return g_ever || gameui::veiling();

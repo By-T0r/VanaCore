@@ -211,6 +211,11 @@ double scale(const char* id)
     return 1.0;
 }
 
+bool scaled(const void* ctrl, double& s, double& ox, double& oy)
+{
+    return scale_of(ctrl, s, ox, oy);
+}
+
 Scaled::Scaled(const void* ctrl)
 {
     double s = 1, ox = 0, oy = 0;

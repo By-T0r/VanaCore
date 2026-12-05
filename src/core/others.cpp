@@ -144,9 +144,13 @@ bool left_out(const Seen& seen, std::uint16_t index, unsigned hide)
         return false;
     if (is_player(index))
         return (hide & kPlayers) != 0 && !seen.trades && !in_group(seen.id);
-    // (yours are never left out: the game can't release one whose first update came after the party list naming it)
-    if (seen.trust)
-        return (hide & kTrusts) != 0 && !seen.party && !in_group(seen.id) && g_now >= seen.maybe_mine;
+    // Yours and your party's (one that came as yours might counts until its party list has had time to come) go by
+    // hide.owntrusts alone, off unless asked for: the game can't release (the party menu's Release) one whose first
+    // update came after the party list naming it, as one brought back is.
+    if (seen.trust) {
+        const bool own = seen.party || in_group(seen.id) || g_now < seen.maybe_mine;
+        return (hide & (own ? kOwnTrusts : kTrusts)) != 0;
+    }
     return (hide & kPets) != 0 && seen.owner != 0 && seen.owner != g_me && !in_group(seen.owner);
 }
 
@@ -218,7 +222,8 @@ void take_out(Seen& seen, std::uint16_t index)
     seen.out = true;
     if (!g_logged) {
         g_logged = true;
-        log::write(L"Others: other players' updates left out from here on ([graphics] hide.players, hide.pets, hide.trusts)");
+        log::write(L"Others: updates about those hidden are left out from here on ([graphics] hide.players, hide.pets, "
+                   L"hide.trusts, hide.owntrusts)");
     }
 }
 
@@ -442,7 +447,7 @@ void settle(unsigned hide, Room& room)
 
 void set(unsigned hide)
 {
-    g_hide = hide & (kPlayers | kPets | kTrusts);
+    g_hide = hide & (kPlayers | kPets | kTrusts | kOwnTrusts);
 }
 
 std::size_t on_received(std::uint8_t* buffer, std::size_t size, std::size_t room)

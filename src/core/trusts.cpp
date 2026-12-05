@@ -43,9 +43,12 @@ std::atomic<int> g_spawn{static_cast<int>(Spawn::Cast)};
 
 // By entity index, each trust seen: its id (0x04), and until when the server's flag is left on (its arrival
 // played: only as it's summoned; the game plays it whenever it makes the trust anew, coming back into view).
+// `trust` outlasts the update saying it's gone: the game keeps the character a while after that (it fades out), and its
+// name is still a trust's (nameplates.hidetrusts, .color.trusts) until something else comes at the index.
 struct Seen {
     std::uint32_t id;
     ULONGLONG shown_until;
+    bool trust;
 };
 Seen g_seen[0x1000] = {};
 
@@ -147,12 +150,12 @@ void on_entity(std::uint8_t* packet, std::size_t length, Spawn spawn, ULONGLONG 
     // Gone (dismissed, or out of view; the update as it was sent): the next to come at this index is new
     // (its id is the index's own)
     if ((packet[kSent] & kGone) != 0) {
-        seen = {};
+        seen = {0, 0, true};
         return;
     }
     if (seen.id != id) {
         const bool summoned = spawn == Spawn::Cast && take_summoning(now);
-        seen = {id, summoned ? now + kShown : 0};
+        seen = {id, summoned ? now + kShown : 0, true};
         if (spawn != Spawn::Always)
             log::write(summoned ? L"Trusts: one summoned (index %u): its arrival shown ([graphics] trusts.spawn)"
                                 : L"Trusts: one came into view (index %u), not seen summoned: its arrival left out "
@@ -218,7 +221,7 @@ void on_received(std::uint8_t* buffer, std::size_t size)
 
 bool is_trust(std::uint16_t index)
 {
-    return g_seen[index & 0xFFF].id != 0;
+    return g_seen[index & 0xFFF].trust;
 }
 
 } // namespace vanacore::trusts

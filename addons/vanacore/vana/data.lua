@@ -2227,6 +2227,8 @@ TIPS.rows = {
         .. 'Someone who asks you to trade shows up.',
     ['graphics.hide.pets'] = 'Pets of players outside your party and alliance are never loaded or drawn.',
     ['graphics.hide.trusts'] = 'Trusts of players outside your party are never loaded or drawn.',
+    ['graphics.hide.owntrusts'] = 'Your trusts and your party\'s are never loaded or drawn. They still fight.\n'
+        .. 'They can\'t be targeted while hidden.',
     ['graphics.fog'] = 'Where the distance fog starts.\n'
         .. 'Match distance: moves farther out as you raise the draw distance.\n'
         .. 'Vanilla: stays where the game puts it, even when you see farther.\n'
@@ -4576,6 +4578,7 @@ local TABS = {
                 toggle('Hide other players', 'graphics', 'hide.players', false),
                 toggle('Hide other players\' pets', 'graphics', 'hide.pets', false),
                 toggle('Hide other players\' trusts', 'graphics', 'hide.trusts', false),
+                toggle('Hide your party\'s trusts', 'graphics', 'hide.owntrusts', false),
                 -- (Fog is above the Advanced Settings group, which ends the panel: its rows run to the next heading)
                 subheader('Fog'),
                 distance_fog,

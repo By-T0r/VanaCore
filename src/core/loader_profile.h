@@ -4,8 +4,8 @@
 // PlayOnline friend list, PlayOnline messages and who's online. polcore dials PlayOnline's IRC (51240) and profile
 // (51220) hosts. Their names are looked up as kProfilePlaceholder here, and connect() sends them to a relay on this
 // machine, which carries each to the server over TLS, as xiloader's does. The server knows the account by the first 20
-// bytes on each connection: its id (little-endian) and the login's session hash. The server must hold the login
-// server's key (lobby_key_ok). A server before 2.2 has none: pp000.pol.com is then the stand-in on this machine
+// bytes on each connection: its id (little-endian) and the login's session hash. Its key is compared with the login
+// server's (lobby_key_check: a note, not a refusal). A server before 2.2 has none: pp000.pol.com is then the stand-in on this machine
 // (profile_server, loader.cpp).
 
 constexpr char kProfilePlaceholder[] = "127.64.0.1";     // what PlayOnline's hosts are looked up as (xiloader's)
@@ -82,7 +82,8 @@ DWORD WINAPI profile_relay_client(void* parameter)
         tls::connect(g_login.server_address, client->server_port, g_server_host, kLobbyTimeoutMs, error);
     if (server == nullptr) {
         profile_unreached(client->server_port, error);
-    } else if (lobby_key_ok(*server, client->server_port)) {
+    } else {
+        lobby_key_check(*server, client->server_port);
         char hello[4 + sizeof(g_login.session_hash)];
         std::memcpy(hello, &g_login.account_id, 4);
         std::memcpy(hello + 4, g_login.session_hash, sizeof(g_login.session_hash));

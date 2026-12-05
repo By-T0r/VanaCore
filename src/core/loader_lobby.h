@@ -29,18 +29,27 @@ bool send_all(SOCKET socket, const char* data, int size)
     return true;
 }
 
-// True if a lobby connection's server holds the login server's key (GameLogin::server_key, as xiloader 3.0 holds them to
-// it); else reported. No key from the login: not checked.
-bool lobby_key_ok(const tls::Client& server, std::uint16_t port)
+// Compares a lobby or PlayOnline connection's key with the login server's (GameLogin::server_key). xiloader 3.0 refuses
+// another; VanaCore goes on, with a plain note on the console once and the keys in the log (a server whose xi_profile
+// made its own login.key, as vanadreams' did, is set up wrong, not an attack). No key from the login: not checked.
+void lobby_key_check(const tls::Client& server, std::uint16_t port)
 {
     if (g_login.server_key[0] == '\0')
-        return true;
+        return;
     const std::string key = server.server_key();
     if (key == g_login.server_key)
-        return true;
-    report(L"the lobby at %hs:%u isn't the login server: its key %hs isn't the login's %hs", g_server, port,
-           key.empty() ? "(none)" : key.c_str(), g_login.server_key);
-    return false;
+        return;
+    static std::atomic<int> logged{4};
+    if (logged.fetch_sub(1) > 0)
+        log::write(L"Game start: the server's port %u presents key %hs, not the login server's %hs (the server's TLS "
+                   L"listeners should share one login.key/login.cert); going on",
+                   port, key.empty() ? "(none)" : key.c_str(), g_login.server_key);
+    static std::atomic<bool> said{false};
+    if (!said.exchange(true))
+        write_console_line(GetStdHandle(STD_ERROR_HANDLE),
+                           L"VanaCore: Note: this server's certificates don't all match (a server setup detail). "
+                           L"Nothing for you to do: the game carries on as normal.",
+                           kConsoleYellow);
 }
 
 // --- The data link -----------------------------------------------------------------------------
@@ -57,10 +66,7 @@ bool data_connect(const in_addr& server)
             report(L"couldn't connect to the lobby at %hs:%u over TLS: %ls", g_server, g_login.data_port, error.c_str());
             return false;
         }
-        if (!lobby_key_ok(*g_data_tls, g_login.data_port)) {
-            g_data_tls.reset();
-            return false;
-        }
+        lobby_key_check(*g_data_tls, g_login.data_port);
         g_data_tls->set_timeout(0); // the server asks when the player picks a character: no time limit
         return true;
     }
@@ -202,7 +208,8 @@ DWORD WINAPI view_relay_client(void* parameter)
         tls::connect(g_login.server_address, g_login.view_port, g_server_host, kLobbyTimeoutMs, error);
     if (server == nullptr) {
         report(L"couldn't reach the lobby's view port %hs:%u over TLS: %ls", g_server, g_login.view_port, error.c_str());
-    } else if (lobby_key_ok(*server, g_login.view_port)) {
+    } else {
+        lobby_key_check(*server, g_login.view_port);
         server->set_timeout(0);
         static std::atomic<bool> logged{false};
         if (!logged.exchange(true))

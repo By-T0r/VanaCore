@@ -431,7 +431,7 @@ End log_in(Options& options, Result& result)
 
 namespace {
 
-// A lobby port reached (over TLS, held to the login server's key, when `tls`); said
+// A lobby port reached (over TLS when `tls`, its key compared with the login server's: another is a note); said
 bool lobby_port(const Options& options, std::uint16_t port, bool tls, const std::string& key, const wchar_t* name)
 {
     const std::wstring where = options.server.host + L":" + std::to_wstring(port);
@@ -445,9 +445,11 @@ bool lobby_port(const Options& options, std::uint16_t port, bool tls, const std:
         }
         const std::string presented = client->server_key();
         if (presented != key) {
-            out::say(stderr, std::wstring(name) + L" " + where + L": its key, " + ascii(presented) +
-                                 L", isn't the login server's: the game's lobby would refuse it.", out::kRed);
-            return false;
+            out::say(stdout, std::wstring(name) + L" " + where + L": reached over TLS, but its key, " + ascii(presented) +
+                                 L", isn't the login server's (the server's TLS listeners should share one "
+                                 L"login.key and login.cert). The game goes on; xiloader 3.0 would refuse it.",
+                     out::kYellow);
+            return true;
         }
         out::say(stdout, std::wstring(name) + L" " + where + L": reached over TLS, with the login server's key.", out::kGrey);
         return true;

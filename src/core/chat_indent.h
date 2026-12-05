@@ -5,10 +5,13 @@
 // Where the stamp of ours a line starts with is: its first letter (past the colour codes before it) in `start`, and the end
 // returned (past its ']', ')' or '-'); null for a line with none. The game hands a system line it was given back to its add-line
 // method (mode 190 copies for its other logs), by then with the stamp on; those aren't stamped again (has_stamp).
+// A code is two bytes: 1E (a colour) or 1F and its byte, or 04 04, which the wrapper's copy of a line has in its place
+// (0x10128490 takes the codes out to a list of their own).
+bool code_at(const char* at) { return (at[0] == '\x1E' || at[0] == '\x1F' || at[0] == '\x04') && at[1] != '\0'; }
 const char* stamp_at(const char* text, const char** start)
 {
     const char* at = text;
-    while ((at[0] == '\x1E' || at[0] == '\x1F') && at[1] != '\0')
+    while (code_at(at))
         at += 2;
     if (start != nullptr)
         *start = at;
@@ -96,13 +99,13 @@ bool stamp_indent(const char* line, Indent& out)
     const char* end = line == nullptr ? nullptr : stamp_at(line, &start);
     if (end == nullptr)
         return false;
-    while ((end[0] == '\x1E' || end[0] == '\x1F') && end[1] != '\0' && end[2] == ' ')
+    while (code_at(end) && end[2] == ' ')
         end += 2; // (chat.timestamps.color's code back to the line's colour, before the space)
     if (*end == ' ')
         ++end;
     out.text[0] = '\x1E', out.text[1] = static_cast<char>(kHiddenColourId), out.length = 2, out.width = 0;
     for (const char* at = start; at < end; ++at) {
-        if (at[0] == '\x1E' || at[0] == '\x1F') {
+        if (code_at(at)) {
             ++at;
             continue;
         }

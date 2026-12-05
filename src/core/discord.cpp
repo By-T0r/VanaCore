@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "client.hpp" // retail
+#include "clients.hpp" // main_name: [characters] main
 #include "compat/ashita/host.hpp" // resource_string: the zones' and jobs' names, from the game's DATs
 #include "game.hpp"
 #include "json.hpp"
@@ -44,6 +45,8 @@ constexpr int kInvalidClient = 4000;     // the code of Discord's close for an a
 constexpr size_t kMaxText = 128;         // Discord's longest details and state
 // 0x00B's LogoutState for a zone change, and into a Mog House (1 is a logout: GP_GAME_LOGOUT_STATE)
 constexpr std::uint8_t kZoneChange = 2, kMyRoom = 3;
+// Of the games on this PC, Discord shows one: the best rank there is, and of a rank the game that claimed it first
+constexpr int kMain = 0, kCharacter = 1, kNoCharacter = 2; // the Main, another character, the character select
 
 // Discord's opcodes
 constexpr std::uint32_t kHandshake = 0, kFrame = 1, kClose = 2, kPing = 3, kPong = 4;
@@ -97,6 +100,9 @@ ULONGLONG g_last_send = 0;
 ULONGLONG g_next_try = 0;
 unsigned g_nonce = 0;
 std::vector<char> g_in;  // what Discord sent that isn't a whole frame yet
+HANDLE g_claim = nullptr; // this game's claim to its rank: a named event, there while this game holds it open
+int g_claimed = -1;       // the rank g_claim is for
+bool g_shown = true;      // this game's activity is the one shown (false: another game's is), for the log
 
 // ---- the game's side (its thread) ----------------------------------------------------------------------------------
 
@@ -226,6 +232,54 @@ std::string set_activity(const json::Value& activity)
 
 bool pipe_open() { return g_pipe != INVALID_HANDLE_VALUE; }
 
+// `game`'s rank: the Main ([characters] main in vanacore.ini, which every game on this PC sees) before any other
+// character, a character before a game at the character select
+int rank(const Game& game)
+{
+    if (!game.in_world)
+        return kNoCharacter;
+    const std::wstring main = clients::main_name();
+    wchar_t name[64] = {};
+    MultiByteToWideChar(932, 0, game.name.c_str(), -1, name, 63);
+    return !main.empty() && _wcsicmp(name, main.c_str()) == 0 ? kMain : kCharacter;
+}
+
+void release()
+{
+    if (g_claim != nullptr)
+        CloseHandle(g_claim);
+    g_claim = nullptr;
+    g_claimed = -1;
+}
+
+// True if this game's activity is the one Discord shows, of the games on this PC connected to Discord: none of a
+// better rank, and the first of its own. A rank is claimed by a named event, which is there only while the game that
+// made it lives and holds it: a game that ends, loses Discord or changes rank (the Main logs out) lets go, and within
+// a look or two (kListenMs) another game takes its place; the Main logging in takes it back the same way.
+bool shown(int rank)
+{
+    const auto name = [](int r) { return std::wstring(L"Local\\VanaCore.Discord.") + std::to_wstring(r); };
+    if (g_claimed != rank)
+        release();
+    if (g_claim == nullptr) {
+        const HANDLE claim = CreateEventW(nullptr, TRUE, FALSE, name(rank).c_str());
+        if (claim == nullptr)
+            return true; // no named events: every game shows its own, as before
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            CloseHandle(claim); // another game of this rank has it
+            return false;
+        }
+        g_claim = claim;
+        g_claimed = rank;
+    }
+    for (int better = 0; better < rank; ++better)
+        if (const HANDLE other = OpenEventW(SYNCHRONIZE, FALSE, name(better).c_str()); other != nullptr) {
+            CloseHandle(other); // this game's claim is kept: its turn comes back when the better one goes
+            return false;
+        }
+    return true;
+}
+
 bool send(std::uint32_t op, const std::string& json)
 {
     const auto length = static_cast<std::uint32_t>(json.size());
@@ -247,6 +301,7 @@ void disconnect()
     g_connected = false;
     g_sent.clear(); // a new connection starts with no activity
     g_in.clear();
+    release(); // another game's turn
 }
 
 // The first Discord pipe there is, and the handshake as kAppId. False if Discord isn't running.
@@ -401,8 +456,15 @@ DWORD step()
     // wakes this one
     if (!g_ready || !was_ready || !game.known)
         return kListenMs;
-    const json::Value now_activity = activity(game, settings.name);
-    std::string text = json::dump(now_activity);
+    // another game's character is the one shown (the Main's, or the game that came first): none from this one
+    const bool mine = shown(rank(game));
+    if (mine != g_shown) {
+        g_shown = mine;
+        log::write(mine ? L"Discord: this game's character is the one shown again"
+                        : L"Discord: another game's character is the one shown (the Main, else the first): none from this game");
+    }
+    const json::Value now_activity = mine ? activity(game, settings.name) : json::Value(); // null clears it
+    std::string text = mine ? json::dump(now_activity) : std::string();
     if (text == g_sent)
         return kListenMs;
     if (g_last_send != 0 && now - g_last_send < kMinSendMs)

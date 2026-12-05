@@ -221,6 +221,7 @@ int __cdecl centred_text_hook(int x, int y, const char* text, std::uint32_t colo
     const bool mark = (centred & 0xFF) != 0; // (the game reads the byte alone)
     if (mark)
         vanacore_gfx_text_centred(1, static_cast<float>(static_cast<short>(x))); // (the game reads x as a short)
+    const chattext::Aligned aligned(mark ? listtext::Align::Centre : listtext::Align::Left); // (the menus' text drawn whole)
     const int result = g_centred_text(x, y, text, colour, sx, sy, centred);
     if (mark)
         vanacore_gfx_text_centred(0, 0.0f);
@@ -237,6 +238,7 @@ int __cdecl right_text_hook(int x, int y, const char* text, std::uint32_t colour
         listtext::keep_party_number(static_cast<short>(x), static_cast<short>(y), text, colour))
         return static_cast<short>(x);
     vanacore_gfx_text_right(1);
+    const chattext::Aligned aligned(listtext::Align::Right); // (the menus' text drawn whole: chattext.cpp)
     const int result = g_right_text(x, y, text, colour, flag, sx, sy);
     vanacore_gfx_text_right(0);
     return result;

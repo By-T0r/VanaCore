@@ -788,6 +788,9 @@ void vanacore_gfx_label_word(int what, int shadow, uint32_t code, const float* b
  * Gives the one it was (with its VANA_TEXT_LISTS), to put back after. */
 #define VANA_TEXT_LISTS 0x100
 int vanacore_gfx_text_area(int area);
+/* The area a letter of the font sheet drawn now (outside the chat rows) is in: the window's (VANA_FONT_LISTS for a window given Menu
+ * Lists), VANA_FONT_MENUS for any other. chattext.cpp takes the letters of the areas it draws whole by it. */
+int vanacore_gfx_text_area_now(void);
 /* Around the game's drawing of chat rows (1 before, 0 after; nested): their glyphs are the ones vanacore_gfx_set_chat_font takes
  * and chat.shadow shadows, wherever they are (the chat windows', the chat log maximized's). */
 void vanacore_gfx_chat_drawing(int on);

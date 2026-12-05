@@ -263,6 +263,7 @@ void d3d8_addon_scene(int on);
 void d3d8_chat_font_debug(int on);
 void d3d8_chat_font_report(char* text, unsigned size);
 int d3d8_text_area(int area);
+int d3d8_text_area_now(void);
 struct VanaTipPart;
 void d3d8_set_tip_parts(const struct VanaTipPart* parts);
 float d3d8_tips_extra(void);

@@ -356,6 +356,8 @@ int d3d8_text_area(int area)
     return was;
 }
 
+int d3d8_text_area_now(void) { return g_cl.on ? VANA_FONT_INPUT : cf_area(); } /* (as cf_what has it: the chat line's picture's letters its own) */
+
 /* XYZRHW vertices with texture coordinates, in the draw's own memory (not a buffer), at least `n` of them, their stride at
  * most `most`: the positions' and coordinates' offsets in a vertex */
 static int cf_vertices(const GfxDraw* d, uint32_t n, uint32_t most, uint32_t* pos, uint32_t* tc)

@@ -1,6 +1,14 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.35
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.36
+
+### Changed
+- True Font: the party list's and the alliance lists' names and numbers are whole text
+- /vana toggle <name> [on|off]: a Toggles chip from a bind or a macro
+- Settling snow: a cloudy day's snow falls and lies outdoors only
+- Discord: with several games open the Main is the one shown
+
+## 0.9.35
 
 ### Changed
 - Settling snow: snow falls wherever the snow lies

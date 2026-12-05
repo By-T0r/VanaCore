@@ -2702,10 +2702,110 @@ function windower.get_dir(path)
     return vana.fs.list(remap_read(path)) or {}
 end
 
--- Wildcard match: * any run of characters, ? any one.
-function windower.wc_match(text, pattern)
-    local lua_pattern = '^' .. tostring(pattern):gsub('[%^%$%(%)%%%.%[%]%+%-]', '%%%0'):gsub('%*', '.*'):gsub('%?', '.') .. '$'
-    return tostring(text):match(lua_pattern) ~= nil
+-- Wildcard match, as Windower's (LuaCore 0x100018F0, its comparison 0x10001710): the whole text against the pattern,
+-- letters a to z in either case (itemizer asks for 'mercury' against the item's 'Mercury'). In the pattern: * any run
+-- of characters, ? any one, [a-z] one in that range, [?3] that many of any, \ before one of those for the character
+-- itself, and | between patterns of which any may match.
+do
+    local WC_UPPER = {}
+    for byte = 97, 122 do
+        WC_UPPER[string.char(byte)] = string.char(byte - 32)
+    end
+
+    -- A byte as the signed char the game's code compares ranges by
+    local function wc_signed(byte)
+        return byte >= 128 and byte - 256 or byte
+    end
+
+    -- One pattern from position p against the text from position t. `escaped`: the character at p follows a \.
+    local function wc_compare(pattern, p, text, t, escaped)
+        local pattern_end, text_end = #pattern, #text
+        if p > pattern_end then
+            return t > text_end
+        end
+        if t > text_end then
+            return false -- no text: nothing but no pattern matches it, not even *
+        end
+        while p <= pattern_end do
+            local c = pattern:byte(p)
+            if t > text_end then
+                return c == 42 and p == pattern_end -- the text is over: a last * is all that may be left
+            end
+            local h = text:byte(t)
+            local literal = true
+            if not escaped then
+                if c == 63 then -- ?
+                    p, t, literal = p + 1, t + 1, false
+                elseif c == 92 then -- \
+                    escaped, p, literal = true, p + 1, false
+                elseif c == 42 then -- *: the rest of the pattern at each place its first character is found
+                    if p == pattern_end then
+                        return true
+                    end
+                    local rest, rest_escaped = p + 1, false
+                    if pattern:byte(rest) == 92 then
+                        rest, rest_escaped = rest + 1, true
+                    end
+                    local first = pattern:sub(rest, rest)
+                    while true do
+                        if first ~= '?' then
+                            t = first ~= '' and text:find(first, t, true) or nil
+                        end
+                        if t == nil or t > text_end then
+                            return false
+                        end
+                        if wc_compare(pattern, rest, text, t, rest_escaped) then
+                            return true
+                        end
+                        t = t + 1
+                    end
+                elseif c == 91 then -- [
+                    local left = pattern_end - p + 1
+                    if left >= 4 and pattern:byte(p + 3) == 93 and pattern:byte(p + 1) == 63 then
+                        local count = (pattern:byte(p + 2) - 48) % 256
+                        if count > text_end - t + 1 then
+                            return true -- (as Windower: more than the text has left matches)
+                        end
+                        p, t, literal = p + 4, t + count, false
+                    elseif left >= 5 and pattern:byte(p + 4) == 93 and pattern:byte(p + 2) == 45 then
+                        local value = wc_signed(h)
+                        if value < wc_signed(pattern:byte(p + 1)) or value > wc_signed(pattern:byte(p + 3)) then
+                            return false
+                        end
+                        p, t, literal = p + 5, t + 1, false
+                    end
+                end
+            end
+            if literal then
+                escaped = false
+                if c ~= h then
+                    return false
+                end
+                p, t = p + 1, t + 1
+            end
+        end
+        return t > text_end
+    end
+
+    function windower.wc_match(text, pattern)
+        text = tostring(text):gsub('[a-z]', WC_UPPER)
+        pattern = tostring(pattern):gsub('[a-z]', WC_UPPER)
+        local from = 1
+        while true do
+            -- the next | that no \ stands before
+            local bar = pattern:find('|', from, true)
+            while bar ~= nil and bar > 1 and pattern:byte(bar - 1) == 92 do
+                bar = pattern:find('|', bar + 1, true)
+            end
+            if wc_compare(pattern:sub(from, bar and bar - 1 or -1), 1, text, 1, false) then
+                return true
+            end
+            if bar == nil then
+                return false
+            end
+            from = bar + 1
+        end
+    end
 end
 
 windower.to_shift_jis = vana.encoding.to_shift_jis

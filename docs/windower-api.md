@@ -86,7 +86,7 @@ VanaCore's column: **yes** it does the real thing, **stub** it is there and does
 | `take_focus()` | yes | `vana.clients.front` on this game's own process |
 | `to_shift_jis(text)` | yes | |
 | `unregister_event(...)` | yes | |
-| `wc_match(text, pattern)` | yes | |
+| `wc_match(text, pattern)` | yes | see [Findings](#wc_match) |
 
 Also `windower.ffxi_path`, `pol_path`, `windower_path`, `addon_path`, and `_addon`. `windower.text.*`,
 `windower.prim.*`, `windower.packets.*`, `windower.regex.*`, `windower.console.*`, `windower.chat.*` and
@@ -280,6 +280,19 @@ the identity.
 Note that `InfoReplacer` calls this as `windower.ffxi.get_camera().camera_x` — a table that is on `windower.`, and
 fields Windower's camera table never had. It is broken on Windower too. VanaCore aliases the function onto
 `windower.ffxi` so the addon reads nil instead of raising, but does not invent the fields.
+
+### `wc_match`
+
+LuaCore `0x10079EE0` hands the text and the pattern to `0x100018F0`, which splits the pattern at each `|` (not one
+after a `\`), puts the text and each part in capitals (the bytes `a` to `z` only) and compares them with
+`0x10001710` until one matches. In a part: `*` any run of characters, `?` any one, `[a-z]` one in that range,
+`[?3]` that many of any, and `\` before one of those for the character itself. The whole text has to match.
+
+So it **ignores case**, and addons count on it: itemizer lowers what was typed and asks for `mercury` against the
+item's `Mercury`. VanaCore's compared case exactly until 5 December 2026, and itemizer answered `Unknown item` for
+every item whose name or log name has a capital (`//get mercury`, `//put genbu scrap sack`); only all-lowercase
+log names (`hi-potion`) were found. It follows the binary now, its oddities included: an empty text matches only an
+empty pattern (not `*`), and after a `*` the next character is searched for as it is, so `**` finds nothing.
 
 ### How an added packet is sent
 

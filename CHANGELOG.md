@@ -1,6 +1,17 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.36
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.37
+
+### New
+- Windower: an added outgoing packet takes the buffer's own sequence number
+
+### Changed
+- Login: a server that takes only TLS 1.3 can be logged in to (Windows 11)
+- True Font: the chat log's rows are whole text
+- Hide your party's trusts (hide.owntrusts)
+- Settling snow: Mass Grass lies low and white in it; patchy snow under trees
+
+## 0.9.36
 
 ### Changed
 - True Font: the party list's and the alliance lists' names and numbers are whole text

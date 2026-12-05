@@ -297,65 +297,13 @@ std::string timestamp()
     return stamp + " ";
 }
 
-// Whether the line starts with a stamp of ours already. The game hands a system line it was given back to its add-line method
-// (mode 190 copies for its other logs), by then with the stamp on; those aren't stamped again.
-bool has_stamp(const char* text)
-{
-    const char* at = text;
-    while ((at[0] == '\x1E' || at[0] == '\x1F') && at[1] != '\0')
-        at += 2;
-    const auto digits = [&](int least, int most) {
-        int count = 0;
-        while (count < most && at[count] >= '0' && at[count] <= '9')
-            ++count;
-        if (count < least)
-            return false;
-        at += count;
-        return true;
-    };
-    if (g_stamp_style != 2 && *at++ != (g_stamp_style == 1 ? '(' : '['))
-        return false;
-    if (!digits(1, 2) || *at++ != ':' || !digits(2, 2))
-        return false;
-    if (*at == ':' && (++at, !digits(2, 2)))
-        return false;
-    if (*at == ' ' && (at[1] == 'a' || at[1] == 'A' || at[1] == 'p' || at[1] == 'P'))
-        ++at;
-    if ((at[0] == 'a' || at[0] == 'A' || at[0] == 'p' || at[0] == 'P') && (at[1] == 'm' || at[1] == 'M'))
-        at += 2;
-    return g_stamp_style == 1 ? *at == ')' : g_stamp_style == 2 ? at[0] == ' ' && at[1] == '-' : *at == ']';
-}
+#include "chat_indent.h" // has_stamp, stamp_at, colour_hook, indent_hook, row_getter_hook (chat.timestamps.indent)
 ULONGLONG g_chatlog_checked = 0;
 std::string g_chatlog_name;
 std::wstring g_chatlog_path;
 FILE* g_chatlog_file = nullptr;
 
 #include "chat_lineheight.h" // kLineHeightDefault, g_line_sites, g_height_site, g_expand_site, apply_line_height: row spacing
-
-using ColourLookup = std::uint32_t(__cdecl*)(int id);
-ColourLookup g_colour_lookup = nullptr; // the game's own: the colour (four bytes) of text colour code `id`
-
-std::uint32_t __cdecl colour_hook(int id)
-{
-    if ((id & 0xFFFF) == kStampColourId)
-        return g_stamp_abgr;
-    return g_colour_lookup(id);
-}
-
-// chat.noindent: the hanging indent on the second line of a wrapped message isn't in the line's flags. The add-line method
-// (0x10127740) asks a table of message modes (0x1036c890: say, shout, tell, party, linkshell, system... the ones marked 1)
-// whether the mode indents, and hands that to the wrapper (0x10129f60, wrap mode 1: later lines get the indent string
-// 0x1036d128 and a narrower width). While add_line runs, that answer is no.
-using IndentLookup = std::uint32_t(__cdecl*)(std::uint32_t mode);
-IndentLookup g_indent_lookup = nullptr; // the game's own (also asked elsewhere, by 0x101361b0, which is left alone)
-int g_in_add_line = 0;                  // add_line is running: the game's add-line method is below us
-
-std::uint32_t __cdecl indent_hook(std::uint32_t mode)
-{
-    if (g_no_indent && g_in_add_line > 0)
-        return 0;
-    return g_indent_lookup(mode);
-}
 
 // [client] menu.rows: how many options an NPC's selection menu shows at once (the game's is 3). FFXiMain's event choice
 // window (open 0x1014cb60, draw 0x1014cf70, cursor 0x1014ce40, keys 0x1014d1a0/0x1014d2a0) has the 3 in eight
@@ -1900,7 +1848,7 @@ void chatlog_refresh()
         const int shadow = static_cast<int>(GetPrivateProfileIntW(L"client", L"chat.shadow.opacity", 80, g_chatlog_ini.c_str()));
         g_chat_shadow_opacity = (shadow < 0 ? 0 : shadow > 100 ? 100 : shadow) / 100.0f;
     }
-    g_no_indent = !g_chatlog_ini.empty() && GetPrivateProfileIntW(L"client", L"chat.noindent", 0, g_chatlog_ini.c_str()) != 0;
+    read_indents(); // (chat.noindent, chat.timestamps.indent)
     const int history = g_chatlog_ini.empty() ? kHistoryDefault
                                               : static_cast<int>(GetPrivateProfileIntW(L"client", L"chat.history", kHistoryDefault, g_chatlog_ini.c_str()));
     g_history_limit = history < kHistoryRetail ? kHistoryRetail : history > kHistoryMax ? kHistoryMax : history;
@@ -2501,9 +2449,7 @@ void install()
     if (colours == 0 || !imports::detour(reinterpret_cast<ColourLookup>(colours), 9, &colour_hook, g_colour_lookup))
         log::write(L"Chat: FFXI's text colours weren't found in FFXiMain.dll: [client] chat.timestamps.color does nothing");
 
-    const std::uintptr_t indent = scan::find(game, "A1 ?? ?? ?? ?? 33 C9 66 85 C0 74 ?? 8B 54 24 04 81 E2 FF 00 00 00 0F BF C0 3B C2");
-    if (indent == 0 || !imports::detour(reinterpret_cast<IndentLookup>(indent), 7, &indent_hook, g_indent_lookup))
-        log::write(L"Chat: FFXI's wrapped line indent wasn't found in FFXiMain.dll: [client] chat.noindent does nothing");
+    install_indents(game);
 
     const std::uintptr_t draw_chat = scan::find(game, "83 EC 0C A1 ?? ?? ?? ?? 89 4C 24 00 53 55 8A 48 08 56 84 C9 57");
     if (draw_chat != 0)

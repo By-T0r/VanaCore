@@ -7876,6 +7876,59 @@ function layers.put_back(items)
     vana.config.set('vana', 'layers.kept', nil)
 end
 
+-- /vana toggle <name> [on|off]: one of the Toggles' chips switched from the chat line, a bind or a macro, as a click on
+-- it does (alone it flips; on or off sets it). The name is the chip's, in any case, with or without its spaces
+-- (shadows, godrays, "mass grass"), or the start of it when only one chip starts so. Alone, the names. `quiet` (a bind's
+-- or a script's line): nothing said when it worked, as /fillmode.
+function layers.command(words, quiet)
+    local items = {}
+    for _, row in ipairs(tab_named('graphics').rows()) do
+        if row.kind == 'layers' then
+            items = row.items
+        end
+    end
+    local function plain(text) return (text:lower():gsub('[^%w]', '')) end
+    local last = (words[#words] or ''):lower()
+    local want = nil
+    if #words > 3 and (last == 'on' or last == 'off' or last == '1' or last == '0') then
+        want = last == 'on' or last == '1'
+        words[#words] = nil
+    end
+    local name = plain(table.concat(words, ' ', 3))
+    local found, starts = nil, {}
+    for _, item in ipairs(items) do
+        local label = plain(item.label)
+        if label == name then
+            found = item
+        elseif name ~= '' and label:sub(1, #name) == name then
+            starts[#starts + 1] = item
+        end
+    end
+    found = found or (#starts == 1 and starts[1]) or nil
+    if found == nil then
+        local names = {}
+        for _, item in ipairs(#starts > 1 and starts or items) do
+            names[#names + 1] = plain(item.label)
+        end
+        print((name == '' and 'VanaCore: /vana toggle <name> [on|off] switches one of: '
+            or 'VanaCore: /vana toggle ' .. name .. (#starts > 1 and ' could be: ' or ' isn\'t one of: '))
+            .. table.concat(names, ', ') .. '.')
+        return
+    end
+    local why = found.why()
+    if why ~= nil then
+        print('VanaCore: ' .. found.label .. ' can\'t be switched. ' .. why)
+        return
+    end
+    if want == nil then
+        want = not found.get()
+    end
+    layers.switch({ found }, function () return want end)
+    if not quiet then
+        print('VanaCore: ' .. found.label .. (want and ' on.' or ' off.'))
+    end
+end
+
 -- Client > Developer > Reset all settings: every tab's settings back to their defaults, as each tab's reset puts them;
 -- not addon windows' places (the Addons tab's Layout page, config\layout.json)
 function M.reset_all()

@@ -11,6 +11,7 @@ In game (//vana works the same):
   /vana scale 2           makes it twice its usual size (1 puts it back; 0.5 to 3, or 50% to 300%)
   /vana layout            the Addons page's Layout: addons' windows on screen
   /vana toggles           the Graphics page's Toggles: each effect switched on and off, one at a time (/vana layers too)
+  /vana toggle shadows    switches one of them from the chat, a bind or a macro (on or off after it sets it; alone, the names)
   /vana gamepad           the Client page's Gamepads (/gamepad too)
   /vana pivot             the Pivot page: the DAT overlays (/pivot too)
   /vana hud               the HUD page: the grid and the HUD presets
@@ -6288,6 +6289,7 @@ local function print_commands(command, unknown)
         { ' <page>', 'open it on ' .. table.concat(ids, ', ') },
         { ' layout', 'move addons\' windows on screen' },
         { ' toggles', 'switch each effect on and off, one at a time' },
+        { ' toggle <name> [on|off]', 'switch one from a bind or macro (toggle shadows)' },
         { ' gamepad', 'the gamepads (or /gamepad)' },
         { ' pivot', 'the DAT overlays (or /pivot)' },
         { ' hud', 'the HUD page: grid and presets (/hud [element]: the HUD Manager)' },
@@ -6511,6 +6513,8 @@ vana.events.on('command', function (e)
         open(page_named('addons'))
     elseif what == 'fps' then
         M.fps_command(words)
+    elseif what == 'toggle' then -- /vana toggle <name> [on|off]: a Toggles chip from the chat, a bind or a macro
+        M.layers.command(words, e.injected)
     elseif what == 'statsdump' then -- the Equipment window's stats, each step, into the log (equipstats_dump.h)
         local n = vana.gameui.stats_dump ~= nil and vana.gameui.stats_dump() or nil
         print(n == nil and 'VanaCore: statsdump needs a newer VanaCore.Core.dll.'

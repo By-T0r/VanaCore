@@ -63,6 +63,10 @@ float vanacore_gfx_seek_reach(float* stretch);
  * takes it), at most max_mb MB (0: 40), until a call with a null path closes it. 1 when it started: Direct3D 12 alone */
 int vanacore_gfx_sun_record(const char* path, unsigned max_mb);
 void vanacore_gfx_seek(uint32_t piece);
+/* Extended trees (core/tall_trees.cpp): while on, the game's draws give only the triangles of the band of a mesh's own y from
+ * y_lo to y_hi (y counts down) - a giant tree's copy, drawn higher. forget: the bands made let go, at a zone change */
+void vanacore_gfx_tall(int on, float y_lo, float y_hi);
+void vanacore_gfx_tall_forget(void);
 /* The game begins drawing its zone (1) and has drawn it (0): FFXiMain's zone draw, hooked by core/zonebatch.cpp. Between them,
  * with [graphics.effects] batch on, Direct3D 12 sends the zone's draws of one mesh together (gfx_batch) */
 void vanacore_gfx_batch(int open);

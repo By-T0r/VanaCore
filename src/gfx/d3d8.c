@@ -2206,12 +2206,14 @@ static void IDirect3DDevice8_ValidateDevice(Guest* g)
 /* --- IDirect3DDevice8: drawing ----------------------------------------------------------------------------- */
 static void draw(uint32_t prim, uint32_t count, uint32_t start, uint32_t indices, uint32_t index_size, uint32_t up_data,
     uint32_t up_stride);
+#include "d3d8_tall.h" /* tall_draw: [graphics] trees.extend, a giant tree's copies drawn as the band of its trunk */
 
 /* DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount) */
 static void IDirect3DDevice8_DrawPrimitive(Guest* g)
 {
     g_cap_esp = g->esp;
-    draw(ARG(1), ARG(3), ARG(2), 0, 0, 0, 0);
+    if (!g_tall.on) /* (a tree's copy draws its band's indices alone) */
+        draw(ARG(1), ARG(3), ARG(2), 0, 0, 0, 0);
     RET(D3D_OK, 4);
 }
 
@@ -2221,7 +2223,9 @@ static void IDirect3DDevice8_DrawIndexedPrimitive(Guest* g)
 {
     g_cap_esp = g->esp;
     const Obj* ib = obj(g_dev.cur.ib);
-    if (ib && ib->mem)
+    if (tall_draw(ARG(1), ARG(5), ARG(4)))
+        ;
+    else if (ib && ib->mem)
     {
         uint32_t isize = ib->format == FMT_INDEX32 ? 4 : 2;
         draw(ARG(1), ARG(5), 0, ib->mem + ARG(4) * isize, isize, 0, 0);
@@ -2362,7 +2366,8 @@ static void IDirect3DDevice8_DrawPrimitiveUP(Guest* g)
     }
     else if (t0 && ARG(1) == 5 && ARG(2) == 2 && ARG(4) == 28 && g_dev.cur.vs == 0x144)
         data = inset_quad(data, t0);
-    draw(ARG(1), ARG(2), 0, 0, 0, data, ARG(4));
+    if (!g_tall.on)
+        draw(ARG(1), ARG(2), 0, 0, 0, data, ARG(4));
     bind(&g_dev.cur.stream[0], 0);
     g_dev.cur.stride[0] = 0;
     RET(D3D_OK, 5);
@@ -2373,7 +2378,8 @@ static void IDirect3DDevice8_DrawPrimitiveUP(Guest* g)
 static void IDirect3DDevice8_DrawIndexedPrimitiveUP(Guest* g)
 {
     g_cap_esp = g->esp;
-    draw(ARG(1), ARG(4), 0, ARG(5), ARG(6) == FMT_INDEX32 ? 4 : 2, ARG(7), ARG(8));
+    if (!g_tall.on)
+        draw(ARG(1), ARG(4), 0, ARG(5), ARG(6) == FMT_INDEX32 ? 4 : 2, ARG(7), ARG(8));
     bind(&g_dev.cur.stream[0], 0);
     g_dev.cur.stride[0] = 0;
     bind(&g_dev.cur.ib, 0);

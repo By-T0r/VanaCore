@@ -33,6 +33,7 @@
 #include "crowd.hpp"
 #include "damagetext.hpp"
 #include "casters.hpp"
+#include "tall_trees.hpp"
 #include "zonebatch.hpp"
 #include "dats.hpp"
 #include "distance.hpp"
@@ -1204,6 +1205,9 @@ void apply_live(When when)
         g_collision_show = show;
         vanacore_gfx_show_collision(show ? 1 : 0); // (the collision is read for the rain's shelter too: drawn only while shown)
     }
+    // [graphics] trees.extend=0 (on): the giant trees a zone cuts off where its fog hid them (the Sanctuary of Zi'Tah's cedars)
+    // drawn as they were, not going on up (tall_trees.cpp)
+    tall_trees::set_on(flag(L"trees.extend", true));
     read_water(when); // [graphics] water*: VanaCore's water (graphics_water.h)
     read_rain(when);  // [graphics] rain*: the characters wet in the rain (graphics_rain.h)
     if (when == When::Device) {

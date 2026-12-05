@@ -190,6 +190,7 @@ exit /b 0</Command>
     <ClCompile Include="dat_textures.cpp" />
     <ClCompile Include="bumpmap.cpp" />
     <ClCompile Include="casters.cpp" />
+    <ClCompile Include="tall_trees.cpp" />
     <ClCompile Include="distance.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="framerate.cpp" />
@@ -478,6 +479,7 @@ exit /b 0</Command>
     <ClInclude Include="dat_textures.hpp" />
     <ClInclude Include="bumpmap.hpp" />
     <ClInclude Include="casters.hpp" />
+    <ClInclude Include="tall_trees.hpp" />
     <ClInclude Include="distance.hpp" />
     <ClInclude Include="framerate.hpp" />
     <ClInclude Include="frametime.hpp" />

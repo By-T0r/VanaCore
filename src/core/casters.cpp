@@ -13,6 +13,7 @@
 #include "imports.hpp"
 #include "log.hpp"
 #include "scan.hpp"
+#include "tall_trees.hpp"
 
 namespace vanacore::casters {
 namespace {
@@ -280,11 +281,14 @@ void __stdcall seek(std::uintptr_t renderer, std::uintptr_t walked, std::uintptr
     const int count = s >= 0 ? read<int>(slot + kSlotChunkCount) : 0;
     if (chunks == 0 || count <= 0)
         return;
+    const bool moving = read<int>(slot + kSlotKind) == 3 && read<int>(renderer + kMoving) != 0;
+    if (!moving) // the giant trees drawn taller, through the camera (tall_trees.cpp), before the pass moves its eye
+        tall_trees::slot_drawn(renderer, lights, chunks, count, g_render[read<int>(renderer + kRenderMode) == 2 ? 1 : 0]);
     Slot& sl = slot_for(s, chunks, count);
     ++g_calls[s];
     float stretch = 0.0f;
     const float reach = g_faulted ? 0.0f : vanacore_gfx_seek_reach(&stretch);
-    if (reach <= 0.0f || (read<int>(slot + kSlotKind) == 3 && read<int>(renderer + kMoving) != 0))
+    if (reach <= 0.0f || moving)
         return;
     const float* at = g_focus_known ? g_focus : reinterpret_cast<const float*>(renderer + kCameraEye);
     const int drawn = seek_slot(sl, renderer, lights, at, reach, stretch);
@@ -386,7 +390,7 @@ void update(float x, float y, float z, bool known)
         }
         g_calls[s] = 0;
     }
-    if (!g_searched && vanacore_gfx_seek_reach(nullptr) > 0.0f)
+    if (!g_searched && (vanacore_gfx_seek_reach(nullptr) > 0.0f || tall_trees::wanted())) // (the giant trees use its hook too)
         install();
 }
 

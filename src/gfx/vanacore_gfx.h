@@ -417,6 +417,9 @@ typedef struct VanaRain
 void vanacore_gfx_set_rain(const VanaRain* settings);
 /* the weather (0x057's id) each frame, and whether a packet has given one yet */
 void vanacore_gfx_set_weather(unsigned weather, int known);
+/* [client] title.snow: the title screen or the character select is up (titlesnow.cpp), each frame: the settling snow lies
+ * whole on its scene at once, whatever the weather, and is gone at once when it goes (d3d8_snowfall.h) */
+void vanacore_gfx_set_title_snow(int on);
 /* the weathers the zone's model DAT has (zoneweather: bit n for 0x057's weather n, rain and squall only where their folder
  * carries rain; bit 31 set once read, 0 not known), each frame: VanaCore's rain, in the server's rain as in thunder weather
  * (rain.thunder), falls only where the zone has rain or squall of its own */

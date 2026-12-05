@@ -74,6 +74,9 @@ struct Window {
 // The windows up, as the menu manager lists them, by name ("menuwind")
 std::vector<std::string> names();
 
+// The rectangles of the windows up (not closing), as the menu manager lists them: no draws kept (title.snow's)
+std::vector<Rect> rects();
+
 // The first window up whose layout is `name` ("menuwind"; "menu    menuwind" too), read; false when none is up. Asking for a
 // window has its draws kept for a few seconds (lines, pictures): the first read of one shows what its next draw has.
 bool read(const std::string& name, Window& out);

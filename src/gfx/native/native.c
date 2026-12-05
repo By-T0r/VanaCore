@@ -828,6 +828,7 @@ void vanacore_gfx_set_rain(const VanaRain* in)
     d3d8_set_rain(&s);
 }
 void vanacore_gfx_set_weather(unsigned weather, int known) { d3d8_set_weather(weather, known); }
+void vanacore_gfx_set_title_snow(int on) { d3d8_set_title_snow(on); }
 void vanacore_gfx_set_zone_weathers(uint32_t mask) { d3d8_set_zone_weathers(mask); }
 void vanacore_gfx_set_weather_fx(const VanaWeather* in)
 {

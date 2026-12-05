@@ -594,6 +594,23 @@ std::vector<std::string> names()
     return out;
 }
 
+std::vector<Rect> rects()
+{
+    std::vector<Rect> out;
+    search();
+    if (g_manager == nullptr)
+        return out;
+    const char* windows[kMostNodes];
+    const char* current = nullptr;
+    const int n = read_list(windows, kMostNodes, current);
+    for (int i = 0; i < n; ++i) {
+        RawWindow w{};
+        if (read_window(windows[i], w) && w.state != kClosing)
+            out.push_back({w.rect[0], w.rect[1], w.rect[2], w.rect[3]});
+    }
+    return out;
+}
+
 bool read(const std::string& name, Window& out)
 {
     const Name want = layout_name(name);

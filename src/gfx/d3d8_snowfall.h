@@ -14,7 +14,9 @@
  *     moment: each of the entities near the player (g_chars) is followed from frame to frame by where it stands, and the
  *     GFX_SNOW_ENTS nearest the camera handed over with their own; the rest have the common one. A coat that only follows the
  *     facing would come and go on an arm as it swings;
- *   - weather.snow.cover and weather.snow.chars (0 none to 1) how far each builds at most.
+ *   - weather.snow.cover and weather.snow.chars (0 none to 1) how far each builds at most;
+ *   - at the title screen and the character select ([client] title.snow, d3d8_set_title_snow) it lies whole on their scene
+ *     from the first frame, whatever the weather and weather.snow.settle, and is gone the frame they go.
  * d3d8.c includes this after d3d8_weather.h (its settings, its kinds, the rain's zone and shelter) and calls snowfall_pass
  * after weather_pass. It is no file of its own. */
 #pragma once
@@ -23,6 +25,12 @@ static float g_sf_world, g_sf_chars; /* how far the snow has built, 0 none to 1:
 static uint64_t g_sf_last_ns;
 static int g_sf_zone = -1;
 static float g_sf_since; /* seconds in this zone */
+static int g_sf_title, g_sf_title_was; /* the title screen's scene is up (d3d8_set_title_snow), and was last tick */
+
+void d3d8_set_title_snow(int on)
+{
+    g_sf_title = on != 0;
+}
 
 #define SF_HERE 30.0f /* seconds in a zone within which snow found there lies already (10 missed a preview read from the settings file 11 s in, 2026-12-04) */
 #define SF_SHAKE 1.2f /* seconds a moving character takes to shed its snow */
@@ -174,6 +182,16 @@ static void sf_tick(void)
         if (g_sf_world > 0.0f)
             SF_NOTE("put to none from %.2f: zone %d left for %d\n", g_sf_world, g_sf_zone, g_rain_zone);
         g_sf_zone = g_rain_zone, g_sf_since = 0.0f, g_sf_world = g_sf_chars = 0.0f, g_sf_nchar = 0, g_sf_said = -1;
+    }
+    /* the title screen's scene: whole at once, every character on it too; none the moment it goes (a login, not a thaw) */
+    if (g_sf_title || g_sf_title_was)
+    {
+        g_sf_title_was = g_sf_title;
+        g_sf_world = g_sf_chars = g_sf_title ? 1.0f : 0.0f;
+        sf_chars_tick(0.0f, 0.0f);
+        for (int i = 0; i < g_sf_nchar; ++i)
+            g_sf_char[i].amt = g_sf_chars;
+        return;
     }
     if (!g_wx_set.settle)
     {

@@ -3187,6 +3187,7 @@ TIPS.rows = {
     ['addons.delay.login'] ='Waits until a character is in the world before loading addons. Plugins always load at start.',
     ['client.autologin'] = 'Accepts the terms, picks Select Character, then the character below and Yes. Once per game start. Hold Shift at the title screen to stop it.',
     ['client.autologin.character'] = 'Which character in the list Auto Login plays: 1 is the first.',
+    ['client.title.snow'] = 'Snow falling over the title screen and the character select, behind the menus, and lying on the ground (DirectX 12).',
     ['vana.scale'] = 'How big this window is. /vana scale 2 in the chat does it too.',
     ['vana.hud.grid'] = 'While this page (not its Presets) or the HUD Manager is open, a grid over the whole game screen to line the windows up by, laid out from the screen\'s centre, which two 3-pixel lines mark.',
     ['vana.hud.grid.size'] = 'How far apart the grid lines are, in screen pixels.',
@@ -3817,7 +3818,9 @@ local TABS = {
                         get = function () return (tonumber(vana.config.get('client', 'autologin') or '') or 0) ~= 0 end,
                         set = function (on) vana.config.set('client', 'autologin', on and '1' or '0') end,
                     }, 'client', 'autologin'),
-                    dropdown('Character', 'client', 'autologin.character', '1', places) }
+                    dropdown('Character', 'client', 'autologin.character', '1', places),
+                    subheader('Title Screen'),
+                    toggle('Snow', 'client', 'title.snow', true) }
                 if chars == nil then
                     return rows
                 end

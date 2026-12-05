@@ -24,6 +24,7 @@
 #include "noblink.hpp"
 #include "fishing.hpp"
 #include "autologin.hpp"
+#include "titlesnow.hpp"
 #include "chatpages.hpp"
 #include "macrobar.hpp"
 #include "labeltext.hpp"
@@ -1036,6 +1037,7 @@ HRESULT __stdcall present(void* device, const RECT* source, const RECT* dest, HW
     }
     begin_gui_frame(device, desc); // addons and plugins draw with ImGui in their Present events (it's open already when
                                    // addons listening for scenes had one begin on the back buffer)
+    titlesnow::draw(); // [client] title.snow: snow on ImGui's background at the title screen, before any window begins
     graphics::own_drawing(true); // plugins', addons' and VanaCore's drawing stays where the mouse finds it ([ui] aspect)
     // Ashita's fonts and primitives, then what addons draw in their present events over them (an addon's
     // sprites, a font it draws by hand), as Ashita has it: in a scene of its own, in the game's pixels, the
@@ -1147,6 +1149,7 @@ void read_colour(const wchar_t* ini, const wchar_t* key, float (&colour)[4])
 // [client] font.*, fps.display and fps.position; a key taken out goes back to its default.
 void read_settings(const wchar_t* ini)
 {
+    titlesnow::reload(ini); // [client] title.snow
     g_style = text::Style{};
     g_style.family = kDefaultFamily;
     g_style.color[0] = 255.0f; // #FFD700

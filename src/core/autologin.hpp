@@ -15,4 +15,9 @@ void reload(const wchar_t* ini);
 // unpacked), then answers whichever one is open.
 void on_frame();
 
+// The lobby is up: its menu, its character list or its terms are made (the title screen, the character select). Their
+// owners are 0 once a character is in the world. Finds them the first time, as on_frame does; false if they weren't found.
+// For [client] title.snow (titlesnow.cpp). The game's thread.
+bool lobby_up();
+
 } // namespace vanacore::autologin

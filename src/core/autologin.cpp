@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 
 #include "game.hpp"
 #include "log.hpp"
@@ -134,7 +135,7 @@ void find()
     const std::uintptr_t yesno = scan::find(game, kYesNo);
     if (terms == 0 || lobby == 0 || list == 0 || yesno == 0) {
         log::write(L"Auto login: the title screen's windows weren't found in FFXiMain.dll (terms %d, menu %d, list %d, "
-                   L"yes/no %d): [client] autologin does nothing",
+                   L"yes/no %d): [client] autologin and title.snow do nothing",
                    terms != 0, lobby != 0, list != 0, yesno != 0);
         return;
     }
@@ -144,7 +145,7 @@ void find()
     g_owners[kYesNoStep] = reinterpret_cast<char**>(operand(yesno + kYesNoAt));
     for (char** owner : g_owners)
         if (!in_game(reinterpret_cast<std::uintptr_t>(owner))) {
-            log::write(L"Auto login: the title screen's windows aren't as expected: [client] autologin does nothing");
+            log::write(L"Auto login: the title screen's windows aren't as expected: [client] autologin and title.snow do nothing");
             return;
         }
     g_found = true;
@@ -224,6 +225,17 @@ void reload(const wchar_t* ini)
 void install(const wchar_t* ini)
 {
     reload(ini);
+}
+
+bool lobby_up()
+{
+    find();
+    if (!g_found)
+        return false;
+    for (const Step step : {kTermsStep, kLobbyStep, kListStep}) // (not the Yes / No: the game asks with it in the world too)
+        if (read<char*>(g_owners[step]) != nullptr)
+            return true;
+    return false;
 }
 
 void on_frame()

@@ -96,6 +96,7 @@ exit /b 0</Command>
     <ClCompile Include="noblink.cpp" />
     <ClCompile Include="fishing.cpp" />
     <ClCompile Include="autologin.cpp" />
+    <ClCompile Include="titlesnow.cpp" />
     <ClCompile Include="chatpages.cpp" />
     <ClCompile Include="helpbar.cpp" />
     <ClCompile Include="backdrop.cpp" />
@@ -397,6 +398,7 @@ exit /b 0</Command>
     <ClInclude Include="noblink.hpp" />
     <ClInclude Include="fishing.hpp" />
     <ClInclude Include="autologin.hpp" />
+    <ClInclude Include="titlesnow.hpp" />
     <ClInclude Include="chatpages.hpp" />
     <ClInclude Include="helpbar.hpp" />
     <ClInclude Include="backdrop.hpp" />

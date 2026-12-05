@@ -1401,8 +1401,12 @@ function windower.ffxi.put_item(bag, slot, count)
     move_item(0, bag, slot, count)
 end
 
--- move_item(bag, target_bag, slot, count): the item at that slot of the bag into the target bag (itemizer).
+-- move_item(bag, target_bag, slot, count): the item at that slot of the bag into the target bag (itemizer). Nothing when
+-- the two are the same bag, as Windower's (LuaCore 0x10072370).
 function windower.ffxi.move_item(bag, target_bag, slot, count)
+    if bag_id(bag) == bag_id(target_bag) then
+        return
+    end
     move_item(bag, target_bag, slot, count)
 end
 

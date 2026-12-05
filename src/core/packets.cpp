@@ -359,7 +359,11 @@ size_t process(bool incoming, const std::uint8_t* buffer, size_t size, std::uint
     const std::uint32_t chunk_size = static_cast<std::uint32_t>(size - kHeader);
     std::memcpy(out, original.data(), kHeader);
     size_t written = kHeader;
-    std::uint16_t sequence = word(original.data()); // for added packets when the buffer has none
+    // An added packet's sequence. Sent: the buffer's own (the first word of its header), as Windower's Hook.dll gives the
+    // packets it adds (0x1006D7D0), and not the last packet's: the last one in a buffer isn't always a new one, and the
+    // server leaves out a packet whose number it has had (an addon's packet from a typed command, with nothing of the
+    // game's beside it, was then lost). Received: the last packet's, or the buffer's when it has none.
+    std::uint16_t sequence = word(original.data());
     std::uint8_t modified[kPluginPacket];
     std::uint8_t received[kPluginPacket]; // a received packet's own copy, the plugins' `data`
 
@@ -380,7 +384,8 @@ size_t process(bool incoming, const std::uint8_t* buffer, size_t size, std::uint
             keep(packet, size - at);
             break;
         }
-        sequence = word(packet + 2);
+        if (incoming)
+            sequence = word(packet + 2);
         // the /checkparam lines the Equipment window's stats asked for (equipstats.cpp): kept from the game and the addons
         if (incoming && equipstats::swallow(packet, length)) {
             at += length;

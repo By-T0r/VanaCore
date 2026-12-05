@@ -281,6 +281,26 @@ Note that `InfoReplacer` calls this as `windower.ffxi.get_camera().camera_x` —
 fields Windower's camera table never had. It is broken on Windower too. VanaCore aliases the function onto
 `windower.ffxi` so the addon reads nil instead of raising, but does not invent the fields.
 
+### How an added packet is sent
+
+`move_item`, `stack_items` and the other packet calls (and `windower.packets.inject_outgoing`) hand the packet to
+Hook.dll's `PacketStreamHandler` (vtable `0x10186A74`, slot 0 sent, slot 1 received), which queues it for a worker
+thread (`0x1006CE10`: through the plugins with `injected`, their answer dropped). Read 5 December 2026 from
+`Hook.dll` (1,791,488 bytes):
+
+- **Sent (`0x1006D7D0`)**: appended after the game's packets with the **buffer's own number**, the first word of its
+  header (the game adds 1 to it for every buffer it sends, skipping 0), while the buffer stays under 1,000 bytes.
+  VanaCore gave it the last packet's number until then. That one isn't always new, and a server leaves out a packet
+  whose number it has had, so an addon's packet with nothing new of the game's beside it (a typed `//put`) could be
+  lost. It's the buffer's number now (`packets.cpp`, `process`).
+- **Sent again**: Hook.dll keeps each packet it added and appends it, with the number it first had, to every buffer
+  after, until a buffer from the server acknowledges that number (`0x1006D9E0`: the word at `+2` of the received
+  header; one more than 100 ahead of it is dropped too). **VanaCore sends an added packet once**: one lost on the
+  way is lost.
+- `stack_items(bag)` is packet 0x03A, 8 bytes, the bag at `+4`; `move_item` is 0x029, 12 bytes, the count at `+4`,
+  the bags at `+8` and `+9`, the slot at `+10` and 0x52 at `+11`, and does nothing when the two bags are the same.
+  VanaCore's are the same bytes.
+
 ## The field-by-field audit
 
 The list above says a call exists. It does not say the call does what Windower's does: `turn(angle)` was a "yes"

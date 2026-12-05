@@ -297,8 +297,9 @@ sequence number, then the data.
      (4..0x1FC).
 4. Blocked packets are dropped; the rest are written to `out`.
 5. Then packets **added** by plugins go in: `AddIncomingPacket` / `AddOutgoingPacket` (Ashita)
-   and `InjectIncoming` / `InjectOutgoing` (Windower). Each is padded to 4 bytes and given the
-   buffer's last sequence number, then **also passed through the plugins with `injected = true`**
+   and `InjectIncoming` / `InjectOutgoing` (Windower). Each is padded to 4 bytes and given a
+   sequence number (sent: the buffer's own, the first word of its header, as Windower's Hook.dll does;
+   received: the buffer's last packet's), then **also passed through the plugins with `injected = true`**
    (they can block their own). An added packet that doesn't fit waits for the next buffer.
    - **An Ashita plugin that adds a packet doesn't see it go through** (`packets::inject`'s `from`).
      Ashita calls a plugin's handler for its own packet inside its `AddOutgoingPacket` call, and

@@ -415,7 +415,13 @@ void draw_run(void* device, unsigned width, unsigned height, const Look& look, c
     const float pen = r.align == Align::Right ? right - advance : r.align == Align::Centre ? (left + right - advance) * 0.5f : left;
     const int x = static_cast<int>(std::lround(pen)) - sprite->pen_left();
     const int y = static_cast<int>(std::lround(py)) - sprite->baseline();
-    const Pieces pieces = visible({x, y, x + sprite->width(), y + sprite->height()}, r.index, k.own, frame);
+    // (its first letter outside its window's rectangle: the window isn't drawn there, so its rectangle doesn't cut it. The
+    // title screen's windows are drawn about their rectangle's corner: the terms' text cut in half at the screen's middle,
+    // reported 2026-12-05)
+    const Box& own = frame.boxes[r.index];
+    const bool inside = left >= static_cast<float>(own.left) - 1.0f && left <= static_cast<float>(own.right) &&
+                        py >= static_cast<float>(own.top) && py <= static_cast<float>(own.bottom) + 1.0f;
+    const Pieces pieces = visible({x, y, x + sprite->width(), y + sprite->height()}, r.index, k.own || !inside, frame);
     const float opacity = std::min(1.0f, static_cast<float>(r.colour >> 24) / 128.0f);
     for (int i = 0; i < pieces.count; ++i) {
         const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};

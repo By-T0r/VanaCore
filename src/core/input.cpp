@@ -42,7 +42,7 @@ struct Settings {
     bool unhook_mouse = true;         // mouse.unhook
 } g_settings;
 
-// keyboard.windowskeyenabled (/vana > Client > Game > Behaviour > Enable the Windows keys), live: the game's keyboard hook is wrapped
+// keyboard.windowskeyenabled (/vana > Game Options > Settings > Enable the Windows keys), live: the game's keyboard hook is wrapped
 // and SetForegroundWindow watched whichever way it's set, so a change takes at once, with no restart of the game
 std::atomic<bool> g_windows_key{true};
 

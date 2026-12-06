@@ -438,8 +438,8 @@ void Home::page_graphics(const D2D1_RECT_F& r)
         hits_.add(kRenderer + i, b);
         x += bw + 6;
     }
-    // the window's mode, the game's resolution and the interface's, then the frame rate: /vana's drop-downs (Client > Display,
-    // Resolution, Frame rate), three a row
+    // the window's mode, the game's resolution and the interface's, then the frame rate: /vana's drop-downs (Graphics > Display's
+    // Screen, Resolution, Frame rate), three a row
     y += 38;
     static const wchar_t* const kLabels[] = {L"MODE", L"RESOLUTION", L"UI RESOLUTION", L"MAX FPS", L"CUTSCENE FPS", L"BACKGROUND FPS"};
     const float gap = 12, w = (r.right - r.left - gap * 2) / 3;

@@ -939,7 +939,7 @@ end
 
 -- the keys a preset holds: every setting of its pages that resets, but PRESET_SKIP's and the kind's `without` tab's (`all`:
 -- that tab's too, for Characters' copies); a Graphics panel shown on another page (Game Options' Mass Grass) is the page
--- its row.preset_page names
+-- its row.preset_page names. Never a row.no_preset's (Graphics > Display, Game Options > Settings: data.lua)
 local function preset_keys(all)
     local keys, seen = {}, {}
     for _, page in ipairs(PAGES) do
@@ -947,7 +947,7 @@ local function preset_keys(all)
             for _, whole in ipairs(with_assets(page_rows(page))) do
                 local home = whole.preset_page or page.id
                 for _, row in ipairs(whole.parts or { whole }) do -- (a chat window's place: its sliders and switch)
-                    if M.resettable(row) and row.section ~= 'layout' and row.section ~= 'gamepads'
+                    if M.resettable(row) and row.section ~= 'layout' and row.section ~= 'gamepads' and not whole.no_preset
                        and (all or whole.old_tab == nil or whole.old_tab ~= preset_kind.without) then
                         local full = row.section .. '.' .. row.key
                         if (PRESET_PAGES[home] or preset_moved(page.id, full)) and not PRESET_SKIP[full] and not seen[full] then
@@ -963,7 +963,7 @@ local function preset_keys(all)
 end
 
 -- Client > Characters' copies (copy.lua): the settings each sends. 'graphics': a Graphics preset's (the Graphics and
--- Experimental pages, Mass Grass) and Client > Game's renderer, background resolution, frame rate and picture rows (not the
+-- Experimental pages, Mass Grass) and Graphics > Display's renderer, background resolution, frame rate and picture rows (not the
 -- window's mode, resolution or place: the Alt's own). 'options': a HUD preset's and the rest of Game Options (the world,
 -- camera, trusts, zone lines and damage numbers rows a HUD preset leaves out). With each, the loaded preset's name.
 -- { { section, key, restart } }, an effect's switch (<key>.enabled) after its strength.
@@ -1689,7 +1689,7 @@ local function draw_dx_pill(dl, sec, row, x, cy)
     local over = M.over(x, cy - ph / 2, pw, ph)
     if over then
         M.tooltip((label == 'DX12' and 'Needs DirectX 12' or 'Needs DirectX 11 or 12')
-                  .. '. The renderer is under Client > Game, and changes at the next start.')
+                  .. '. The renderer is under Graphics > Display, and changes at the next start.')
     end
     return pw, over
 end
@@ -4590,7 +4590,7 @@ local function draw_sidebar(x, y, w, h)
 end
 
 -- THE PANELS: a section is drawn as cards, a faint fill with a hairline edge, 6 round, 8 in from
--- the page's edges. A section with sub-panels (its subheaders that aren't a group's or a headline: Client > Game's Display,
+-- the page's edges. A section with sub-panels (its subheaders that aren't a group's or a headline: Graphics > Display's Screen,
 -- Resolution ...) is a title and a card for each sub-panel; any other is one card, its heading and rows in it, and a headline
 -- (DLSS 5, FSR beside DLSS) starts another. What isn't in a card (the rows before the first sub-panel, a section with no
 -- heading) is on the page. A card's height is what it was drawn at last (the rows set it as they go: M.hy.card_h); the first

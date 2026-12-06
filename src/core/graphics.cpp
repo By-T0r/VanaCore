@@ -719,7 +719,7 @@ void apply_live(When when)
                                                                    : L"fixed (aspect=<w:h>)");
     g_aspect = aspect;
     // Ashita's aspect addon writes the same field at each present, before on_frame's fix_aspect puts this one back
-    aspect >= 0 ? addons::notice("aspect", "VanaCore fits the 3D scene to the window itself (/vana > Client > Game > Aspect "
+    aspect >= 0 ? addons::notice("aspect", "VanaCore fits the 3D scene to the window itself (/vana > Graphics > Display > Aspect "
                                            "ratio), so aspect has no effect. You can unload aspect.")
                 : addons::clear_notice("aspect");
     g_keep_game_shadows = _wcsicmp(read(L"graphics", L"gameshadows", L"auto").c_str(), L"keep") == 0;

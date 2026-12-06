@@ -14,7 +14,7 @@
 //  - Action packets that came in a buffer and weren't in the one the game got, and any packet an addon or plugin blocked
 //    (and which) are logged.
 //  - Every 30 seconds, one line of counts.
-// Off unless vanacore.ini turns it on (/vana > Client > Game > Packet watch); follows it while the game runs. Game thread.
+// Off unless vanacore.ini turns it on (/vana > Game Options > Settings > Packet watch); follows it while the game runs. Game thread.
 namespace vanacore::packetwatch {
 
 // `ini` (vanacore.ini): read now, and again whenever it changes.

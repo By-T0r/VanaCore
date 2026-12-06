@@ -923,7 +923,7 @@ void apply(const Settings& settings)
     // VanaView is the Ashita plugin that did this; held off while VanaCore sets the draw distance and fog, so the two
     // don't fight. It loads again if you set draw distance and fog back to the game's.
     if (wanted)
-        plugins::hold("vanaview", "VanaCore sets the draw distance and fog itself (/vana > Client > Game); it loads "
+        plugins::hold("vanaview", "VanaCore sets the draw distance and fog itself (/vana > Graphics > Draw distance); it loads "
                                   "again if you set those back to the game's");
     else
         plugins::release("vanaview");

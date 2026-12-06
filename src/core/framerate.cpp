@@ -106,10 +106,10 @@ void apply(int divisor)
 void notice_addons()
 {
     if (g_patched && !g_aside) {
-        addons::notice("fps", "VanaCore sets the frame rate itself (/vana > Client > Game > Max FPS), so /fps <divisor> "
+        addons::notice("fps", "VanaCore sets the frame rate itself (/vana > Graphics > Display > Max FPS), so /fps <divisor> "
                               "has no effect. VanaCore has its own FPS counter on the same page. You can unload fps.");
         addons::notice("fastcs", "VanaCore sets the frame rate itself, so FastCS's cutscene speed-up has no effect. "
-                                 "Cutscene FPS (/vana > Client > Game) does the same. You can unload FastCS.");
+                                 "Cutscene FPS (/vana > Graphics > Display) does the same. You can unload FastCS.");
     } else {
         addons::clear_notice("fps");
         addons::clear_notice("fastcs");

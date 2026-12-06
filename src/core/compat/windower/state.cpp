@@ -367,9 +367,9 @@ void on_packet(const std::uint8_t* p, std::size_t size)
                 *at(kMerits + merit) = p[offset + 3];
         }
         break;
-    case 0x08D: // job points
-        for (std::size_t offset = 4; offset < size; offset += 4) {
-            const std::size_t point = get<std::uint16_t>(p + offset);
+    case 0x08D: // job points: each a category's id (the job * 64 + the category * 2) and its level (the top 6 bits)
+        for (std::size_t offset = 4; offset + 4 <= size; offset += 4) {
+            const std::size_t point = get<std::uint16_t>(p + offset) >> 1; // [job * 0x20 + category]
             if (point < 0x300)
                 *at(kJobPoints + point) = p[offset + 3] >> 2;
         }

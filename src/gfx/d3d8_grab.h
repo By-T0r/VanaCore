@@ -105,6 +105,12 @@ static int grab_hold(GfxDraw* d, const Obj* into, uint32_t nverts)
         return 0;
     if (!into || into->kind != O_TEXTURE || !(into->usage & USAGE_RENDERTARGET) || !d->small_rt || !into->width || !into->height)
         return 0;
+    /* Not the game's 16x16 occlusion probes (the sun's and its flare's, the lanterns': lock_rect's): the same quad, but its
+     * target is read back (CopyRects, a read-only lock), never laid over the scene, and no draw follows to flush a held
+     * one. Held, the copy was never drawn, and the sun's probe - the one read for real - counted nothing: no sun and no
+     * flare, in any zone, from 0.9.33 (found 2026-12-06). */
+    if (into->width <= 16 && into->height <= 16)
+        return 0;
     if (!from || from == into || from->kind != O_TEXTURE || !(from->usage & USAGE_RENDERTARGET) || !from->gpu ||
         d->tex[0] != from->gpu || from->width < 512 || from->height < 512)
         return 0;

@@ -2577,6 +2577,8 @@ TIPS.rows = {
     ['camera.stick.ramp'] = 'How long a controller camera stick takes to reach full turning speed. 0 is full speed at once.',
     ['camera.battle.distance'] = 'How far back the camera sits when locked on.',
     ['camera.battle.range'] = 'How far round the target can get before the locked-on camera turns.',
+    ['input.mouse.noleftwalk'] = 'Holding the left mouse button and dragging no longer walks your character.\n'
+        .. "The game's Config > Misc. 2 option (also changed by the keyboard size) moves the walk to the middle button; that still works.",
     ['camera.mouse.noleftdrag'] = 'Dragging with the left mouse button no longer turns the camera; the right button still does.',
     ['camera.mouse.hidecursor'] = 'Hides the mouse cursor while you hold the right button to turn the camera.',
     ['camera.home.reset'] = 'Home turns the camera round behind your character, as in the game.',
@@ -4120,6 +4122,7 @@ local TABS = {
                 toggle('Trigger /shutdown on window close button', 'window', 'close.shutdown', true),
                 toggle('Follow audio output changes', 'client', 'sound.follow', true, true),
                 toggle('Mouse scaled to the game', 'window', 'mouse.scale', true),
+                toggle('Disable left click character movement', 'input', 'mouse.noleftwalk', false),
                 toggle('Enable Scaled Display (DPI) Support', 'window', 'dpiaware', true, true),
                 toggle('Load addons after character login', 'addons', 'delay.login', true, true),
                 toggle('Fix Auto Run/Walk', 'client', 'autorun.walk', false),

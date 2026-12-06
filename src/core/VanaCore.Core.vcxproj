@@ -94,6 +94,7 @@ exit /b 0</Command>
     <ClCompile Include="tpbar.cpp" />
     <ClCompile Include="partylist.cpp" />
     <ClCompile Include="partyrows.cpp" />
+    <ClCompile Include="mousewalk.cpp" />
     <ClCompile Include="noblink.cpp" />
     <ClCompile Include="fishing.cpp" />
     <ClCompile Include="autologin.cpp" />
@@ -399,6 +400,7 @@ exit /b 0</Command>
     <ClInclude Include="tpbar.hpp" />
     <ClInclude Include="partylist.hpp" />
     <ClInclude Include="partyrows.hpp" />
+    <ClInclude Include="mousewalk.hpp" />
     <ClInclude Include="noblink.hpp" />
     <ClInclude Include="fishing.hpp" />
     <ClInclude Include="autologin.hpp" />

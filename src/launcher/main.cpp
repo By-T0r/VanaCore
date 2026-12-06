@@ -21,6 +21,7 @@
 #include "account.hpp"
 #include "inject.hpp"
 #include "install.hpp"
+#include "large_memory.hpp"
 #include "login.hpp"
 #include "playonline.hpp"
 #include "prompt.hpp"
@@ -608,6 +609,7 @@ int retail_target(const vanacore::Settings& settings, const std::wstring& settin
         return fail(error);
     }
     target.executable = install.pol + L"\\pol.exe";
+    vanacore::large_memory::apply_at_start(target.executable, settings.retail_large_memory);
     target.command_line = quote(target.executable);
     if (!settings.retail_args.empty())
         target.command_line += L' ' + settings.retail_args;

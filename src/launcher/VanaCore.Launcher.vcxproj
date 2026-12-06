@@ -50,6 +50,7 @@
     <ClCompile Include="account.cpp" />
     <ClCompile Include="inject.cpp" />
     <ClCompile Include="install.cpp" />
+    <ClCompile Include="large_memory.cpp" />
     <ClCompile Include="login.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="playonline.cpp" />
@@ -65,6 +66,7 @@
     <ClInclude Include="ini.hpp" />
     <ClInclude Include="inject.hpp" />
     <ClInclude Include="install.hpp" />
+    <ClInclude Include="large_memory.hpp" />
     <ClInclude Include="login.hpp" />
     <ClInclude Include="playonline.hpp" />
     <ClInclude Include="prompt.hpp" />

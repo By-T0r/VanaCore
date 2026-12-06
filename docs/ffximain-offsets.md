@@ -1037,7 +1037,7 @@ Not scanned, byte-compared once the table is read: `kDrawStart` = `56 8B F1 6A 0
 | `g_hold_sites[2]` | its height, rows * 16 + 4 (`shl cx,4`) | `66 8B 47 1C 66 C1 E1 04 83 C1 04 51` | `site+4..+7` = `imul cx,cx,height` |
 | `g_hold_sites[3]` | the same height in its fit test (`shl eax,4`) | `0F BF C0 8B 52 04 C1 E0 04 03 C1 3B D0` | `site+6..+8` = `imul eax,eax,height` |
 | `g_hold_sites[4]` | the log's top rows given to the hold window, 16 each (`shl ebx,4`) | `2A C3 C1 E3 04 66 01 5E 42` | `site+2..+4` = `imul ebx,ebx,height` |
-| `g_typing_site` | the row kept for the chat line while typing or in a menu (`mov eax,-10h`) | `B8 F0 FF FF FF 66 01 46 46 66 01 46 2E` | `site+1` = `-height` |
+| `g_typing_site` | the row kept for the chat line while typing or in a menu (`mov eax,-10h`) | `B8 F0 FF FF FF 66 01 46 46 66 01 46 2E` | `site+1..+4` = `-height`, or 0 while `input.move` has the chat line off both logs (`line_room`, `chat_place.h`) |
 | `g_slide_site` | a new line's slide in, a row's worth (`shl ecx,4`) | `0F BF CA C1 E1 04 F7 E9 C1 FA 03` | `site+3..+5` = `imul ecx,ecx,height` |
 
 **CatsEyeXI address:** chat draw 0x10160da0 (FFXiMain.dll+0x160DA0), sizing 0x10161490 (FFXiMain.dll+0x161490).

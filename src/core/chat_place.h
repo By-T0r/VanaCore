@@ -1,6 +1,7 @@
 // [client] chat.move and chat2.move applied (chat.cpp): a log put where the settings say or back at the game's place, and
 // both resting while fancychat stands in for the chat (g_place_rests). chat.cpp includes this inside its anonymous
-// namespace, after place_chat, chat_ctrl and the menus' patch, before chatlog_refresh; it is no file of its own.
+// namespace, after place_chat, chat_ctrl and the menus' patch, before chatlog_refresh; it is no file of its own. Also
+// line_room: the room the logs keep for the chat line, left out while input.move has it off them.
 #pragma once
 
 // Log `index` back where the game's layout puts it, place and width (log 2 goes back on log 1 by itself)
@@ -47,4 +48,37 @@ void set_place_rests(bool rest)
     log::write(rest ? L"Chat: fancychat stands in for the chat: the chat windows at the game's place while it does ([client] "
                       L"chat.move and chat2.move rest; moved, fancychat took them for open and hid its chat)"
                     : L"Chat: fancychat no longer stands in for the chat: the chat windows where chat.move and chat2.move put them");
+}
+
+// Whether the logs keep room at their bottom for the chat line (chat_lineheight.h's g_typing_site): not while input.move
+// has the line somewhere else, off both logs (where it is as it's typed on; closed, there's no line to keep room for)
+bool line_room()
+{
+    if (!g_input_move || input_hidden() || g_input_line == nullptr)
+        return true;
+    __try {
+        char* line = *g_input_line;
+        const char* ctrl = line != nullptr ? *reinterpret_cast<char**>(line + 8) : nullptr;
+        if (ctrl == nullptr || *reinterpret_cast<char* const*>(ctrl + 0xc) != line)
+            return false;
+        const short* in = reinterpret_cast<const short*>(ctrl + 0x3a);
+        for (int index = 0; index < 2; ++index) {
+            const char* log = chat_ctrl(index);
+            const short* r = log != nullptr ? reinterpret_cast<const short*>(log + 0x3a) : nullptr;
+            if (r != nullptr && in[0] < r[2] && r[0] < in[2] && in[1] < r[3] && r[1] < in[3])
+                return true;
+        }
+        return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return true;
+    }
+}
+
+void keep_line_room()
+{
+    const bool room = line_room();
+    if (room == g_line_room)
+        return;
+    g_line_room = room;
+    apply_line_room(g_line_height);
 }

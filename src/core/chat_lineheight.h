@@ -123,7 +123,10 @@ bool g_hold_found = false;
 // The chat line's row: while it's typed on, or a menu is up, the log keeps its last row free for it, its text 16 shorter and
 // its rows 16 higher (`mov eax,-10h; add [esi+46h],ax; add [esi+2Eh],ax` at 0x101640C7). By 20 pixel rows that left 3 of
 // the next row up showing at the log's top, a sliver of letters (reported 2026-12-06). It's the spacing: -L.
-RowSite g_typing_site = {"B8 F0 FF FF FF 66 01 46 46 66 01 46 2E", 1, 1, {0xF0}};
+// With the line somewhere else (input.move, chat_place.h's line_room) the room was a gap under the last row for as long as
+// it was typed on (reported 2026-12-06): none is kept then, 0 (g_line_room).
+RowSite g_typing_site = {"B8 F0 FF FF FF 66 01 46 46 66 01 46 2E", 1, 4, {0xF0, 0xFF, 0xFF, 0xFF}};
+bool g_line_room = true;
 // A new line sliding in: the rows start (ticks left of 20) * 16 / 20 lower (`shl ecx,4` at 0x10164162), a row's worth at the
 // line's first tick. `imul ecx,ecx,L`.
 RowSite g_slide_site = {"0F BF CA C1 E1 04 F7 E9 C1 FA 03", 3, 3, {0xC1, 0xE1, 0x04}};
@@ -143,6 +146,13 @@ void find_row_sites(HMODULE game)
         log::write(L"Chat: FFXI's chat line row or new line slide wasn't found in FFXiMain.dll: it stays 16 pixels with [client] chat.lineheight");
 }
 
+void apply_line_room(int height)
+{
+    const std::int32_t room = g_line_room ? -height : 0; // mov eax,-height
+    if (g_typing_site.at != 0)
+        write_code(g_typing_site.at + g_typing_site.offset, &room, sizeof room);
+}
+
 void apply_row_sites(int height)
 {
     const auto rows = static_cast<std::uint8_t>(height);
@@ -155,8 +165,7 @@ void apply_row_sites(int height)
     };
     for (int i = 0; g_hold_found && i < 5; ++i)
         patch_row(g_hold_sites[i], height, hold[i]);
-    const std::uint8_t typing = static_cast<std::uint8_t>(-height); // mov eax,-height
-    patch_row(g_typing_site, height, &typing);
+    apply_line_room(height);
     const std::uint8_t slide[3] = {0x6B, 0xC9, rows}; // imul ecx,ecx,height
     patch_row(g_slide_site, height, slide);
 }

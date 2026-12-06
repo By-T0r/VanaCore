@@ -2785,6 +2785,7 @@ void on_frame()
     find_over();
     if (g_input_move && !input_hidden())
         place_input(false); // it's made again at the game's place each time it opens (hidden, the draw hook keeps it off the screen)
+    keep_line_room();
     g_menu_anchor = g_menu_patched && g_logs[0].global != nullptr ? *g_logs[0].global : nullptr;
     g_menu_anchor2 = g_menu_patched && g_logs[1].global != nullptr ? *g_logs[1].global : nullptr;
     int menu_x = 0, menu_bottom = 0;

@@ -12,7 +12,8 @@
 //   A label is read off the shape the game is about to draw (buttons.cpp's shape hooks): the window's frame holds its title
 //   and its settings' names among its background, bullets and wells, an option's button its label twice (a shadow, taken away
 //   from what's under it, then the letters). The letters on one line, each beside the last, are a label; a gap of 3 units or
-//   more is a space.
+//   more is a space. The bold slanted letters of the "menu    menu2fon" sheet are read too (the Chat Filters' "Hold" and "OFF":
+//   the cursor's hand and the mouse's pointer over one gave it back to the game's font, reported 2026-12-06).
 //   Its letters are left out of the game's draw one by one (itemslot.cpp's picture hook), and the text kept with the draw's
 //   place and colour (the cursor's option gold, buttons.text's colours): in the buttons' font (buttons.font) for a shape with
 //   a button's bars in it, the frame's wells too, else the titles' (titles.font), as the letters were before. A font with no

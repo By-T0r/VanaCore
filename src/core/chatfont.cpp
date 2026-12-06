@@ -1449,4 +1449,15 @@ bool label_letter(int u, int v, char& c, int& base)
     return false;
 }
 
+bool caption_letter(int u, int v, char& c, int& base)
+{
+    for (int off = 0; off <= 2; ++off) // (the DAT's sprites are within a texel or two of the sheet's ink: cf_label's 2)
+        for (const LabelSprite& s : kCaptionSprites)
+            if (std::abs(s.u - u) <= off && std::abs(s.v - v) <= off) {
+                c = s.c, base = s.row + 10 - v;
+                return true;
+            }
+    return false;
+}
+
 } // namespace vanacore::chatfont

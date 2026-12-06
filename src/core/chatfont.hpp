@@ -88,6 +88,8 @@ int drawn_width(int code);
 // character, and how far below the sprite's top its baseline is (the sheet's texels: a label is drawn a texel to a unit).
 // False for any other sprite. labeltext.cpp reads a window's labels by it.
 bool label_letter(int u, int v, char& c, int& base);
+// ... and one of the bold slanted letters on the "menu    menu2fon" sheet (the Chat Filters' "Hold" and "OFF")
+bool caption_letter(int u, int v, char& c, int& base);
 
 // How wide True Font draws `text` in `area` (VANA_FONT_*): its letters' advances at its size, the interface's pixels (a
 // window's words are laid by them from where the game's start); -1 while that area isn't on. equipstats.cpp fits its labels by it.

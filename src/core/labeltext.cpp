@@ -38,7 +38,10 @@ constexpr std::ptrdiff_t kRect = 0x3A;       // a window's left, top, right and 
 // label's shadow (A 2, alpha 31h, 2 units right and down of the letters), then its letters (alpha C0h).
 constexpr std::ptrdiff_t kList = 4, kCount = 0x14, kNodeQuad = 0x10;
 constexpr std::ptrdiff_t kSize = 0x08, kPlace = 0x0C, kBlendA = 0x2E, kName = 0x32, kTint = 0x60, kOwnX = 0xC0, kOwnY = 0xC8;
-constexpr char kLetterSheet[] = "font    font    ", kBar[] = "menu    button";
+// The bold slanted letters of the windows' own pictures are another sheet's ("menu    menu2fon"): the Chat Filters' "Hold" and
+// "OFF", each a quad a texel to a unit as the labels' are. Left the game's (True Font's laid one by one over them), the cursor's
+// hand and the mouse's pointer over one gave that letter back to the game's font (reported 2026-12-06).
+constexpr char kLetterSheet[] = "font    font    ", kCaptionSheet[] = "menu    menu2fon", kBar[] = "menu    button";
 constexpr int kTakenAway = 2;
 constexpr int kQuadsMost = 2048, kLettersMost = 768, kLabelsMost = 128, kDepthMost = 4;
 constexpr std::size_t kTextSize = 48; // a label's letters kept ("Furniture Camera Collision" is 26)
@@ -138,7 +141,7 @@ void forget(const void* window, const short (&rect)[4])
     g_count = n;
 }
 
-void read_letter(const char* quad, Letter& l)
+void read_letter(const char* quad, bool caption, Letter& l)
 {
     short xs[4], ys[4];
     std::memcpy(xs, quad + kOwnX, sizeof xs);
@@ -150,7 +153,8 @@ void read_letter(const char* quad, Letter& l)
     l.tint = at<std::uint32_t>(quad, kTint);
     l.label = -1;
     int base = 0;
-    const bool known = chatfont::label_letter(at<std::uint16_t>(quad, kPlace), at<std::uint16_t>(quad, kPlace + 2), l.c, base) &&
+    const int u = at<std::uint16_t>(quad, kPlace), v = at<std::uint16_t>(quad, kPlace + 2);
+    const bool known = (caption ? chatfont::caption_letter(u, v, l.c, base) : chatfont::label_letter(u, v, l.c, base)) &&
                        l.right - l.left == at<std::uint16_t>(quad, kSize) && l.bottom - l.top == at<std::uint16_t>(quad, kSize + 2);
     if (!known)
         l.c = 0;
@@ -172,11 +176,12 @@ bool collect(Frame& f, const char* shape)
                 continue;
             if (std::memcmp(quad + kName, kBar, sizeof kBar - 1) == 0)
                 f.button = true;
-            if (std::memcmp(quad + kName, kLetterSheet, sizeof kLetterSheet - 1) != 0)
+            const bool caption = std::memcmp(quad + kName, kCaptionSheet, sizeof kCaptionSheet - 1) == 0;
+            if (!caption && std::memcmp(quad + kName, kLetterSheet, sizeof kLetterSheet - 1) != 0)
                 continue;
             if (f.count == kLettersMost)
                 return false;
-            read_letter(quad, f.letters[f.count++]);
+            read_letter(quad, caption, f.letters[f.count++]);
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <new>
 #include <string>
 #include <thread>
 #include <utility>
@@ -135,8 +136,15 @@ bool capture(void* device, Frame& frame, std::string& error)
         error = "the frame couldn't be read";
         return false;
     }
-    const bool supported = fill(frame, desc.format, desc.width, desc.height, static_cast<const BYTE*>(locked.bits),
-                                static_cast<size_t>(locked.pitch), error);
+    bool supported = false;
+    try {
+        supported = fill(frame, desc.format, desc.width, desc.height, static_cast<const BYTE*>(locked.bits),
+                         static_cast<size_t>(locked.pitch), error);
+    } catch (const std::bad_alloc&) { // the copy goes back either way: it's another 16 MB at 2560x1600
+        call(copy, slot::SurfaceUnlockRect);
+        call<ULONG>(copy, slot::Release);
+        throw;
+    }
     call(copy, slot::SurfaceUnlockRect);
     call<ULONG>(copy, slot::Release);
     return supported;
@@ -311,17 +319,36 @@ void add_ui_layer(Frame& frame)
     }
 }
 
+// What a capture says when the picture's memory can't be had: a 2560x1600 frame is 12 MB in one piece, and the 32-bit
+// game can be short of a piece that size (a frame copy that wrote through no memory crashed the game, 2026-12-06)
+constexpr char kNoMemory[] = "not enough memory for a picture this size";
+
+// capture() and, `with_ui`, VanaCore's drawing laid over it; false and why when it couldn't be had, never an exception
+// out of the game's Present
+bool capture_frame(void* device, bool with_ui, Frame& frame, std::string& error)
+{
+    try {
+        if (!capture(device, frame, error))
+            return false;
+        if (with_ui)
+            add_ui_layer(frame);
+        return true;
+    } catch (const std::bad_alloc&) {
+        frame = Frame{};
+        error = kNoMemory;
+        return false;
+    }
+}
+
 void take(void* device, bool with_ui)
 {
     Frame frame;
     std::string error;
-    if (!capture(device, frame, error)) {
+    if (!capture_frame(device, with_ui, frame, error)) {
         log::write(L"Screenshot: %hs", error.c_str());
         report("Screenshot failed: " + error);
         return;
     }
-    if (with_ui)
-        add_ui_layer(frame);
     std::wstring relative;
     const std::wstring path = shot_path(relative);
     // Encoding a PNG takes a while: off the game's thread.
@@ -411,6 +438,41 @@ std::mutex g_captures_lock;
 std::vector<CodeCapture> g_captures;
 std::atomic<bool> g_capture_waiting{false};
 
+// Each caller its frame: the last one takes the frame's pixels, the others a copy (12 MB each at 2560x1600: one that can't be
+// had fails that caller). A caller running out of memory itself is logged, not let out into the game's Present.
+void deliver(const std::vector<Captured*>& callers, bool ok, Frame& frame, const std::string& error)
+{
+    for (size_t i = 0; i < callers.size(); ++i) {
+        bool each_ok = ok;
+        std::string each_error = error;
+        std::vector<unsigned char> pixels;
+        try {
+            if (i + 1 == callers.size())
+                pixels = std::move(frame.pixels);
+            else if (ok)
+                pixels = frame.pixels;
+        } catch (const std::bad_alloc&) {
+            each_ok = false;
+            each_error = kNoMemory;
+        }
+        try {
+            (*callers[i])(each_ok, each_ok ? frame.width : 0, each_ok ? frame.height : 0, each_ok ? frame.stride : 0,
+                          std::move(pixels), std::move(each_error));
+        } catch (const std::bad_alloc&) {
+            log::write(L"Screenshot: a caller ran out of memory with the picture");
+        }
+    }
+}
+
+void deliver(std::vector<CodeCapture>& due, bool ok, Frame& frame, const std::string& error)
+{
+    std::vector<Captured*> callers;
+    callers.reserve(due.size());
+    for (CodeCapture& each : due)
+        callers.push_back(&each.done);
+    deliver(callers, ok, frame, error);
+}
+
 void run_captures(void* device, bool overlays)
 {
     if (!g_capture_waiting)
@@ -432,11 +494,10 @@ void run_captures(void* device, bool overlays)
         return;
     Frame frame;
     std::string error;
-    const bool ok = capture(device, frame, error);
-    if (ok && overlays)
-        add_ui_layer(frame);
-    for (CodeCapture& each : due)
-        each.done(ok, frame.width, frame.height, frame.stride, frame.pixels, error);
+    const bool ok = capture_frame(device, overlays, frame, error);
+    if (!ok)
+        log::write(L"Screenshot (asked by code): %hs", error.c_str());
+    deliver(due, ok, frame, error);
 }
 
 // capture()'s requests for the scene without the game's interface (ui false). The renderer copies a frame's scene just before
@@ -485,16 +546,27 @@ void run_scene_captures()
     Frame frame;
     std::string error;
     bool ok = false;
-    if (!take_scene(frame, ok, error))
-        return;
+    try {
+        if (!take_scene(frame, ok, error))
+            return;
+    } catch (const std::bad_alloc&) {
+        frame = Frame{};
+        ok = false;
+        error = kNoMemory;
+    }
+    if (!ok)
+        log::write(L"Screenshot (scene, asked by code): %hs", error.c_str());
     std::vector<Captured> due;
     {
         const std::lock_guard lock(g_captures_lock);
         due.swap(g_scene_captures);
         g_scene_waiting = false;
     }
-    for (const Captured& done : due)
-        done(ok, frame.width, frame.height, frame.stride, frame.pixels, error);
+    std::vector<Captured*> callers;
+    callers.reserve(due.size());
+    for (Captured& done : due)
+        callers.push_back(&done);
+    deliver(callers, ok, frame, error);
 }
 
 } // namespace

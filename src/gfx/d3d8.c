@@ -387,6 +387,22 @@ static uint32_t obj_mem(Obj* o)
     return o->mem;
 }
 
+/* Its memory, or 0 with a line in the log when it can't be had (the 32-bit process out of room): what needs it then
+ * fails rather than hand back no memory as a success, or write through it (YunaUI's minimap, made through D3DX on a
+ * zone change late in a long session; a screenshot's copy of a 2560x1600 frame, 16 MB in one piece). */
+static uint32_t obj_mem_or_log(Obj* o, const char* what)
+{
+    uint32_t mem = obj_mem(o);
+    if (!mem)
+    {
+        static int said;
+        if (said++ < 8)
+            rt_log("[recomp] d3d8: %s: no memory for %u bytes (%ux%u, format %u): E_OUTOFMEMORY\n", what,
+                   o->size ? o->size : 16, o->width, o->height, o->format);
+    }
+    return mem;
+}
+
 static uint32_t new_surface(uint32_t fmt, uint32_t w, uint32_t h, uint32_t usage, uint32_t pool, uint32_t container)
 {
     uint32_t p = obj_new(O_SURFACE);
@@ -1804,8 +1820,10 @@ static void IDirect3DDevice8_CopyRects(Guest* g)
     uint8_t *sm = NULL, *dm = NULL;
     if (!(s_gpu && d_gpu))
     {
-        sm = GUEST_PTR(obj_mem(s));
-        dm = GUEST_PTR(obj_mem(d));
+        sm = GUEST_PTR(obj_mem_or_log(s, "CopyRects"));
+        dm = GUEST_PTR(obj_mem_or_log(d, "CopyRects"));
+        if (!sm || !dm)
+            RET(E_OUTOFMEMORY, 6);
         if (s_gpu && !(s->usage & USAGE_DEPTHSTENCIL))
         {
             if (sgrown)
@@ -6231,22 +6249,6 @@ static void Texture_GetSurfaceLevel(Guest* g)
 
 #define LOCK_READONLY 0x10u
 
-/* Its memory, or 0 with a line in the log when it can't be had (the 32-bit process out of room): what locks it then
- * fails rather than hand back no memory as a success, which its caller writes through (YunaUI's minimap, made
- * through D3DX on a zone change late in a long session). */
-static uint32_t obj_mem_or_log(Obj* o, const char* what)
-{
-    uint32_t mem = obj_mem(o);
-    if (!mem)
-    {
-        static int said;
-        if (said++ < 8)
-            rt_log("[recomp] d3d8: %s: no memory for %u bytes (%ux%u, format %u): E_OUTOFMEMORY\n", what,
-                   o->size ? o->size : 16, o->width, o->height, o->format);
-    }
-    return mem;
-}
-
 /* D3DLOCKED_RECT for a surface and an optional RECT. A surface the GPU owns is read back first
  * and written again at unlock; one the game owns is uploaded before its next draw. 0 if the surface has no memory
  * to lock (pitch and bits written as 0). */
@@ -6593,7 +6595,12 @@ static void IDirect3DDevice8_GetFrontBuffer(Guest* g)
     int32_t ox = 0, oy = 0;
     if (g_dev.pp[7] && (d->width != w || d->height != h))
         user32_client_origin(g_dev.hwnd, &ox, &oy);
-    uint8_t* dm = GUEST_PTR(obj_mem(d));
+    uint8_t* dm = GUEST_PTR(obj_mem_or_log(d, "GetFrontBuffer"));
+    if (!dm)
+    {
+        free(frame);
+        RET(E_OUTOFMEMORY, 2);
+    }
     uint32_t dp = fmt_pitch(d->format, d->width);
     for (uint32_t y = 0; y < h; ++y)
     {
@@ -6642,7 +6649,9 @@ static void IDirect3DDevice8_UpdateTexture(Guest* g)
             Obj* ds = sub(dst, f, l);
             if (!ss || !ds || !ss->mem || ss->width != ds->width || ss->height != ds->height)
                 continue;
-            memcpy(GUEST_PTR(obj_mem(ds)), GUEST_PTR(ss->mem), ds->size < ss->size ? ds->size : ss->size);
+            if (!obj_mem_or_log(ds, "UpdateTexture"))
+                RET(E_OUTOFMEMORY, 3);
+            memcpy(GUEST_PTR(ds->mem), GUEST_PTR(ss->mem), ds->size < ss->size ? ds->size : ss->size);
             if (gpu_owned(ds))
             {
                 uint32_t face, level;

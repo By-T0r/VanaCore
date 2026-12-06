@@ -340,15 +340,9 @@ bool capture_frame(void* device, bool with_ui, Frame& frame, std::string& error)
     }
 }
 
-void take(void* device, bool with_ui)
+// `frame` written as a PNG under screenshots\ (and put on the clipboard), off the game's thread; the chat log says where
+void save(Frame frame)
 {
-    Frame frame;
-    std::string error;
-    if (!capture_frame(device, with_ui, frame, error)) {
-        log::write(L"Screenshot: %hs", error.c_str());
-        report("Screenshot failed: " + error);
-        return;
-    }
     std::wstring relative;
     const std::wstring path = shot_path(relative);
     // Encoding a PNG takes a while: off the game's thread.
@@ -372,6 +366,18 @@ void take(void* device, bool with_ui)
             report("Screenshot failed: " + problem);
         }
     }).detach();
+}
+
+void take(void* device, bool with_ui)
+{
+    Frame frame;
+    std::string error;
+    if (!capture_frame(device, with_ui, frame, error)) {
+        log::write(L"Screenshot: %hs", error.c_str());
+        report("Screenshot failed: " + error);
+        return;
+    }
+    save(std::move(frame));
 }
 
 // ---- settings --------------------------------------------------------------------------------
@@ -473,11 +479,12 @@ void deliver(std::vector<CodeCapture>& due, bool ok, Frame& frame, const std::st
     deliver(callers, ok, frame, error);
 }
 
-void run_captures(void* device, bool overlays)
+// capture()'s requests with (or without) VanaCore's drawing, taken off the list
+std::vector<CodeCapture> due_captures(bool overlays)
 {
-    if (!g_capture_waiting)
-        return;
     std::vector<CodeCapture> due;
+    if (!g_capture_waiting)
+        return due;
     {
         const std::lock_guard lock(g_captures_lock);
         for (auto it = g_captures.begin(); it != g_captures.end();) {
@@ -490,14 +497,83 @@ void run_captures(void* device, bool overlays)
         }
         g_capture_waiting = !g_captures.empty();
     }
+    return due;
+}
+
+// The shots with VanaCore's drawing (Print Screen's, capture()'s overlays true), taken after it
+void run_captures(void* device)
+{
+    std::vector<CodeCapture> due = due_captures(true);
     if (due.empty())
         return;
     Frame frame;
     std::string error;
-    const bool ok = capture_frame(device, overlays, frame, error);
+    const bool ok = capture_frame(device, true, frame, error);
     if (!ok)
         log::write(L"Screenshot (asked by code): %hs", error.c_str());
     deliver(due, ok, frame, error);
+}
+
+// The shots without VanaCore's drawing (Print Screen's with /screenshot hide or overlays=0, capture()'s overlays false): the
+// frame copied before VanaCore draws, held, then VanaCore's True Font text over the game's windows laid on it once that's
+// drawn (game_text_drawn), as it's the game's own interface in another font, not an overlay: the chat log's lines, the
+// menus', lists' and bars' text. VanaCore's layer holds that alone then: its label, the FPS counter and ImGui come after,
+// addons' and plugins' text is in the frame after the copy. Given out without it at after_overlay if that never came (the
+// interface hidden).
+struct Held {
+    bool active = false;
+    bool file = false; // a PNG (Print Screen's)
+    std::vector<CodeCapture> code;
+    Frame frame;
+    bool ok = false;
+    std::string error;
+};
+Held g_held;
+
+void hold(void* device)
+{
+    const bool file = g_pending == 0;
+    if (file)
+        g_pending = -1;
+    std::vector<CodeCapture> code = due_captures(false);
+    if (!file && code.empty())
+        return;
+    g_held = Held{};
+    g_held.active = true, g_held.file = file, g_held.code = std::move(code);
+    g_held.ok = capture_frame(device, false, g_held.frame, g_held.error);
+}
+
+void give_held(bool with_text)
+{
+    if (!g_held.active)
+        return;
+    Held held = std::move(g_held);
+    g_held = Held{};
+    if (held.ok && with_text) {
+        try {
+            add_ui_layer(held.frame);
+        } catch (const std::bad_alloc&) {
+            log::write(L"Screenshot: no memory for True Font's text over the picture: taken without it");
+        }
+    }
+    if (!held.ok) {
+        log::write(L"Screenshot: %hs", held.error.c_str());
+        if (held.file)
+            report("Screenshot failed: " + held.error);
+    } else if (held.file) {
+        if (held.code.empty()) {
+            save(std::move(held.frame));
+        } else {
+            try {
+                save(held.frame); // (a copy: the code's callers have the frame below)
+            } catch (const std::bad_alloc&) {
+                log::write(L"Screenshot: %hs", kNoMemory);
+                report(std::string("Screenshot failed: ") + kNoMemory);
+            }
+        }
+    }
+    if (!held.code.empty())
+        deliver(held.code, held.ok, held.frame, held.error);
 }
 
 // capture()'s requests for the scene without the game's interface (ui false). The renderer copies a frame's scene just before
@@ -586,16 +662,18 @@ void capture(bool overlays, Captured done, bool ui)
 void before_overlay(void* device)
 {
     run_scene_captures();
-    run_captures(device, false);
-    if (g_pending == 0) {
-        g_pending = -1;
-        take(device, false);
-    }
+    hold(device);
+}
+
+void game_text_drawn()
+{
+    give_held(true);
 }
 
 void after_overlay(void* device)
 {
-    run_captures(device, true);
+    give_held(false); // (the interface hidden: no True Font text was drawn)
+    run_captures(device);
     if (g_pending == 1) {
         g_pending = -1;
         take(device, true);

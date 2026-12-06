@@ -10,8 +10,8 @@
 namespace vanacore::screenshot {
 
 // Screenshots go under `install_dir`. [screenshots] overlays= in `ini` says whether Print Screen's
-// include VanaCore's own drawing (the label, the FPS counter, addons' text): 0 (the default) leaves
-// it out.
+// include VanaCore's own drawing (the label, the FPS counter, addons' text, ImGui): 1 (the default) keeps
+// it. Without it, True Font's text over the game's windows stays: it's the game's own.
 void install(const wchar_t* install_dir, const wchar_t* ini);
 
 // Takes one on the next frame: `overlays` -1 as [screenshots] overlays= says, 0 without VanaCore's
@@ -33,8 +33,10 @@ void capture(bool overlays, Captured done, bool ui = true);
 // vanacore.ini changed: [screenshots] overlays again.
 void reload(const wchar_t* ini);
 
-// From Present: before VanaCore draws (shots without its drawing), and after (shots with it).
+// From Present: before VanaCore draws (shots without its drawing: the frame copied), once it has drawn its True Font text over
+// the game's windows (that laid over those shots: it's the game's own text, not an overlay), and after (shots with all of it).
 void before_overlay(void* device);
+void game_text_drawn();
 void after_overlay(void* device);
 
 // Once per frame on the game thread: says in the chat log where finished screenshots went.

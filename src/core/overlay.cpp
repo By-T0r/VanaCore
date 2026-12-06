@@ -831,6 +831,7 @@ void draw(void* device, const d3d8::SurfaceDesc& desc, unsigned width, unsigned 
             listtext::draw(device, width, height);  // items.font, party.font: the item lists' names, the party list's text in True Font
             statuswindow::draw(device, width, height); // status.name.font: the Status window's name in True Font
             text::record(false);
+            screenshot::game_text_drawn(); // a shot without VanaCore's drawing keeps this, the game's text in True Font
             damagetext::draw_preview(device, width, height); // [graphics] damage.preview: sample numbers
         }
         g_label_shown = label_shown();

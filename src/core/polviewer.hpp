@@ -10,9 +10,12 @@
 // - [client] retail.background (default 1): PlayOnline doesn't slow down when its window isn't in front. app.dll waits
 //   about 0.2 s more a frame then (12 x SleepEx(16)); VanaCore makes those SleepEx(0), as Windower's "Prevent POL
 //   background throttling" does.
+// - [client] retail.mouse (default 1): PlayOnline's desktop-wide mouse hook (PolHook.dll's WH_MOUSE) is left out, as
+//   Windower's Hook.dll does: run on the game's thread, it made other programs' mouse (Explorer's highlights) lag. 0 lets
+//   PlayOnline put it in.
 namespace vanacore::polviewer {
 
-// Reads both from `ini` and puts in what they ask for. Call once, for retail only, before polcore.dll and ws2_32.dll load.
+// Reads them from `ini` and puts in what they ask for. Call once, for retail only, before polcore.dll and ws2_32.dll load.
 void install(const wchar_t* ini);
 
 } // namespace vanacore::polviewer

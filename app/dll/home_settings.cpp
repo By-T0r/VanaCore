@@ -45,6 +45,7 @@ constexpr Row kRows[] = {
     {Row::kSwitch, L"client", L"retail.accounts", L"1", L"Up to 20 accounts", L"Retail: PlayOnline's member list takes up to 20 accounts in place of 4"},
     {Row::kSwitch, L"client", L"retail.fastlogin", L"1", L"Fast login", L"Retail: straight to FINAL FANTASY XI once PlayOnline has logged in"},
     {Row::kSwitch, L"client", L"retail.background", L"1", L"Full speed in background", L"Retail: PlayOnline doesn't slow down when its window isn't in front"},
+    {Row::kSwitch, L"client", L"retail.mouse", L"1", L"Smooth mouse in other programs", L"Retail: PlayOnline's mouse hook on every program is left out"},
 };
 constexpr int kRowCount = static_cast<int>(sizeof kRows / sizeof kRows[0]);
 // a heading's height, a switch row's, a drop-down's, the About facts' line, after a section, between the two columns

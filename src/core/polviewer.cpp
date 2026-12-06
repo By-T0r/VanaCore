@@ -41,6 +41,9 @@ constexpr char kBackgroundWait[] = "53 6A 10 FF 15 ?? ?? ?? ?? 83 6D EC 01 75 EA
 constexpr std::ptrdiff_t kWaitAt = 2;
 
 using Recv = int(WINAPI*)(SOCKET socket, char* data, int size, int flags);
+using SetHook = HHOOK(WINAPI*)(int id, HOOKPROC proc, HINSTANCE module, DWORD thread);
+SetHook g_set_hook = nullptr;
+HMODULE g_polhook = nullptr;
 Recv g_recv = nullptr;
 std::atomic<bool> g_fast{false}; // the page is still to replace
 
@@ -94,6 +97,37 @@ void on_app(HMODULE module)
     log::write(L"PlayOnline: runs at full speed in the background ([client] retail.background)");
 }
 
+// PolHook.dll's SetWindowsHookExA: its MakeHook (called by pol.exe with its window, the result not looked at) asks for a
+// desktop-wide WH_MOUSE hook (thread 0) whose callback only posts PlayOnline's window 0x401 when the cursor has moved,
+// anywhere. Windows runs a 32-bit desktop-wide hook for a 64-bit program's mouse input on the thread that set it, the game's
+// own, which reads its messages once a frame: Explorer's highlights and other programs' mouse lagged while PlayOnline ran
+// (found by Ender, 2026-12-06; taking the hook off in a running game made Explorer smooth at once). Windower's Hook.dll
+// leaves it out too. Only that hook is refused: another type, a thread's own hook or another module's callback goes on.
+HHOOK WINAPI set_hook_filtered(int id, HOOKPROC proc, HINSTANCE module, DWORD thread)
+{
+    HMODULE owner = nullptr;
+    if (id == WH_MOUSE && thread == 0 &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(proc), &owner) &&
+        owner == g_polhook) {
+        log::write(L"PlayOnline: its desktop-wide mouse hook (PolHook.dll) left out, so other programs' mouse doesn't wait "
+                   L"on the game ([client] retail.mouse)");
+        SetLastError(ERROR_ACCESS_DENIED);
+        return nullptr;
+    }
+    return g_set_hook(id, proc, module, thread);
+}
+
+// PolHook.dll (pol.exe's own import, so in the process already)
+void on_polhook(HMODULE module)
+{
+    if (g_set_hook != nullptr)
+        return;
+    g_polhook = module;
+    if (!imports::hook(module, "USER32.dll", "SetWindowsHookExA", &set_hook_filtered, g_set_hook))
+        log::write(L"PlayOnline: PolHook.dll's SetWindowsHookExA couldn't be patched; its desktop-wide mouse hook stays");
+}
+
 bool from_top_server(SOCKET socket)
 {
     sockaddr_in peer{};
@@ -143,6 +177,8 @@ void install(const wchar_t* ini)
         imports::when_loaded(L"app.dll", &on_app);
         imports::when_loaded(L"appEU.dll", &on_app);
     }
+    if (!has_ini || GetPrivateProfileIntW(L"client", L"retail.mouse", 1, ini) != 0)
+        imports::when_loaded(L"PolHook.dll", &on_polhook);
     if (!has_ini || GetPrivateProfileIntW(L"client", L"retail.fastlogin", 1, ini) != 0) {
         g_fast = true;
         imports::when_loaded(L"ws2_32.dll", &on_winsock);

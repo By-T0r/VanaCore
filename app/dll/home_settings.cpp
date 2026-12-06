@@ -46,6 +46,8 @@ constexpr Row kRows[] = {
     {Row::kSwitch, L"client", L"retail.fastlogin", L"1", L"Fast login", L"Retail: straight to FINAL FANTASY XI once PlayOnline has logged in"},
     {Row::kSwitch, L"client", L"retail.background", L"1", L"Full speed in background", L"Retail: PlayOnline doesn't slow down when its window isn't in front"},
     {Row::kSwitch, L"client", L"retail.mouse", L"1", L"Smooth mouse in other programs", L"Retail: PlayOnline's mouse hook on every program is left out"},
+    // VanaCore.exe at Start Game (src\launcher\large_memory.hpp): pol.exe's large address aware flag
+    {Row::kSwitch, L"client", L"retail.largememory", L"1", L"Use 4 GB of memory", L"Retail: pol.exe is marked to use 4 GB in place of 2, as the 4GB Patch does"},
 };
 constexpr int kRowCount = static_cast<int>(sizeof kRows / sizeof kRows[0]);
 // a heading's height, a switch row's, a drop-down's, the About facts' line, after a section, between the two columns

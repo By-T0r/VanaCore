@@ -23,6 +23,8 @@ struct Settings {
     std::wstring retail_region; // [client] retail.region= jp, us or eu; default: the first install the registry has
     std::wstring retail_args;   // [client] retail.args=   pol.exe's arguments; default /game eAZcFcB (FFXI's quick start button)
     std::wstring retail_pol; // [client] retail.pol= PlayOnline's folder in place of the registry's; empty: the registry's
+    bool retail_large_memory = true; // [client] retail.largememory= 0: pol.exe's large address aware flag cleared (2 GB);
+                                     //                   default 1: set before it starts (4 GB), large_memory.hpp
     std::wstring pol;        // [client] pol=   PlayOnline's folder (VanaCore.Core loads it; --diagnose looks at it), absolute
     std::wstring ffxi;       // [client] ffxi=  FINAL FANTASY XI's, the same; empty: the registry's install
     std::wstring server;     // [server] server=     default: server.catseyexi.com

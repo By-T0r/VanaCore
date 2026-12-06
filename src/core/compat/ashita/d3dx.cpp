@@ -437,12 +437,19 @@ HRESULT make_texture(void* device, Image& image, UINT levels, DWORD usage, DWORD
     UINT w = image.width, h = image.height;
     for (UINT l = 0; l < levels; ++l) {
         d3d8::LockedRect locked{};
-        if (SUCCEEDED(call(made, d3d8::slot::TextureLockRect, l, &locked, static_cast<const RECT*>(nullptr), DWORD{0}))) {
-            for (UINT y = 0; y < h; ++y)
-                std::memcpy(static_cast<std::uint8_t*>(locked.bits) + static_cast<size_t>(y) * locked.pitch, level.data() + static_cast<size_t>(y) * w,
-                            static_cast<size_t>(w) * 4);
-            call(made, d3d8::slot::TextureUnlockRect, l);
+        hr = call(made, d3d8::slot::TextureLockRect, l, &locked, static_cast<const RECT*>(nullptr), DWORD{0});
+        // A level that can't be locked, or locks with no memory (the process out of room), fails the whole texture,
+        // as D3DX does: the addon is told so instead of being handed a blank one, or crashing on the copy.
+        if (FAILED(hr) || locked.bits == nullptr) {
+            if (SUCCEEDED(hr))
+                call(made, d3d8::slot::TextureUnlockRect, l);
+            call<ULONG>(made, d3d8::slot::Release);
+            return FAILED(hr) ? hr : E_OUTOFMEMORY;
         }
+        for (UINT y = 0; y < h; ++y)
+            std::memcpy(static_cast<std::uint8_t*>(locked.bits) + static_cast<size_t>(y) * locked.pitch, level.data() + static_cast<size_t>(y) * w,
+                        static_cast<size_t>(w) * 4);
+        call(made, d3d8::slot::TextureUnlockRect, l);
         if (l + 1 == levels)
             break;
         const UINT nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;

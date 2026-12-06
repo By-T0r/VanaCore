@@ -6231,11 +6231,34 @@ static void Texture_GetSurfaceLevel(Guest* g)
 
 #define LOCK_READONLY 0x10u
 
-/* D3DLOCKED_RECT for a surface and an optional RECT. A surface the GPU owns is read back first
- * and written again at unlock; one the game owns is uploaded before its next draw. */
-static void lock_rect(Obj* s, uint32_t locked, uint32_t rect, uint32_t flags)
+/* Its memory, or 0 with a line in the log when it can't be had (the 32-bit process out of room): what locks it then
+ * fails rather than hand back no memory as a success, which its caller writes through (YunaUI's minimap, made
+ * through D3DX on a zone change late in a long session). */
+static uint32_t obj_mem_or_log(Obj* o, const char* what)
 {
-    uint32_t pitch = fmt_pitch(s->format, s->width), bits = obj_mem(s);
+    uint32_t mem = obj_mem(o);
+    if (!mem)
+    {
+        static int said;
+        if (said++ < 8)
+            rt_log("[recomp] d3d8: %s: no memory for %u bytes (%ux%u, format %u): E_OUTOFMEMORY\n", what,
+                   o->size ? o->size : 16, o->width, o->height, o->format);
+    }
+    return mem;
+}
+
+/* D3DLOCKED_RECT for a surface and an optional RECT. A surface the GPU owns is read back first
+ * and written again at unlock; one the game owns is uploaded before its next draw. 0 if the surface has no memory
+ * to lock (pitch and bits written as 0). */
+static int lock_rect(Obj* s, uint32_t locked, uint32_t rect, uint32_t flags)
+{
+    uint32_t pitch = fmt_pitch(s->format, s->width), bits = obj_mem_or_log(s, "LockRect");
+    if (!bits)
+    {
+        wr32(locked, 0);
+        wr32(locked + 4, 0);
+        return 0;
+    }
     if (gpu_owned(s) && surface_scaled(s))
     {
         /* drawn at another size: read at the game's; what the game writes isn't drawn back */
@@ -6289,6 +6312,7 @@ static void lock_rect(Obj* s, uint32_t locked, uint32_t rect, uint32_t flags)
     }
     wr32(locked, pitch);
     wr32(locked + 4, bits);
+    return 1;
 }
 
 static void unlock_rect(Obj* s)
@@ -6307,8 +6331,7 @@ static void Texture_LockRect(Guest* g)
     Obj* s = sub(ARG(0), 0, ARG(1));
     if (!s)
         RET(D3DERR_INVALIDCALL, 5);
-    lock_rect(s, ARG(2), ARG(3), ARG(4));
-    RET(D3D_OK, 5);
+    RET(lock_rect(s, ARG(2), ARG(3), ARG(4)) ? D3D_OK : E_OUTOFMEMORY, 5);
 }
 
 static void Texture_UnlockRect(Guest* g)
@@ -6347,8 +6370,7 @@ static void Cube_LockRect(Guest* g)
     Obj* s = sub(ARG(0), ARG(1), ARG(2));
     if (!s)
         RET(D3DERR_INVALIDCALL, 6);
-    lock_rect(s, ARG(3), ARG(4), ARG(5));
-    RET(D3D_OK, 6);
+    RET(lock_rect(s, ARG(3), ARG(4), ARG(5)) ? D3D_OK : E_OUTOFMEMORY, 6);
 }
 
 static void Cube_UnlockRect(Guest* g)
@@ -6367,9 +6389,15 @@ static void Buffer_Lock(Guest* g)
     Obj* b = obj(ARG(0));
     if (!b || ARG(1) > b->size)
         RET(D3DERR_INVALIDCALL, 5);
+    const uint32_t mem = obj_mem_or_log(b, "Lock");
+    if (!mem)
+    {
+        wr32(ARG(3), 0);
+        RET(E_OUTOFMEMORY, 5);
+    }
     if (!(ARG(4) & LOCK_READONLY))
         b->gbuf_dirty = 1;
-    wr32(ARG(3), obj_mem(b) + ARG(1));
+    wr32(ARG(3), mem + ARG(1));
     RET(D3D_OK, 5);
 }
 
@@ -6419,8 +6447,7 @@ static void Surface_LockRect(Guest* g)
     Obj* s = obj(ARG(0));
     if (!s)
         RET(D3DERR_INVALIDCALL, 4);
-    lock_rect(s, ARG(1), ARG(2), ARG(3));
-    RET(D3D_OK, 4);
+    RET(lock_rect(s, ARG(1), ARG(2), ARG(3)) ? D3D_OK : E_OUTOFMEMORY, 4);
 }
 
 static void Surface_UnlockRect(Guest* g)

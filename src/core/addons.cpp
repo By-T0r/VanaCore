@@ -176,6 +176,15 @@ struct Held {
 };
 std::vector<Held> g_held;
 
+// Ashita and Windower addons that only repeat a VanaCore feature (notice()): the name in lower case and what to say. Told:
+// the names said this session, each once whatever notice() is called again with
+struct Notice {
+    std::string name;
+    std::string why;
+};
+std::vector<Notice> g_notices;
+std::vector<std::string> g_told;
+
 // Lua runs on the game thread (frames and its command line). The lock keeps a second thread out, and
 // the log says if one ever turns up.
 std::recursive_mutex g_lock;
@@ -802,6 +811,20 @@ void replay_zone_in(Addon& addon)
     raise_packet(addon, true, 0x00A, size, data.data(), modified.data(), size, data.data(), false, false);
 }
 
+// A loaded Ashita or Windower addon that notice() names: its line in the chat log, once this session
+void tell_notice(const Addon& addon)
+{
+    if (addon.source == Flavour::VanaCore || addon.unload_requested)
+        return;
+    const std::string key = lower(addon.context.name);
+    const auto notice = std::find_if(g_notices.begin(), g_notices.end(), [&](const Notice& each) { return each.name == key; });
+    if (notice == g_notices.end() || std::find(g_told.begin(), g_told.end(), key) != g_told.end())
+        return;
+    g_told.push_back(key);
+    say(std::string("(") + kind(addon.context.flavour) + " Addon) " + addon.display + ": " + notice->why);
+    log::write(L"Addons: %hs repeats a VanaCore feature: %hs", addon.display.c_str(), notice->why.c_str());
+}
+
 // Loads addon `name` from `only`'s folder, or the first that has it.
 bool load(const std::string& name, const Source* only = nullptr)
 {
@@ -906,6 +929,7 @@ bool load(const std::string& name, const Source* only = nullptr)
     }
     if (!g_silent)
         say(label + chat::colour(chat::kSuccess, "Loaded: ") + display + details);
+    tell_notice(addon);
     if (g_login_line && addon.context.flavour == Flavour::Ashita)
         replay_zone_in(addon);
     return true;
@@ -2822,44 +2846,7 @@ bool profile_stop(const std::string& name, std::string& report, std::string& err
     return run_chunk(*addon, kProfileStop, report, error);
 }
 
-void hold(const std::string& name, const std::string& why)
-{
-    const std::lock_guard lock(g_lock);
-    const std::string key = lower(name);
-    Held* held = nullptr;
-    for (Held& each : g_held)
-        if (each.name == key)
-            held = &each;
-    if (held == nullptr) {
-        g_held.push_back({key, why, false});
-        held = &g_held.back();
-    }
-    held->why = why;
-    Addon* const addon = find(key);
-    if (addon == nullptr || addon->unload_requested)
-        return;
-    held->wanted = true;
-    say(addon->display + " unloaded: " + why);
-    if (g_depth == 0)
-        unload(*addon, true);
-    else
-        addon->unload_requested = true;
-}
-
-void release(const std::string& name)
-{
-    const std::lock_guard lock(g_lock);
-    const std::string key = lower(name);
-    for (auto it = g_held.begin(); it != g_held.end(); ++it) {
-        if (it->name != key)
-            continue;
-        const bool wanted = it->wanted;
-        g_held.erase(it);
-        if (wanted && find(key) == nullptr)
-            load(key);
-        return;
-    }
-}
+#include "addons_hold.h" // hold, release, notice, clear_notice: addons a VanaCore feature stands in for
 
 bool replace_self(lua_State* L, std::function<void()> replace, std::function<bool()> restore)
 {

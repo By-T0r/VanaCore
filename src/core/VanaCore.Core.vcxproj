@@ -359,6 +359,7 @@ exit /b 0</Command>
     <ClInclude Include="..\shared\vanacore\tls.hpp" />
     <ClInclude Include="..\shared\vanacore\version.hpp" />
     <ClInclude Include="addons.hpp" />
+    <ClInclude Include="addons_hold.h" />
     <ClInclude Include="addonmsg.hpp" />
     <ClInclude Include="addonpkg.hpp" />
     <ClInclude Include="addonpkg_link.hpp" />

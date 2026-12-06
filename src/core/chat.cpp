@@ -2753,6 +2753,23 @@ void run(int mode, std::string line)
     g_commands.emplace_back(mode, std::move(line));
 }
 
+// Ashita's and Windower's timestamp addons stamp the same lines (two times on each with both): held off while
+// chat.timestamps is on. From on_frame, outside any addon's Lua (chatlog_refresh also runs as an addon prints)
+namespace {
+void hold_timestamp()
+{
+    static int held = -1;
+    if (held == (g_stamps ? 1 : 0))
+        return;
+    held = g_stamps ? 1 : 0;
+    if (g_stamps)
+        addons::hold("timestamp", "VanaCore is adding timestamps to the chat log (/vana > Interface > Chat > Timestamps); "
+                                  "it loads again when they're off");
+    else
+        addons::release("timestamp");
+}
+} // namespace
+
 void on_frame()
 {
     if (!g_installed) {
@@ -2761,6 +2778,7 @@ void on_frame()
     }
     watch_logs_before(); // (before anything of VanaCore's moves a log)
     chatlog_refresh();
+    hold_timestamp();
     for (int index = 0; index < 2; ++index)
         if (log_moved(index))
             place_chat(index); // a new chat window (logging in, log 2 turned on) or UI area: put in place again

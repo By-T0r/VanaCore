@@ -20,6 +20,7 @@
 #include "chat.hpp"
 #include "d3d8.hpp"
 #include "game.hpp"
+#include "plugins.hpp"
 #include "graphics.hpp"
 #include "log.hpp"
 
@@ -402,6 +403,9 @@ void install(const wchar_t* install_dir, const wchar_t* ini)
     g_copy_to_clipboard = read_clipboard(ini);
     log::write(L"Screenshots: Print Screen takes them (a key bind, /bind printscreen /screenshot); copied to the clipboard: %d",
                g_copy_to_clipboard ? 1 : 0);
+    // Ashita's Screenshot plugin answers /screenshot, which VanaCore's commands take first (addons.cpp)
+    plugins::notice("screenshot", "VanaCore takes /screenshot and Print Screen itself (screenshots\\ beside VanaCore.exe), "
+                                  "so this plugin's /screenshot doesn't run. You can unload Screenshot.");
 }
 
 void open_folder()

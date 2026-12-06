@@ -2,10 +2,13 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "addons.hpp"
 #include "binds.hpp"
@@ -151,6 +154,10 @@ struct Held {
     std::string args;
 };
 std::vector<Held> g_held;
+// Plugins that only repeat a VanaCore feature (notice()): the name in lower case and what to say; told, the names said this
+// session, each once
+std::vector<std::pair<std::string, std::string>> g_notices;
+std::vector<std::string> g_told;
 unsigned g_changes = 0; // changes()
 bool g_silent = false;     // [addons] plugins.silent, Ashita's SetSilentPlugins: no chat line as a plugin loads or unloads
 bool g_silent_ini = false; // plugins.silent as last read: SetSilentPlugins holds until the setting changes
@@ -168,6 +175,18 @@ bool loaded(const std::string& name, Loaded& out)
         return true;
     }
     return false;
+}
+
+// A loaded plugin that notice() names: its line in the chat log, once this session
+void tell_notice(const std::string& name)
+{
+    const auto notice = std::find_if(g_notices.begin(), g_notices.end(), [&](const auto& each) { return each.first == name; });
+    Loaded details;
+    if (notice == g_notices.end() || std::find(g_told.begin(), g_told.end(), name) != g_told.end() || !loaded(name, details))
+        return;
+    g_told.push_back(name);
+    say(std::string("(") + details.source->label + " Plugin) " + details.display + ": " + notice->second);
+    log::write(L"Plugins: %hs repeats a VanaCore feature: %hs", details.display.c_str(), notice->second.c_str());
 }
 
 } // namespace
@@ -272,6 +291,7 @@ bool load(const std::string& name_in, const std::string& kind, const std::string
     loaded(name, details);
     if (!g_silent)
         say(label + chat::colour(chat::kSuccess, "Loaded: ") + details.display + details.details);
+    tell_notice(name);
     return true;
 }
 
@@ -332,6 +352,17 @@ void release(const std::string& name_in)
             load(name, held.kind, held.args);
         return;
     }
+}
+
+void notice(const std::string& name_in, const std::string& why)
+{
+    const std::string name = lower(name_in);
+    const auto found = std::find_if(g_notices.begin(), g_notices.end(), [&](const auto& each) { return each.first == name; });
+    if (found != g_notices.end())
+        found->second = why;
+    else
+        g_notices.emplace_back(name, why);
+    tell_notice(name);
 }
 
 void shutdown(bool as_game_thread)

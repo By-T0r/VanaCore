@@ -44,6 +44,11 @@ bool present(const std::string& name);
 void hold(const std::string& name, const std::string& why);
 void release(const std::string& name);
 
+// A plugin that only repeats what a VanaCore feature does (Screenshot, whose /screenshot VanaCore answers first:
+// screenshot.cpp). It stays loaded; `why` goes to the chat log once a session, as it loads or now if it's loaded. Game
+// thread.
+void notice(const std::string& name, const std::string& why);
+
 // TrueFPS (SQLCommit's Ashita plugin, MIT: https://github.com/SQLCommit/TrueFPS) keeps the game's timing at any frame rate,
 // above 60 too, through the same code VanaCore's frame pacing and frame rate patch: they step aside for it. load() takes
 // VanaCore's out just before it loads (framepacing::step_aside, framerate::step_aside), and they stay out while

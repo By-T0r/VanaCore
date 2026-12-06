@@ -25,6 +25,7 @@
 #include <vanacore/boot_info.hpp>
 
 #include "../gfx/vanacore_gfx.h"
+#include "addons.hpp"
 #include "bumpmap.hpp"
 #include "camera.hpp"
 #include "chat.hpp"
@@ -717,6 +718,10 @@ void apply_live(When when)
                                                      : aspect == 0 ? L"follows the window (aspect=auto)"
                                                                    : L"fixed (aspect=<w:h>)");
     g_aspect = aspect;
+    // Ashita's aspect addon writes the same field at each present, before on_frame's fix_aspect puts this one back
+    aspect >= 0 ? addons::notice("aspect", "VanaCore fits the 3D scene to the window itself (/vana > Client > Game > Aspect "
+                                           "ratio), so aspect has no effect. You can unload aspect.")
+                : addons::clear_notice("aspect");
     g_keep_game_shadows = _wcsicmp(read(L"graphics", L"gameshadows", L"auto").c_str(), L"keep") == 0;
     // widgets.log=1 (/vana > Client > Developer > World widgets): a frame that draws the widgets in the world unlike the
     // frame before goes to the log (widgets.cpp's watch)
@@ -754,6 +759,9 @@ void apply_live(When when)
     const bool distance_on = flag(L"drawdistance.enabled", true);
     g_distance.scenery = distance_on ? number(L"drawdistance", 5.0f, 0.0f, 100.0f) : 1.0f;
     g_distance.mobs = distance_on ? number(L"drawdistance.mobs", 5.0f, 0.0f, 100.0f) : 1.0f;
+    // Ashita's drawdistance addon writes the same multipliers, which distance::apply puts back every frame
+    addons::notice("drawdistance", "VanaCore sets the draw distance itself (/vana > Graphics > Draw distance), so "
+                                   "/drawdistance has no effect. You can unload drawdistance.");
     // drawdistance.ship: the zone's on a ferry (g_ship_zone; the panel's Boat rides), 1 (the game's) when not set: the whole
     // zone moves past the boat with no view lists, so the game draws all of it in view out to the distance. Read again as
     // the player boards or leaves one (apply_live from the zone's watch)

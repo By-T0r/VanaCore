@@ -151,6 +151,12 @@ int ask_numbers(const std::string& name, const char* code, double* values, int m
 void hold(const std::string& name, const std::string& why);
 void release(const std::string& name);
 
+// An Ashita or Windower addon that only repeats what a VanaCore feature does (fps, whose /fps <divisor> VanaCore's frame
+// rate undoes: framerate.cpp). It stays loaded; `why` goes to the chat log once a session, as it loads or now if it's
+// loaded. clear_notice() takes it back (the feature off). Game thread, outside addons' Lua.
+void notice(const std::string& name, const std::string& why);
+void clear_notice(const std::string& name);
+
 // The addon of `L`, a VanaCore one (addons\vanacore), replacing its own files (vana.addons.package_update_self) at the
 // next frame, outside any Lua: unloaded (its unload event runs), `replace` run, then loaded again from the same folder;
 // when that load fails and `restore` puts the old files back (true), loaded once more. False when `L` isn't a loaded

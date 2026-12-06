@@ -9,6 +9,7 @@
 #include <cstring>
 #include <set>
 
+#include "addons.hpp"
 #include "game.hpp"
 #include "graphics.hpp"
 #include "imports.hpp"
@@ -100,6 +101,21 @@ void apply(int divisor)
         *reinterpret_cast<int*>(config + g_field) = divisor;
 }
 
+// The fps addon's /fps <divisor> and FastCS's cutscene speed-up write the divisor, which on_frame puts back the same frame:
+// each told once as it loads while the frame rate is VanaCore's (not while TrueFPS holds it, which lets the game's through)
+void notice_addons()
+{
+    if (g_patched && !g_aside) {
+        addons::notice("fps", "VanaCore sets the frame rate itself (/vana > Client > Game > Max FPS), so /fps <divisor> "
+                              "has no effect. VanaCore has its own FPS counter on the same page. You can unload fps.");
+        addons::notice("fastcs", "VanaCore sets the frame rate itself, so FastCS's cutscene speed-up has no effect. "
+                                 "Cutscene FPS (/vana > Client > Game) does the same. You can unload FastCS.");
+    } else {
+        addons::clear_notice("fps");
+        addons::clear_notice("fastcs");
+    }
+}
+
 // Stands in for the game's setter.
 void __cdecl set_divisor(int requested)
 {
@@ -150,6 +166,7 @@ void patch()
     log::write(L"FPS: took over the game's frame rate setting (FFXiMain.dll+0x%X), divisor %d",
                static_cast<unsigned>(setter - reinterpret_cast<std::uintptr_t>(game)), wanted());
     apply(g_aside ? g_requested : wanted());
+    notice_addons();
     // The game's own wait out: VanaCore's limit (before_present) holds the rate the divisor asks for
     const std::uintptr_t wait = scan::find(game, kWait);
     if (wait == 0) {
@@ -459,7 +476,8 @@ void set_aside(bool aside)
     g_next = 0;
     if (g_patched)
         apply(aside ? g_requested : wanted());
-    log::write(aside ? L"FPS: TrueFPS is loaded and holds the frame rate: VanaCore's divisor, limit and wait are out until "
+    notice_addons();
+    log::write(aside ?L"FPS: TrueFPS is loaded and holds the frame rate: VanaCore's divisor, limit and wait are out until "
                        L"it's unloaded (fps.max, fps.cutscene and fps.background wait till then)"
                      : L"FPS: TrueFPS isn't loaded: the frame rate is VanaCore's again (fps.max)");
 }

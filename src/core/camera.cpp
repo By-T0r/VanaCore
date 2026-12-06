@@ -1955,7 +1955,17 @@ void read_settings(bool first)
                                      "again when True Zoom is off");
         else if (!first)
             g_release = true; // once the game's code is back (on_frame), or it would find ours
+        // Ashita's cam addon writes the turning speeds where the game's code reads them, ours while the zoom is
+        // (scale_rules puts them back every camera frame); its jitter fix is code of the game's we leave alone, so it stays
+        if (next.distance)
+            addons::notice("cam", "True Zoom sets the camera's turn speed itself (/vana > Options > Camera > Turning), so "
+                                  "cam's pan speeds have no effect while it's on. cam's jitter fix still works.");
+        else
+            addons::clear_notice("cam");
     }
+    if (first)
+        addons::notice("flycam", "VanaCore has a free camera built in (/freecam). Don't have both on at once. You can "
+                                 "unload flycam.");
     if (first || next.distance != g_settings.distance || next.nearest != g_settings.nearest ||
         next.farthest != g_settings.farthest)
         log::write(next.distance ? L"Camera: the zoom moves the camera, %g to %g units away, now %g ([camera] zoom=distance)"

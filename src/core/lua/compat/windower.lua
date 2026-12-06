@@ -340,31 +340,19 @@ function windower.ffxi.get_mob_by_id(id)
     if id == nil then
         return nil
     end
-    -- NPCs and monsters keep their index in the id's low 12 bits; players need a search.
-    local party = game.party()
+    -- NPCs and monsters keep their index in the id's low 12 bits; players need a search, in C (game.entity_by_id): a
+    -- table for each of the zone's entities, as this was, took Bars' focus target check (get_mob_array, then by id and by
+    -- name for each) 44 ms a frame in a retail town of 90 players
     local entity = game.entity(bit.band(id, 0xFFF))
-    if entity ~= nil and entity.id == id then
-        return mob(entity, party)
+    if entity == nil or entity.id ~= id then
+        entity = game.entity_by_id(id)
     end
-    for index = 0, game.entity_count() - 1 do
-        entity = game.entity(index)
-        if entity ~= nil and entity.id == id then
-            return mob(entity, party)
-        end
-    end
-    return nil
+    return entity ~= nil and mob(entity, game.party()) or nil
 end
 
 function windower.ffxi.get_mob_by_name(name)
-    name = tostring(name):lower()
-    local party = game.party()
-    for index = 0, game.entity_count() - 1 do
-        local entity = game.entity(index)
-        if entity ~= nil and entity.name:lower() == name then
-            return mob(entity, party)
-        end
-    end
-    return nil
+    local entity = game.entity_by_name(tostring(name))
+    return entity ~= nil and mob(entity, game.party()) or nil
 end
 
 function windower.ffxi.get_mob_array()

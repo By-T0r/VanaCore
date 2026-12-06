@@ -302,7 +302,8 @@ local n = vana.game.entity_count()   -- how many slots there are (2304)
 | `hp_max`, `hp_max_low`, `hp_max_high`, `hp_max_source`, `mp_max`, ... | The maximums: [below](#maximum-hp-and-mp). `hp_max_source` is `'none'` and there are no numbers for an entity outside the party and alliance, until the server is [asked](#asking-the-server-monsters-too) (`'server'`) |
 
 `vana.game.entity_by_id(id)` is the same table for the entity with that server id (nil when there is none). It looks at every
-slot, so ask when you need it and keep the index.
+slot, so ask when you need it and keep the index. `vana.game.entity_by_name(name)` is the one with that name, any case (the
+first by index when two share it); it looks at every slot's name alone, a few microseconds.
 
 ### Maximum HP and MP
 

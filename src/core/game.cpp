@@ -283,6 +283,30 @@ unsigned entity_index_by_id(std::uint32_t id)
     return 0;
 }
 
+int entity_index_by_name(const char* name)
+{
+    resolve();
+    const size_t length = name != nullptr ? std::strlen(name) : 0;
+    if (g_entities == 0 || g_entity_count == 0 || length == 0 || length >= entity_field::kNameLength)
+        return -1;
+    static std::uint32_t pointers[0x900];
+    const unsigned count = g_entity_count < 0x900 ? g_entity_count : 0x900;
+    if (!copy(pointers, g_entities, count * 4))
+        return -1;
+    const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? static_cast<unsigned char>(c + 32) : c; };
+    for (unsigned index = 0; index < count; ++index) {
+        char found[entity_field::kNameLength];
+        if (pointers[index] == 0 || !copy(found, pointers[index] + entity_field::kName, sizeof(found)))
+            continue;
+        size_t at = 0;
+        while (at < length && lower(static_cast<unsigned char>(found[at])) == lower(static_cast<unsigned char>(name[at])))
+            ++at;
+        if (at == length && found[at] == '\0')
+            return static_cast<int>(index);
+    }
+    return -1;
+}
+
 unsigned entity_places(float* out, unsigned most, float within, unsigned char* players)
 {
     resolve();

@@ -159,6 +159,18 @@ int game_entity_by_id(lua_State* L)
     return 1;
 }
 
+// vana.game.entity_by_name(name)
+int game_entity_by_name(lua_State* L)
+{
+    game::Entity entity;
+    if (const int index = game::entity_index_by_name(luaL_checkstring(L, 1));
+        index >= 0 && game::entity(static_cast<unsigned>(index), entity))
+        push_entity(L, entity);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 // vana.game.vitals(id)
 int game_vitals(lua_State* L)
 {
@@ -194,6 +206,8 @@ void add(lua_State* L)
     lua_setfield(L, -2, "entity");
     lua_pushcfunction(L, &game_entity_by_id);
     lua_setfield(L, -2, "entity_by_id");
+    lua_pushcfunction(L, &game_entity_by_name);
+    lua_setfield(L, -2, "entity_by_name");
     lua_pushcfunction(L, &game_vitals);
     lua_setfield(L, -2, "vitals");
 }

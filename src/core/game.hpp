@@ -76,6 +76,9 @@ unsigned entity_count();
 // The target index of the live entity with this server id: 0 for none. Looks at every slot (as Ashita's GetEntityIndexById
 // does), so ask when it's needed, not every frame, and keep the index.
 unsigned entity_index_by_id(std::uint32_t id);
+// The target index of the first entity (by index) whose name is `name`, any case (ASCII's letters), or -1 for none. Every
+// slot is looked at, by its name alone: a few microseconds, so Windower's get_mob_by_name can ask it each time.
+int entity_index_by_name(const char* name);
 
 struct PartyMember {
     bool active = false;

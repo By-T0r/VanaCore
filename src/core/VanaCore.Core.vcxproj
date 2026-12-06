@@ -323,6 +323,7 @@ exit /b 0</Command>
       <PreprocessorDefinitions>LSQLITE_VERSION="0.9.6";_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="lua_sqlite.cpp" />
+    <ClCompile Include="luacore.cpp" />
   </ItemGroup>
   <!-- AsmJit (third_party\asmjit, its x86 assembler only) and AsmTK (third_party\asmtk, AsmJit's text parser), as they
        are, for Ashita addons' ashita.memory.assembler (asm_text.cpp): their own warning level, objects in a folder of

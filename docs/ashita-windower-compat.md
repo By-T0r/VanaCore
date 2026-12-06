@@ -637,7 +637,9 @@ With the patch, all 1,054 Lua files in the Windower and CatsEyeXI Ashita addon f
 
 Not there yet: Windower's events derived
 from packets (`action`, `action message`, `incoming text`, ...), and its native Lua modules
-(`_XIPivot.dll` and the like, which link against `LuaCore.dll`).
+(`_XIPivot.dll` and the like, which link against `LuaCore.dll`). Since then: a module DLL an addon carries
+(Chronicle's `_chronicle.dll`) finds VanaCore's own `LuaCore.dll` (`src/luacore`), which passes the Lua C API
+through to VanaCore's LuaJIT; Windower's own modules still aren't carried.
 
 ### 5.5 ImGui for Lua (`lua_imgui.cpp`)
 
@@ -1149,7 +1151,8 @@ thread they made the whole PC lag while the game was loading.
 - **Windower plugins**: `IncomingText`/`OutgoingText`, `AddItem`/`RemoveItem`, and the three buff
   timers.
 - **Windower addons**:
-  - native Lua modules (`LuaCore.dll` stand-in).
+  - Windower's own native Lua modules (`_XIPivot.dll`, `_XICamera.dll`): the `LuaCore.dll` stand-in is there
+    (`src/luacore`), the modules aren't.
 
 ---
 

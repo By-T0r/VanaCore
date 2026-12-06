@@ -3869,7 +3869,11 @@ do
             end
             at = to + 1
             local before = from > 1 and text:sub(from - 1, from - 1) or ''
-            if not before:match('[%w_.]') then
+            -- not a name only tested (`windower.chronicle_data_dir or dir`: Chronicle's own, for its tests; `if
+            -- windower.ffxi.get_position then`), which an addon reads as nil on a Windower without it too
+            local after = text:match('^%s*([%a=~]*)', to + 1)
+            local tested = after == 'or' or after == 'and' or after == 'then' or after == '==' or after == '~='
+            if not tested and not before:match('[%w_.]') then
                 -- one level or two: windower.add_to_chat, windower.ffxi.get_player
                 local first, second = name:match('^([%a_][%w_]*)%.([%a_][%w_]*)$')
                 local path = name
@@ -3899,10 +3903,19 @@ do
         end
     end
 
+    -- The reading is bounded by time, as it holds up the game: a file's first open after it's written (an addon just
+    -- unpacked) can take milliseconds, and Chronicle has 3,136 files, ten seconds of no frames. Cut short, the files
+    -- read may not define what the others call, so nothing is said in the chat (Trust's 726 take ~0.1 s once opened).
+    local started, cut = vana.time.clock(), false
+
     local function walk(folder, depth)
         for _, file in ipairs(vana.fs.list(folder, '.+\\.lua', 'files') or {}) do
-            files = files + 1 -- (a bound on the load's reading: Trust has 726)
-            local handle = files <= 3000 and io.open(folder .. '\\' .. file, 'rb') or nil
+            files = files + 1
+            if files > 3000 or vana.time.clock() - started > 0.25 then
+                cut = true
+                return
+            end
+            local handle = io.open(folder .. '\\' .. file, 'rb')
             if handle ~= nil then
                 local text = handle:read('*a') or ''
                 handle:close()
@@ -3913,13 +3926,18 @@ do
         end
         if depth < 8 then -- Trust's libraries are six folders deep
             for _, sub_folder in ipairs(vana.fs.list(folder, '', 'folders') or {}) do
+                if cut then
+                    return
+                end
                 walk(folder .. '\\' .. sub_folder, depth + 1)
             end
         end
     end
 
     local ok = pcall(walk, (windower.addon_path:gsub('[\\/]+$', '')), 1)
-    if ok then
+    if ok and cut then
+        vana.log(('Windower addon check: not done, %d files read in %.2f s'):format(files - 1, vana.time.clock() - started))
+    elseif ok then
         local calls = {}
         for path in pairs(called) do
             -- the names it only mentions in passing (a field it sets on windower: _addon, addon_path) aren't calls, nor

@@ -10,7 +10,8 @@ Two ways to put something on the screen:
 
 Both work in VanaCore's interface pixels: `vana.ui.screen()` gives the size. That's the frame's drawn size on
 VanaCore's own renderers, and the game's back buffer otherwise; it isn't squeezed with the game's interface under
-`[ui] aspect`, so what you draw is where the mouse finds it.
+`[ui] aspect`, so what you draw is where the mouse finds it. Its third and fourth values are the game's own frame (its
+back buffer), which the interface's size differs from when the frame is drawn at another size.
 
 ## Text boxes, rectangles and pictures: `vana.ui`
 

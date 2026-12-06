@@ -2209,14 +2209,60 @@ vana.events.on('unload', function ()
     raise('unload') -- VanaCore removes the addon's text objects after this
 end)
 
+-- Windower addons work in the game's own pixels, its frame's (back buffer's), as on Windower: get_windower_settings'
+-- x_res and y_res, where their text and shapes are placed and sized and where the mouse comes. VanaCore's interface,
+-- which draws them, is the frame's drawn size, other than the game's when the window or the renderer's output is (the
+-- game at 2560x1600 in a 2560x1575 window): what they place is scaled to it, and the mouse back. An addon that draws on
+-- the game's frame itself (Chronicle, through its DLL) then finds the mouse where it drew; in the interface's pixels
+-- it was 1.6% too high.
+local frame = { ui_w = 0, ui_h = 0, w = 0, h = 0, sx = 1, sy = 1 }
+local rescale_objects -- below, with the text and primitives: each placed again for a new scale
+
+-- The sizes read again; true when the scale changed
+local function read_frame()
+    local ui_w, ui_h, w, h = vana.ui.screen()
+    ui_w, ui_h, w, h = ui_w or 0, ui_h or 0, w or 0, h or 0
+    if ui_w == frame.ui_w and ui_h == frame.ui_h and w == frame.w and h == frame.h then
+        return false
+    end
+    frame.ui_w, frame.ui_h, frame.w, frame.h = ui_w, ui_h, w, h
+    local sx, sy = 1, 1
+    if ui_w > 0 and ui_h > 0 and w > 0 and h > 0 then
+        sx, sy = ui_w / w, ui_h / h
+    end
+    local changed = sx ~= frame.sx or sy ~= frame.sy
+    frame.sx, frame.sy = sx, sy
+    return changed
+end
+-- The sizes read again, and what's placed in them scaled anew when the scale changed
+local function refresh_frame()
+    if read_frame() and rescale_objects ~= nil then
+        rescale_objects()
+    end
+end
+read_frame()
+
+-- A place or size across and down in the game's pixels to the interface's (unrounded: at the same size what was drawn
+-- is drawn to the pixel as before), and the mouse's place back
+local function ux(x)
+    return x * frame.sx
+end
+local function uy(y)
+    return y * frame.sy
+end
+local function to_game(x, y)
+    return math.floor(x / frame.sx + 0.5), math.floor(y / frame.sy + 0.5)
+end
+
 -- The mouse over the game window: (type, x, y, delta, blocked), type the window message - 0x200
--- (0 move, 1 left down, 2 left up, 10 wheel, ...). A handler returning true keeps it from the game
--- (texts and images drag this way). A left press (or double click) reaches Windower addons only with
+-- (0 move, 1 left down, 2 left up, 10 wheel, ...), x and y in the game's pixels. A handler returning true keeps it from
+-- the game (texts and images drag this way). A left press (or double click) reaches Windower addons only with
 -- Shift held, as it reaches Windower plugins: their boxes move with Shift + left drag, and a plain
 -- click stays the game's. The wheel in notches, as Windower hands it them.
 -- Listened for once an addon registers 'mouse' (VanaCore calls into an addon for the mouse only while it listens).
 hear_mouse = function ()
     vana.events.on('mouse', function (type, x, y, delta, blocked, modifiers)
+        x, y = to_game(x, y)
         -- a plain left press (no Shift) goes to the addon's own handlers (its buttons and windows: TrustSupport), not
         -- to the texts and images libraries' dragging, so a click on a text box stays the game's
         if (type == 1 or type == 3) and bit.band(modifiers or 0, 1) == 0 then
@@ -2521,6 +2567,7 @@ local function poll_linkshell()
 end
 
 vana.events.on('present', function ()
+    refresh_frame()
     poll()
     poll_world()
     poll_focus()
@@ -2861,8 +2908,13 @@ local function launch_value(key)
     return value ~= nil and value ~= '' and value or nil
 end
 
+-- The sizes in the game's pixels (its frame's), the interface's too: Windower addons' text is placed in them (above)
 function windower.get_windower_settings()
-    local width, height = vana.ui.screen()
+    refresh_frame()
+    local width, height = frame.w, frame.h
+    if width == 0 or height == 0 then
+        width, height = frame.ui_w, frame.ui_h
+    end
     if width == 0 then
         width = tonumber(vana.config.game('0001')) or 1920
         height = tonumber(vana.config.game('0002')) or 1080
@@ -3128,8 +3180,11 @@ local function draw_shapes(found)
     local width = math.max(0, math.floor(columns * advance + 2 * pad + 0.5))
     local height = math.max(0, math.floor(#rows * line + 2 * pad + 0.5))
     found.extents = { width, height }
+    -- (worked out in the game's pixels, drawn in the interface's)
+    local left, top = math.floor(ux(want.x) + 0.5), math.floor(uy(want.y) + 0.5)
+    local right, bottom = math.floor(ux(want.x + width) + 0.5), math.floor(uy(want.y + height) + 0.5)
     apply(found.rect, found.rect_applied, {
-        x = want.x, y = want.y, width = width, height = height, color = want.background,
+        x = left, y = top, width = right - left, height = bottom - top, color = want.background,
         visible = want.visible and want.background >= 0x1000000,
     })
     -- the blocks, from where the text starts (the border in from the background's corner)
@@ -3150,10 +3205,11 @@ local function draw_shapes(found)
                 block = { box = vana.ui.rect({ visible = false, layer = 1 }), applied = {} }
                 found.blocks[used] = block
             end
-            local left = math.floor(want.x + pad + (from - 1) * advance + 0.5)
-            local right = math.floor(want.x + pad + to * advance + 0.5)
+            local left = math.floor(ux(want.x + pad + (from - 1) * advance) + 0.5)
+            local right = math.floor(ux(want.x + pad + to * advance) + 0.5)
+            local block_top, block_bottom = math.floor(uy(top) + 0.5), math.floor(uy(bottom) + 0.5)
             apply(block.box, block.applied, {
-                x = left, y = top, width = math.max(1, right - left), height = math.max(1, bottom - top),
+                x = left, y = block_top, width = math.max(1, right - left), height = math.max(1, block_bottom - block_top),
                 color = want.color, visible = want.visible,
             })
         end
@@ -3175,12 +3231,13 @@ local function show(found)
     if found.extents ~= nil then
         hide_shapes(found)
     end
+    local x, y = math.floor(ux(want.x) + 0.5), math.floor(uy(want.y) + 0.5)
     put(found, 'text', want.text)
-    put(found, 'x', want.x)
-    put(found, 'y', want.y)
+    put(found, 'x', x)
+    put(found, 'y', y)
     put(found, 'font', want.font)
-    put(found, 'size', points(want.points))
-    put(found, 'padding', math.max(0, math.floor(want.padding)))
+    put(found, 'size', math.max(6, math.floor(points(want.points) * frame.sy + 0.5)))
+    put(found, 'padding', math.max(0, math.floor(want.padding * frame.sy + 0.5)))
     put(found, 'color', want.color)
     put(found, 'background', want.background)
     put(found, 'visible', want.visible)
@@ -3264,7 +3321,7 @@ function windower.text.get_extents(name)
         return found.extents[1], found.extents[2]
     end
     local b = found.box
-    return b.width, b.height
+    return math.floor(b.width / frame.sx + 0.5), math.floor(b.height / frame.sy + 0.5)
 end
 
 function windower.text.set_visibility(name, visible)
@@ -3341,6 +3398,24 @@ local function prim(name)
     return found
 end
 
+-- An image file's own size (nil until it's read), for one fit to its texture where the game's pixels aren't the
+-- interface's: read from its box drawn at that size, once a file
+local own_sizes = {}
+local function natural_size(p)
+    local found = own_sizes[p.texture]
+    if found == nil then
+        p.box:set({ file = p.texture, width = 0, height = 0 })
+        p.applied.file, p.applied.width, p.applied.height = p.texture, 0, 0
+        local width, height = p.box.width, p.box.height
+        if (width or 0) <= 0 or (height or 0) <= 0 then
+            return nil
+        end
+        found = { width, height }
+        own_sizes[p.texture] = found
+    end
+    return found[1], found[2]
+end
+
 -- Its box made (again, when it changes between a rectangle and a picture) and set as it is
 local function show_prim(p)
     local image = p.texture ~= nil
@@ -3353,9 +3428,18 @@ local function show_prim(p)
         p.applied = {}
     end
     local fit = image and p.fit
+    local width, height = 0, 0 -- fit: the texture's own size
+    if not fit then
+        width, height = math.max(0, math.floor(ux(p.width))), math.max(0, math.floor(uy(p.height)))
+    elseif frame.sx ~= 1 or frame.sy ~= 1 then
+        -- its own size is in the game's pixels too
+        local own_width, own_height = natural_size(p)
+        if own_width ~= nil then
+            width, height = math.max(1, math.floor(ux(own_width) + 0.5)), math.max(1, math.floor(uy(own_height) + 0.5))
+        end
+    end
     local properties = {
-        x = math.floor(p.x), y = math.floor(p.y),
-        width = fit and 0 or math.max(0, math.floor(p.width)), height = fit and 0 or math.max(0, math.floor(p.height)),
+        x = math.floor(ux(p.x)), y = math.floor(uy(p.y)), width = width, height = height,
         color = p.color, visible = p.visible,
         -- an addon whose windows take clicks (a mouse handler of its own): a press over its primitives is taken before the
         -- game sees it (VanaCore's mouse hook), so dragging its window doesn't drag in the game too
@@ -3383,6 +3467,13 @@ refresh_prims = function ()
     for _, p in pairs(prims) do
         show_prim(p)
     end
+end
+
+rescale_objects = function ()
+    for _, found in pairs(boxes) do
+        show(found)
+    end
+    refresh_prims()
 end
 
 function windower.prim.create(name)

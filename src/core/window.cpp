@@ -597,9 +597,9 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
         return 0;
     // Key binds (those the game's loop took from the queue were asked already, input.cpp), then plugins' keyboard
     // callbacks, then [ui] hide.key: a key one takes is kept from the game's DirectInput keyboard too, until it's let go
-    bool bound = false;
-    if (key && ((bound = binds::on_key(message, wparam, lparam)) || plugins::on_key(wparam, lparam) ||
-                addons::on_key(wparam, lparam, false) || hideui::on_key(message, wparam, lparam))) {
+    const bool bound = key && binds::on_key(message, wparam, lparam);
+    if (key && (bound || plugins::on_key(wparam, lparam) || addons::on_key(wparam, lparam, false) ||
+                hideui::on_key(message, wparam, lparam))) {
         if (bound)
             addons::on_key(wparam, lparam, true, true);
         if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)

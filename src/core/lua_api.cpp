@@ -1866,14 +1866,18 @@ int box_tostring(lua_State* L)
     return 1;
 }
 
-// ui.screen(): the back buffer's width and height (0, 0 before the first frame).
+// ui.screen(): the interface's width and height, the pixels addons draw in, then the game's own frame's (its back buffer),
+// which differ when the frame is drawn at another size (0s before the first frame).
 int ui_screen(lua_State* L)
 {
-    unsigned width = 0, height = 0;
+    unsigned width = 0, height = 0, game_width = 0, game_height = 0;
     ui::screen(width, height);
+    ui::game_screen(game_width, game_height);
     lua_pushnumber(L, width);
     lua_pushnumber(L, height);
-    return 2;
+    lua_pushnumber(L, game_width); // the game's own frame (its back buffer), which the interface's is drawn over
+    lua_pushnumber(L, game_height);
+    return 4;
 }
 
 // ui.game_on_top([on]): the game's own windows (menus, shops, item details, the macro bar, ...) are drawn over this addon's

@@ -540,6 +540,13 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
   - Text objects are VanaCore text boxes on `layer` 1, primitives on 0: Windower draws every text
     object after every primitive, and addons rely on it (TrustSupport makes a button's hover and
     disabled looks after its label).
+  - **Everything is in the game's pixels** (its frame's, the back buffer's), as in Windower:
+    text objects' and primitives' places and sizes, font sizes, the `mouse` event's x and y, and
+    `get_windower_settings` (x_res and y_res, ui_x_res and ui_y_res all the frame's). VanaCore draws
+    them scaled to its interface, the frame's drawn size, which differs when the window or the
+    renderer's output isn't the game's resolution (the game at 2560x1600 in a 2560x1575 window),
+    and scales them again when that changes. An addon that draws on the game's frame itself
+    (Chronicle, through its DLL) finds the mouse where it drew.
   - `keyboard` (dik, pressed, flags, blocked) for each key's press and release; a handler returning
     `true` keeps it from the game. `flags` are the modifiers held: 1 Shift, 2 Alt, 4 Ctrl. A key a
     bind takes still comes, `blocked` true, as in Windower (Trust binds the arrows to `block` and
@@ -622,7 +629,7 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
   makes `A<n>` and `S<n>` exactly n bytes. `tools/luatest/run.cmd` checks it byte for byte, then
   builds every packet Windower's `packets` library knows (204) with a value in each field and
   parses it back.
-- **Other**: `get_windower_settings` (the back buffer's size), files, `wc_match`, Shift-JIS,
+- **Other**: `get_windower_settings` (the game's frame's size: the pixels Windower addons work in), files, `wc_match`, Shift-JIS,
   `coroutine.schedule` and `coroutine.close`.
 
 **LuaJIT had to be patched** (`third_party/luajit-vanacore.patch`), because Windower's Lua (a

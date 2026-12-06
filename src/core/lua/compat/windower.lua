@@ -3726,8 +3726,19 @@ do
                 end
             end
         end
-        for event in text:gmatch('register_event%s*%(%s*[\'"]([^\'"]+)[\'"]') do
-            listens[event:lower()] = true
+        -- windower.register_event's events, or a bare register_event's (an alias of it); not another object's own, as
+        -- findAll's texts object's tracker:register_event('reload', ...)
+        at = 1
+        while true do
+            local from, to, event = text:find('register_event%s*%(%s*[\'"]([^\'"]+)[\'"]', at)
+            if from == nil then
+                break
+            end
+            at = to + 1
+            local before = text:sub(math.max(1, from - 9), from - 1)
+            if before == 'windower.' or not before:match('[%w_.:]$') then
+                listens[event:lower()] = true
+            end
         end
     end
 

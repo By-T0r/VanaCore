@@ -759,6 +759,7 @@ void apply_live(When when)
     const bool distance_on = flag(L"drawdistance.enabled", true);
     g_distance.scenery = distance_on ? number(L"drawdistance", 5.0f, 0.0f, 100.0f) : 1.0f;
     g_distance.mobs = distance_on ? number(L"drawdistance.mobs", 5.0f, 0.0f, 100.0f) : 1.0f;
+    g_distance.objects = distance_on ? number(L"drawdistance.objects", 0.0f, 0.0f, 100.0f) : 0.0f; // 0: the game's
     // Ashita's drawdistance addon writes the same multipliers, which distance::apply puts back every frame
     addons::notice("drawdistance", "VanaCore sets the draw distance itself (/vana > Graphics > Draw distance), so "
                                    "/drawdistance has no effect. You can unload drawdistance.");

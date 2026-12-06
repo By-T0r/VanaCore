@@ -102,6 +102,16 @@ constexpr std::size_t kListEndSize = 5;
 constexpr std::uintptr_t kSlotHasLists = 0x34, kCameraEye = 0x390F0, kDrawDistanceSq = 0x39424;
 constexpr float kFillMin = 25.0f, kFillSize = 0.02f;
 
+// How far the pieces with their own distance are drawn (drawdistance.objects). Most of an open zone's pieces have one, its
+// far (chunk+0xD0, squared; flagged at chunk+0x0B): La Theine's trees, rocks and props, 11,154 of its 12,203 pieces, most
+// 50 or 200 out. Such a piece is drawn while d² <= M * far², M stored once a draw at renderer+0x39428 from FUN_10187d70:
+// the scenery multiplier as it is, not squared, so at 10x they reach only √10 (3.2) times their far while the ground
+// reaches 10x (2026-12-06). Ours, when set, goes in after the game's store:
+//   call <multiplier>; fstp dword [ebp+39428h]; mov eax,[...]; mov ecx,[ebp+39420h]
+constexpr char kObjectReach[] = "E8 ?? ?? ?? ?? D9 9D 28 94 03 00 A1 ?? ?? ?? ?? 8B 8D 20 94 03 00";
+constexpr std::uintptr_t kObjectReachStore = 5; // the fstp (6 bytes): ours jumps to the stub
+constexpr std::size_t kObjectReachSize = 6;
+
 // The zones held at the game's own scenery distance (drawdistance.large_off). With no view lists the game draws a zone
 // whole from its quadtree, every piece in view out to the draw distance, and at 5x Al'Taieu's is nearly all of it (7,385
 // pieces, most made to be seen 400 to 800 out): about 2,000 pieces within reach went to 5,300, 8,300 draws a frame against
@@ -172,6 +182,8 @@ bool g_end_hooked = false;
 bool g_whole_walked = false;   // twin_hidden saw a whole zone's piece since the last frame (Twins::whole)
 ULONGLONG g_whole_at = 0;      // when apply() last found it had
 bool g_whole_held = false;     // the zone at the game's own distance for it
+bool g_reach_searched = false;
+volatile float g_object_reach = 0.0f;         // ours in its place, read by the stub; 0 the game's
 // The game's thiscall, called as a fastcall (this in ecx; edx unused; the callee pops kind)
 using CharDistanceFunction = float(__fastcall*)(std::uintptr_t config, void* edx, int kind);
 using TargetableFunction = std::uint32_t(__cdecl*)(std::uintptr_t actor, std::uintptr_t player, std::uint32_t types,
@@ -810,6 +822,11 @@ void skip_view_lists(bool skip)
 
 void log_changes(const Settings& now)
 {
+    if (now.objects != g_logged.objects)
+        log::write(now.objects > 0 ? L"Graphics: objects drawn as far as %g times their own distance, up to the zone's "
+                                     L"([graphics] drawdistance.objects)"
+                                   : L"Graphics: objects drawn as far as the game draws them ([graphics] drawdistance.objects)",
+                   now.objects);
     if (now.scenery != g_logged.scenery || now.mobs != g_logged.mobs) {
         wchar_t scenery[32] = L"the game's", mobs[32] = L"the game's";
         if (now.scenery > 0)
@@ -853,6 +870,49 @@ float zone_multiplier(const Settings& settings)
     return held ? 0.0f : settings.scenery;
 }
 
+// The objects' reach for this frame (kObjectReach): drawdistance.objects times each piece's far, never past the multiplier
+// the zone has now (scenery, the ferry's, the game's own where drawdistance.large_off holds it) and never nearer than the
+// game's own reach (√ of it). Its stub goes in the first time it's wanted and stays: with 0 it leaves the game's store be.
+void object_reach(const Settings& settings)
+{
+    const float zone = g_scenery.field != nullptr ? *g_scenery.field : 0.0f;
+    const float objects = std::min(settings.objects, zone);
+    g_object_reach = objects > 0.0f && objects * objects > zone ? objects * objects : 0.0f;
+    if (g_reach_searched || g_object_reach == 0.0f)
+        return;
+    g_reach_searched = true;
+    const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
+    const std::uintptr_t site = game != nullptr ? scan::find(game, kObjectReach) : 0;
+    auto* stub = site != 0 ? static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE,
+                                                                       PAGE_EXECUTE_READWRITE))
+                           : nullptr;
+    if (stub == nullptr) {
+        log::write(L"Graphics: couldn't find where the game sets how far its objects are drawn; they keep the game's "
+                   L"reach ([graphics] drawdistance.objects)");
+        return;
+    }
+    const std::uintptr_t at = site + kObjectReachStore;
+    // fstp dword [ebp+39428h] (the game's); push eax; mov eax,[g_object_reach]; test eax,eax; je +6;
+    // mov [ebp+39428h],eax; pop eax; jmp back
+    std::uint8_t code[] = {0xD9, 0x9D, 0x28, 0x94, 0x03, 0x00, 0x50, 0xA1, 0, 0, 0, 0, 0x85, 0xC0, 0x74, 0x06,
+                           0x89, 0x85, 0x28, 0x94, 0x03, 0x00, 0x58, 0xE9, 0, 0, 0, 0};
+    const auto reach = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&g_object_reach));
+    const auto back = static_cast<std::int32_t>(at + kObjectReachSize - (reinterpret_cast<std::uintptr_t>(stub) + sizeof code));
+    std::memcpy(code + 8, &reach, 4);
+    std::memcpy(code + 24, &back, 4);
+    std::memcpy(stub, code, sizeof code);
+    FlushInstructionCache(GetCurrentProcess(), stub, 32);
+    std::uint8_t ours[kObjectReachSize] = {0xE9, 0, 0, 0, 0, 0x90};
+    const auto to_stub = static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(stub) - (at + 5));
+    std::memcpy(ours + 1, &to_stub, 4);
+    if (!write_code(at, ours, kObjectReachSize)) {
+        log::write(L"Graphics: couldn't change how far the game's objects are drawn ([graphics] drawdistance.objects)");
+        return;
+    }
+    log::write(L"Graphics: how far the game's objects are drawn is set at FFXiMain.dll+0x%X ([graphics] drawdistance.objects)",
+               static_cast<unsigned>(site - reinterpret_cast<std::uintptr_t>(game)));
+}
+
 } // namespace
 
 void apply(const Settings& settings)
@@ -890,6 +950,7 @@ void apply(const Settings& settings)
     if (g_scenery.field != nullptr) {
         keep(g_scenery, zone_multiplier(settings));
         keep(g_mobs, settings.mobs);
+        object_reach(settings);
     }
     // Characters drawn farther than the game's own distance: targeted only as far as it (drawdistance.target=game)
     if (!settings.target_drawn && settings.mobs > 0 && g_mobs.field != nullptr && !g_target_searched)
@@ -914,7 +975,8 @@ void apply(const Settings& settings)
         else
             log::write(L"Graphics: couldn't find the game's fog; it stays as the game sets it ([graphics] fog)");
     }
-    if (settings.scenery != g_logged.scenery || settings.mobs != g_logged.mobs || settings.fog != g_logged.fog ||
+    if (settings.scenery != g_logged.scenery || settings.mobs != g_logged.mobs || settings.objects != g_logged.objects ||
+        settings.fog != g_logged.fog ||
         settings.fog_start != g_logged.fog_start || settings.fog_end != g_logged.fog_end)
         log_changes(settings);
 }

@@ -2201,6 +2201,9 @@ TIPS.rows = {
     ['graphics.drawdistance.enabled'] = 'On: the distances below apply. Off: the game\'s own.',
     ['graphics.trees.extend'] = 'The giant trees the game cuts off where its fog used to hide them grow on up into the sky, branches and all. The Sanctuary of Zi\'Tah so far.',
     ['graphics.drawdistance'] = 'How far away scenery (buildings, trees, ground) is drawn. 1x is the game\'s.',
+    ['graphics.drawdistance.objects'] = 'How far away trees, rocks and other objects are drawn, as many times their own distance. '
+        .. 'Never farther than Scenery.\n'
+        .. 'Game: the game\'s own, about 3x at 10x Scenery. Higher costs frames.',
     ['graphics.drawdistance.mobs'] = 'How far away players, NPCs and monsters are drawn. 1x is the game\'s.',
     ['graphics.crowd'] = 'The most characters shown at once. The game shows the nearest and leaves the rest of a crowd out. 50 is the game\'s.',
     ['graphics.crowd.fps'] = 'Shows fewer characters, the farthest first, while the game runs under this frame rate.',
@@ -4585,6 +4588,12 @@ local TABS = {
                     return row
                 end)(header('Draw distance')),
                 free(slider('Scenery', 'graphics', 'drawdistance', 5, 1, 10, 1, '%.0fx'), 0.1, 100),
+                -- trees, rocks and props: times their own distance, up to Scenery's ([graphics] drawdistance.objects; 0 the game's,
+                -- the square root of Scenery: distance.cpp kObjectReach)
+                (function (row)
+                    row.format = function (v) return v < 1 and 'Game' or string.format('%.0fx', v) end
+                    return row
+                end)(free(slider('Objects', 'graphics', 'drawdistance.objects', 0, 0, 10, 1, '%.0fx'), 0, 100)),
                 free(slider('Characters', 'graphics', 'drawdistance.mobs', 5, 1, 10, 1, '%.0fx'), 0.1, 100),
                 free(slider('Boat rides', 'graphics', 'drawdistance.ship', 1, 1, 10, 1, '%.0fx'), 0.1, 100),
                 scenery_detail,

@@ -80,6 +80,7 @@ exit /b 0</Command>
     <ClCompile Include="addon_fault.cpp" />
     <ClCompile Include="addon_trace.cpp" />
     <ClCompile Include="addons.cpp" />
+    <ClCompile Include="addonmsg.cpp" />
     <ClCompile Include="addonpkg.cpp" />
     <ClCompile Include="addonpkg_link.cpp" />
     <ClCompile Include="addonpkg_lua.cpp" />
@@ -358,6 +359,7 @@ exit /b 0</Command>
     <ClInclude Include="..\shared\vanacore\tls.hpp" />
     <ClInclude Include="..\shared\vanacore\version.hpp" />
     <ClInclude Include="addons.hpp" />
+    <ClInclude Include="addonmsg.hpp" />
     <ClInclude Include="addonpkg.hpp" />
     <ClInclude Include="addonpkg_link.hpp" />
     <ClInclude Include="addonpkg_lua.hpp" />

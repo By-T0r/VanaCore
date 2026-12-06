@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "abtest.hpp"
+#include "addonmsg.hpp"
 #include "addonpkg.hpp"
 #include "addon_fault.hpp"
 #include "addon_trace.hpp"
@@ -118,7 +119,7 @@ constexpr const char* kEvents[] = {"load",          "unload",        "command", 
                                    "xinput_button", "dinput_button", "xinput_state", "key_state", "key_data", "plugin_event",
                                    "unhandled",     "ipc",           "d3d_dp",   "d3d_dpup", "d3d_dip",  "d3d_dipup",
                                    "beginscene",    "endscene",      "gameui_button", "gameui_replaced", "gameui_trigger",
-                                   "gameui_window"};
+                                   "gameui_window", "addon_message", "addon_loaded", "addon_unloaded"};
 
 std::vector<std::unique_ptr<Addon>> g_addons; // in load order
 std::deque<std::pair<std::string, std::string>> g_plugin_events; // plugin events for 'plugin_event', next frame
@@ -884,6 +885,7 @@ bool load(const std::string& name, const Source* only = nullptr)
     addon.author = author;
     addon.description = addon_field(addon, "desc");
     addon.link = addon_field(addon, "link");
+    addonmsg::note(true, addon.context.name, addon.context.source, version); // the others' 'addon_loaded'
     std::string details = version.empty() ? "" : " " + version;
     if (!author.empty())
         details += " by " + author;
@@ -936,6 +938,7 @@ void unload(Addon& addon, bool quiet = false, std::string reason = {})
     restore_plugins(addon);
     write_held_errors(addon, GetTickCount64(), true);
     const std::string traced_name = addon.context.name;
+    addonmsg::note(false, traced_name, addon.context.source, addon.version); // the others' 'addon_unloaded'
     remove(addon);
     log::write(L"Addons: unloaded %hs%hs%hs", display.c_str(), reason.empty() ? "" : ": ", reason.c_str());
     addon_trace::unloaded(traced_name, reason);
@@ -3315,6 +3318,12 @@ void on_frame()
             },
             [](lua_State*) {}, false);
     }
+    // vana.addons.send's messages and the addons loaded and unloaded since the last frame (addonmsg.hpp)
+    addonmsg::deliver([](const char* event, const std::string& to, const std::string& skip,
+                         const std::function<void(lua_State*)>& fill) {
+        const auto wants = [&](const Addon& addon) { return to.empty() ? addon.context.name != skip : addon.context.name == to; };
+        raise_table(event, wants, fill, [](lua_State*) {}, false);
+    });
     raise_game_events(); // 'zone_change', 'job_change', 'main_menu_open', ... (vana.on)
     const ULONGLONG now = GetTickCount64();
     for (size_t i = 0; i < g_addons.size(); ++i) {

@@ -173,19 +173,22 @@ userdata for the FFI. Listening for any of them costs every frame; don't unless 
 |-------|-----|------|
 | `plugin_event` | `name`, `data`, `data_raw`, `size` | A plugin or addon raised an event (`vana.plugins.raise`), at the next frame |
 | `ipc` | `message` | The addon of your name in another VanaCore instance on this PC sent `vana.ipc.send(text)` |
+| `addon_message` | `from`, `topic`, `data` | Another addon (or yours) sent you `vana.addons.send(name, topic, data)`; `data` is a copy, nil if none was sent |
+| `addon_loaded` | `name`, `source`, `version` | Another addon was loaded (`source`: `'vanacore'`, `'ashita'`, `'windower'`) |
+| `addon_unloaded` | `name`, `source`, `version` | Another addon was unloaded (or is reloading: `addon_loaded` follows) |
 | `gameui_button` | `element` | The player chose your button in a game menu (you use `vana.gameui.add`'s `fn` instead) |
 | `gameui_replaced` | `element` | The player chose a menu item you took over (you use `vana.gameui.replace`'s `fn`) |
 | `gameui_trigger` | `trigger`, `menu`, `key`, `item`, `name`, `caught` | The player did something in a game menu you set a trigger on (you use `vana.gameui.on` / `catch`'s `fn` instead) |
 | `gameui_window` | `element`, `what` | A game window you watch opened, changed or closed (`what`: `'open'`, `'change'`, `'close'`; you use `vana.gameui.watch`'s `fn` instead) |
 
-[System](12-system.md) covers `vana.plugins` and `vana.ipc`; [The game's interface](07-game-interface.md) covers
+[System](12-system.md) covers `vana.plugins`, `vana.ipc` and `vana.addons.send`; [The game's interface](07-game-interface.md) covers
 `vana.gameui`, which handles the `gameui_*` events for you.
 
 ## Order of a frame
 
 Each frame, on the game's thread, VanaCore:
 
-1. Runs any queued `plugin_event`, `gameui_*` and `ipc` events.
+1. Runs any queued `plugin_event`, `gameui_*`, `ipc`, `addon_loaded`, `addon_unloaded` and `addon_message` events.
 2. Compares the game's state and raises the game events (`zone_change`, `menu_open`, ...).
 3. For each addon in load order: runs its due tasks, then its `present` handlers.
 

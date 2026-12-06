@@ -21,8 +21,8 @@ Every function and field in `vana`, one line each, grouped by table. The page ea
 
 Events: `load`, `unload`, `present`, `command`, `unhandled`, `text_in`, `text_out`, `packet_in`, `packet_out`, `key`,
 `mouse`, `key_state`, `key_data`, `xinput_button`, `dinput_button`, `xinput_state`, `beginscene`, `endscene`, `d3d_dp`,
-`d3d_dip`, `d3d_dpup`, `d3d_dipup`, `plugin_event`, `ipc`, `gameui_button`, `gameui_replaced`, `gameui_trigger`,
-`gameui_window`; game events `login`, `logout`, `zone_out`, `zone_change`, `job_change`, `subjob_change`,
+`d3d_dip`, `d3d_dpup`, `d3d_dipup`, `plugin_event`, `ipc`, `addon_message`, `addon_loaded`, `addon_unloaded`,
+`gameui_button`, `gameui_replaced`, `gameui_trigger`, `gameui_window`; game events `login`, `logout`, `zone_out`, `zone_change`, `job_change`, `subjob_change`,
 `level_change`, `target_change`, `menu_open`, `menu_close`, `main_menu_open`, `main_menu_close`, `action_menu_open`,
 `action_menu_close`, `chat_input_open`, `chat_input_close`.
 
@@ -343,6 +343,7 @@ frame, on the game's thread.
 | `vana.mcp.info() → { running, failed, port, client, idle, sessions }` | |
 | `vana.plugins.loaded() → list`, `vana.plugins.raise(name, data)` | `{ name, source, memory }` |
 | `vana.addons.loaded() → list` | `{ name, source, version, author, desc, link, file, state, memory }` |
+| `vana.addons.send(name, topic[, data]) → true \| false, why` | To another addon of this VanaCore, at the next frame: its `addon_message` (`e.from`, `e.topic`, `e.data`, a copy). `data`: nil, booleans, numbers, strings and tables of them. False when no addon of that name is loaded or `data` can't go. [Between addons](12-system.md#between-addons) |
 | `vana.addons.package_info(path) → info \| nil, why` | A `.vcaddon` package read and checked, nothing written: `{ path, name, title, version, author, description, homepage, from, files, bytes, installed_version, loaded, problem, plugin }`. `problem` is why it can't be installed here (nil when it can); `plugin` is nil for an addon, `'ashita'` or `'windower'` for a plugin. [Packages](../reference.md#addon-and-plugin-packages-vcaddon) |
 | `vana.addons.package_install(path) → true \| nil, why` | Installs it: an addon into `addons\vanacore\<name>\`, a plugin into `plugins\<kind>\`. Refused while what it holds is loaded: unload it first |
 | `vana.addons.load_at_start(name) → bool` | The boot script loads the addon at each start (`/addon load <name> vanacore` added unless a line does) |

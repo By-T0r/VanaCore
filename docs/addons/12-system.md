@@ -159,6 +159,48 @@ local function loaded(name)
 end
 ```
 
+### Between addons
+
+Each addon has its own Lua state: a global set in one isn't seen by another. Two addons that work together, when both are
+loaded, send each other messages:
+
+```lua
+vana.addons.send(name, topic, data) -- true, or false and why (no addon of that name is loaded; data that can't go)
+
+vana.on('addon_message', function (e)  -- e.from (the sender), e.topic, e.data
+end)
+vana.on('addon_loaded', function (e)   -- another addon was loaded: e.name, e.source, e.version
+end)
+vana.on('addon_unloaded', function (e) -- another was unloaded (a reload: unloaded, then loaded)
+end)
+```
+
+A message comes at the next frame, before the game events and `present`. `data` is copied: what the receiver gets is its
+own table, built in its own state, with nil, booleans, numbers, strings and tables of them (keys strings, numbers or
+booleans). Functions, userdata and cdata can't be sent, and a table that holds itself stops at 32 levels. The topic is
+yours to name; check `e.from` before trusting a message. A send fails when the messages waiting for the next frame hold
+64 MB already. `addon_loaded` comes at the next frame for each addon loaded since the last one, so addons loaded together
+(boot.txt's) each hear of all the others, even those loaded before them; for one loaded in an earlier frame, at your `load`,
+`vana.addons.loaded()` says which are there already.
+
+```lua
+-- a monster card that shows spawns on a map addon, when there is one
+local map = false
+vana.on('load', function ()
+    for _, a in ipairs(vana.addons.loaded()) do map = map or a.name == 'vanamaps' end
+end)
+vana.on('addon_loaded', function (e) if e.name == 'vanamaps' then map = true end end)
+vana.on('addon_unloaded', function (e) if e.name == 'vanamaps' then map = false end end)
+
+local function show_on_map(zone, points)
+    if map then vana.addons.send('vanamaps', 'show_points', { zone = zone, points = points }) end
+end
+
+vana.on('addon_message', function (e)
+    if e.from == 'vanamaps' and e.topic == 'mob_clicked' then open_card(e.data.id) end
+end)
+```
+
 `plugin_event` is how plugins and addons signal each other: `vana.plugins.raise('myaddon.refresh', payload)` reaches
 every addon's `plugin_event` handler (`e.name`, `e.data`, `e.data_raw`, `e.size`) next frame, and every Ashita plugin's
 `HandleEvent`.

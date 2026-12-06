@@ -26,6 +26,7 @@
 
 #include "../gfx/vanacore_gfx.h"
 #include "addonbox.hpp"
+#include "addonmsg.hpp"
 #include "backdrop.hpp"
 #include "addonpkg_lua.hpp"
 #include "addons.hpp"
@@ -3781,6 +3782,7 @@ void open(lua_State* L, Context& context)
     lua_setfield(L, -2, "plugins");
     lua_newtable(L);
     set_function(L, "loaded", &addons_loaded);
+    set_function(L, "send", &addonmsg::send); // to another addon: 'addon_message' (addonmsg.hpp)
     addonpkg::open_lua(L); // package_waiting, package_info, package_install, ...: /vana's install prompt
     lua_setfield(L, -2, "addons");
     lua_newtable(L);

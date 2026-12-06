@@ -1368,14 +1368,20 @@ bool labels_on()
     return g_want[kButtons].on || g_want[kTitles].on || g_want[kMainMenu].on || g_want[kActionMenu].on;
 }
 
+// (a cell past the widths table, a kanji: the game steps on by the full cell for it, kFullWidth. -1 for it made each kanji a
+// run of its own in the menus' whole text, and a run ending on one squeezed to its pen, reported 2026-12-06)
 int game_width(int code)
 {
-    return g_table != nullptr && code >= 0 && code < static_cast<int>(kWidths) ? g_game[code] : -1;
+    if (g_table == nullptr || code < 0)
+        return -1;
+    return code < static_cast<int>(kWidths) ? g_game[code] : kFullWidth;
 }
 
 int drawn_width(int code)
 {
-    return g_table != nullptr && code >= 0 && code < static_cast<int>(kWidths) ? g_table[code] : -1;
+    if (g_table == nullptr || code < 0)
+        return -1;
+    return code < static_cast<int>(kWidths) ? g_table[code] : kFullWidth;
 }
 
 bool area_on(int area) { return area >= 0 && area < kAreas && g_built[area].on; }

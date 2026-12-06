@@ -75,8 +75,9 @@ bool action_menu_window(const char* layout);
 bool labels_on();
 
 // For reading the game's text (gamewin.cpp): the game's own width for a letter of its font sheet (`code` its cell), the
-// interface's pixels, -1 while its table isn't found; and the character a sprite of the "font    font" sheet is (the menus'
-// labels, the name plates' big letters), by the sprite's place on the sheet (u, v: its texels, from the top left), 0 for none.
+// interface's pixels (the full cell, 14, past its table: the kanji), -1 while its table isn't found; and the character a sprite
+// of the "font    font" sheet is (the menus' labels, the name plates' big letters), by the sprite's place on the sheet (u, v:
+// its texels, from the top left), 0 for none.
 int game_width(int code);
 char label_char(int u, int v);
 // The width the game steps on by for letter `code` now, the table as it is (the chat font's while a chat row is drawn: hold), -1

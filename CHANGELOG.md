@@ -1,6 +1,23 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.38
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.39
+
+### New
+- Chat line height: the chat line's row, the hold window's rows in the log and a new line's slide take the spacing
+
+### Changed
+- Chat log: how long a held line stays is a setting (chat.hold, the Hold time slider)
+- Chat log: no gap under the last row while typing with the chat line moved (input.move)
+- LockRect: no memory is E_OUTOFMEMORY, not D3D_OK with a null pointer
+- Addons talking to each other: vana.addons.send and the addon_message, addon_loaded, addon_unloaded events (#25)
+- Chat line height: the hold window's rows take the spacing too (chat.lineheight)
+- True Font: the Chat Filters' "Hold" and "OFF" read as labels (menu2fon's letters)
+- Windower: get_mob_by_id and get_mob_by_name look in C (Bars' 44 ms a frame in a busy town)
+- PlayOnline: its desktop-wide mouse hook left out (retail.mouse)
+- True Font: kanji in the menus' whole text keep their full width
+- Background FPS: 30 by default (fps.background)
+
+## 0.9.38
 
 ### Changed
 - Chat timestamps: the wrapped lines' indent under the time taken out (chat.timestamps.indent)

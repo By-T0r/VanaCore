@@ -1661,12 +1661,23 @@ const char* set_properties(lua_State* L, ui::Box& box, int index, char (&bad_key
     return nullptr;
 }
 
+// A new box for the calling addon; a Windower addon's is one of its text and shapes that Addons > Layout moves together
+// (ui.hpp's Box::group)
+ui::Box& create_box(lua_State* L)
+{
+    const Context& c = context(L);
+    ui::Box& box = ui::create(c.name);
+    if (c.flavour == Flavour::Windower)
+        box.group = "windower/" + c.name;
+    return box;
+}
+
 // ui.text([properties]): a new text box, shown until destroyed or the addon unloads.
 int ui_text(lua_State* L)
 {
     if (!lua_isnoneornil(L, 1))
         luaL_checktype(L, 1, LUA_TTABLE);
-    ui::Box& box = ui::create(context(L).name);
+    ui::Box& box = create_box(L);
     box.x = box.y = 100;
     char bad_key[64] = {};
     const char* problem = lua_istable(L, 1) ? set_properties(L, box, 1, bad_key) : nullptr;
@@ -1687,7 +1698,7 @@ int ui_rect(lua_State* L)
 {
     if (!lua_isnoneornil(L, 1))
         luaL_checktype(L, 1, LUA_TTABLE);
-    ui::Box& box = ui::create(context(L).name);
+    ui::Box& box = create_box(L);
     box.rect = true;
     box.x = box.y = 100;
     box.width = 100;
@@ -1713,7 +1724,7 @@ int ui_rect(lua_State* L)
 int ui_image(lua_State* L)
 {
     luaL_checktype(L, 1, LUA_TTABLE);
-    ui::Box& box = ui::create(context(L).name);
+    ui::Box& box = create_box(L);
     box.image = true;
     box.x = box.y = 100;
     box.style.background[0] = box.style.background[1] = box.style.background[2] = 255.0f; // untinted, opaque

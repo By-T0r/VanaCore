@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <list>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include "gui.hpp"
 #include "hideui.hpp"
+#include "layout.hpp"
 
 namespace vanacore::ui {
 namespace {
@@ -22,9 +24,20 @@ int g_next_id = 1;
 unsigned g_width = 0;
 unsigned g_height = 0;
 
+unsigned g_game_width = 0, g_game_height = 0;
+
 // The block_mouse boxes as last drawn, for input.cpp (which may run on another thread).
 std::mutex g_block_lock;
 std::vector<RECT> g_block;
+
+// A group's boxes (Box::group) as Addons > Layout has them drawn: from (ox, oy), the top-left corner of all of them as their
+// addon placed them, `scale` times as big, then moved by (dx, dy). In the interface's pixels. As the last frame drew them,
+// for to_own (any thread).
+struct Move {
+    float ox = 0, oy = 0, dx = 0, dy = 0, scale = 1;
+};
+std::mutex g_moves_lock;
+std::map<std::string, Move> g_moves;
 
 // A rect's colour as 0xAARRGGBB (its style.background: red, green, blue 0-255, opacity 0-1).
 std::uint32_t rect_argb(const Box& box)
@@ -166,10 +179,119 @@ void refresh_placed(Box& box)
         refresh(box);
 }
 
+namespace {
+
+// A box's rectangle where its addon put it (its text or picture made first); false when it has no size
+bool placed_rect(Box& box, RECT& r)
+{
+    if (!box.rect)
+        refresh(box);
+    const int w = box.rect ? box.width : box.sprite.width(), h = box.rect ? box.height : box.sprite.height();
+    const int x = !box.rect && box.right ? box.x - w : box.x;
+    r = RECT{x, box.y, x + w, box.y + h};
+    return w > 0 && h > 0;
+}
+
+// Nothing of it to see: a text box with no text (Bars keeps empty text objects shown at 0,0), a rectangle or picture with no
+// colour or no file. Not part of its group's place and size, which would be the whole screen.
+bool draws_nothing(const Box& box)
+{
+    if (box.opacity <= 0.0f)
+        return true;
+    if (box.rect)
+        return (rect_argb(box) >> 24) == 0;
+    if (box.image)
+        return box.file.empty() || box.style.background[3] <= 0.0f;
+    return box.text.empty();
+}
+
+// Each group's boxes on the screen told to Addons > Layout as one window (in ImGui's pixels, the game's back buffer's), and
+// how it has them moved and scaled kept (g_moves) for this frame's drawing and the mouse
+void update_groups(bool hidden)
+{
+    std::map<std::string, RECT> boxes;
+    for (Box& box : g_boxes) {
+        RECT r{};
+        if (hidden || box.group.empty() || !box.visible || box.placed || draws_nothing(box) || !placed_rect(box, r))
+            continue;
+        const auto [it, fresh] = boxes.try_emplace(box.group, r);
+        if (!fresh) {
+            RECT& all = it->second;
+            all = RECT{std::min(all.left, r.left), std::min(all.top, r.top), std::max(all.right, r.right),
+                       std::max(all.bottom, r.bottom)};
+        }
+    }
+    // the interface's pixels to ImGui's
+    const float gx = g_width > 0 && g_game_width > 0 ? static_cast<float>(g_game_width) / static_cast<float>(g_width) : 1.0f;
+    const float gy = g_height > 0 && g_game_height > 0 ? static_cast<float>(g_game_height) / static_cast<float>(g_height) : 1.0f;
+    std::vector<layout::ObjectGroup> groups;
+    for (const auto& [group, r] : boxes)
+        groups.push_back({"Text and shapes##objects/" + group, group, static_cast<float>(r.left) * gx,
+                          static_cast<float>(r.top) * gy, static_cast<float>(r.right - r.left) * gx,
+                          static_cast<float>(r.bottom - r.top) * gy});
+    const std::vector<layout::ObjectMove> moves = layout::objects(groups, 1);
+    std::map<std::string, Move> now;
+    size_t i = 0;
+    for (const auto& [group, r] : boxes) {
+        if (i < moves.size())
+            now[group] = {static_cast<float>(r.left), static_cast<float>(r.top), moves[i].dx / gx, moves[i].dy / gy, moves[i].scale};
+        ++i;
+    }
+    const std::lock_guard lock(g_moves_lock);
+    g_moves.swap(now);
+}
+
+// Where a box's point (x, y) is drawn, its group moved `m` (nullptr: where it is)
+POINT moved(const Move* m, int x, int y)
+{
+    if (m == nullptr)
+        return POINT{x, y};
+    return POINT{static_cast<LONG>(std::lround(m->ox + (static_cast<float>(x) - m->ox) * m->scale + m->dx)),
+                 static_cast<LONG>(std::lround(m->oy + (static_cast<float>(y) - m->oy) * m->scale + m->dy))};
+}
+
+// One box drawn, its group moved `m` (nullptr: as it is); a block_mouse box's rectangle added to `block`
+void draw_box(void* device, Box& box, const Move* m, std::vector<RECT>& block)
+{
+    const float scale = m != nullptr ? m->scale : 1.0f;
+    RECT r{};
+    if (box.block_mouse) {
+        placed_rect(box, r);
+        const POINT a = moved(m, r.left, r.top), b = moved(m, r.right, r.bottom);
+        block.push_back(RECT{a.x, a.y, b.x, b.y});
+    }
+    if (box.rect && box.radius <= 0) {
+        std::uint32_t argb = rect_argb(box);
+        if (box.opacity < 1.0f)
+            argb = static_cast<std::uint32_t>(std::lround(static_cast<float>(argb >> 24) * box.opacity)) << 24 | (argb & 0xFFFFFF);
+        const POINT a = moved(m, box.x, box.y), b = moved(m, box.x + box.width, box.y + box.height);
+        if (box.width > 0 && box.height > 0 && b.x > a.x && b.y > a.y && (argb >> 24) != 0)
+            text::fill(device, a.x, a.y, b.x - a.x, b.y - a.y, argb);
+        return;
+    }
+    if (box.rect) {
+        round_rect(box);
+        const POINT a = moved(m, box.x, box.y);
+        if (box.width > 0 && box.height > 0 && box.sprite.upload(device))
+            box.sprite.draw(device, a.x, a.y, box.opacity, scale);
+        return;
+    }
+    refresh(box);
+    if (!box.image)
+        box.sprite.set_dissolve(box.dissolve, box.dissolve_edge);
+    const POINT a = moved(m, box.right ? box.x - box.sprite.width() : box.x, box.y);
+    if (box.sprite.upload(device))
+        box.sprite.draw(device, a.x, a.y, (box.image ? box.style.background[3] : 1.0f) * box.opacity, scale,
+                        {box.wave, box.wave_length, box.wave_phase});
+}
+
+} // namespace
+
 void draw(void* device)
 {
     std::vector<RECT> block;
     const bool hidden = hideui::hidden(); // the game's interface hidden ([ui] hide.key): none drawn, none taking the mouse
+    update_groups(hidden);
     // by layer, the lowest first (almost always the one, 0), each in creation order
     std::set<int> layers;
     for (const Box& box : g_boxes)
@@ -178,37 +300,22 @@ void draw(void* device)
     for (Box& box : g_boxes) {
         if (!on_screen(box, hidden, layer))
             continue;
-        if (box.block_mouse) {
-            if (!box.rect)
-                refresh(box);
-            const int w = box.rect ? box.width : box.sprite.width(), h = box.rect ? box.height : box.sprite.height();
-            const int x = !box.rect && box.right ? box.x - w : box.x;
-            block.push_back(RECT{x, box.y, x + w, box.y + h});
-        }
-        if (box.rect && box.radius <= 0) {
-            std::uint32_t argb = rect_argb(box);
-            if (box.opacity < 1.0f)
-                argb = static_cast<std::uint32_t>(std::lround(static_cast<float>(argb >> 24) * box.opacity)) << 24 | (argb & 0xFFFFFF);
-            if (box.width > 0 && box.height > 0 && (argb >> 24) != 0)
-                text::fill(device, box.x, box.y, box.width, box.height, argb);
-            continue;
-        }
-        if (box.rect) {
-            round_rect(box);
-            if (box.width > 0 && box.height > 0 && box.sprite.upload(device))
-                box.sprite.draw(device, box.x, box.y, box.opacity);
-            continue;
-        }
-        refresh(box);
-        if (!box.image)
-            box.sprite.set_dissolve(box.dissolve, box.dissolve_edge);
-        if (box.sprite.upload(device))
-            box.sprite.draw(device, box.right ? box.x - box.sprite.width() : box.x, box.y,
-                            (box.image ? box.style.background[3] : 1.0f) * box.opacity, 1.0f,
-                            {box.wave, box.wave_length, box.wave_phase});
+        const auto found = box.group.empty() ? g_moves.end() : g_moves.find(box.group);
+        draw_box(device, box, found != g_moves.end() ? &found->second : nullptr, block);
     }
     const std::lock_guard lock(g_block_lock);
     g_block.swap(block);
+}
+
+void to_own(const std::string& group, int& x, int& y)
+{
+    const std::lock_guard lock(g_moves_lock);
+    const auto found = g_moves.find(group);
+    if (found == g_moves.end() || !(found->second.scale > 0.0f))
+        return;
+    const Move& m = found->second;
+    x = static_cast<int>(std::lround(m.ox + (static_cast<float>(x) - m.dx - m.ox) / m.scale));
+    y = static_cast<int>(std::lround(m.oy + (static_cast<float>(y) - m.dy - m.oy) / m.scale));
 }
 
 bool boxes_block_mouse(int x, int y)
@@ -241,10 +348,6 @@ void screen(unsigned& width, unsigned& height)
 {
     width = g_width;
     height = g_height;
-}
-
-namespace {
-unsigned g_game_width = 0, g_game_height = 0;
 }
 
 void set_game_screen(unsigned width, unsigned height)

@@ -3101,8 +3101,11 @@ bool on_mouse(int type, int x, int y, int game_x, int game_y, int delta, bool bl
         lua_pushliteral(L, "mouse");
         lua_pushinteger(L, type);
         const bool game_pixels = addon.context.flavour == Flavour::Ashita;
-        lua_pushinteger(L, game_pixels ? game_x : x);
-        lua_pushinteger(L, game_pixels ? game_y : y);
+        int at_x = game_pixels ? game_x : x, at_y = game_pixels ? game_y : y;
+        if (addon.context.flavour == Flavour::Windower) // its text and shapes where it placed them (moved in Addons > Layout)
+            ui::to_own("windower/" + addon.context.name, at_x, at_y);
+        lua_pushinteger(L, at_x);
+        lua_pushinteger(L, at_y);
         lua_pushinteger(L, delta);
         lua_pushboolean(L, blocked || taken);
         lua_pushinteger(L, modifiers);

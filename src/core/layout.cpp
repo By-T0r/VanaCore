@@ -74,7 +74,8 @@ std::wstring g_file;
 std::map<std::string, Entry> g_entries;
 std::map<std::string, Seen> g_seen;
 std::vector<Window> g_shown; // the windows the last frame drew
-std::vector<Window> g_objects_shown; // the owners' fonts and primitives the last frame drew (objects())
+std::vector<Window> g_objects_shown; // the owners' fonts and primitives the last frame drew (objects()), every source's
+std::map<int, std::vector<Window>> g_objects_by_source; // ... by objects()'s source
 std::vector<Open> g_open;
 std::vector<Scaled> g_scaled;           // as the last frame ended
 ImGuiWindow* g_mouse_window = nullptr;  // the scaled window the mouse is in this frame (ImGui sees it in that window's pixels)
@@ -784,9 +785,10 @@ bool drawing_scale(const std::string& owner, float x, float y, float& origin_x, 
     return true;
 }
 
-std::vector<ObjectMove> objects(const std::vector<ObjectGroup>& groups)
+std::vector<ObjectMove> objects(const std::vector<ObjectGroup>& groups, int source)
 {
-    g_objects_shown.clear();
+    std::vector<Window>& shown = g_objects_by_source[source];
+    shown.clear();
     std::vector<ObjectMove> moves;
     moves.reserve(groups.size());
     for (const ObjectGroup& g : groups) {
@@ -813,8 +815,11 @@ std::vector<ObjectMove> objects(const std::vector<ObjectGroup>& groups)
         w.scale = move.scale;
         w.shown = true;
         w.saved = e != nullptr;
-        g_objects_shown.push_back(std::move(w));
+        shown.push_back(std::move(w));
     }
+    g_objects_shown.clear();
+    for (const auto& each : g_objects_by_source)
+        g_objects_shown.insert(g_objects_shown.end(), each.second.begin(), each.second.end());
     return moves;
 }
 

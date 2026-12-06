@@ -76,8 +76,9 @@ struct ObjectMove {
     float scale = 1;      // from (x, y)
 };
 // Once a frame, with every owner's objects drawn in it: how each is to be moved and scaled (in the same order), and the
-// windows() list has them as shown.
-std::vector<ObjectMove> objects(const std::vector<ObjectGroup>& groups);
+// windows() list has them as shown. `source` says whose objects they are (0 Ashita's fonts and primitives with plugins'
+// drawing, 1 Windower addons' text and shapes: ui.cpp's): a call replaces only that source's.
+std::vector<ObjectMove> objects(const std::vector<ObjectGroup>& groups, int source = 0);
 
 struct Window {
     std::string name;   // ImGui's, with any ## part

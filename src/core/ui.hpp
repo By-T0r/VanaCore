@@ -11,6 +11,9 @@ namespace vanacore::ui {
 struct Box {
     int id = 0;
     std::string owner; // the addon that made it
+    // A Windower addon's ("windower/<name>"): its text and shapes are one window to Addons > Layout and the HUD Manager's Addon
+    // View ("Text and shapes##objects/windower/<name>", layout.hpp), drawn moved and scaled as set there. Empty: drawn as it is.
+    std::string group;
     std::wstring text;
     text::Style style;
     int x = 0; // top-left corner (top-right when `right`), in back buffer pixels
@@ -73,6 +76,11 @@ void release();
 bool blocks_mouse(int x, int y);
 // ... the boxes alone (drawn over ImGui's windows, so the first to have a press there).
 bool boxes_block_mouse(int x, int y);
+
+// (x, y) in the interface's pixels (the mouse) put into the pixels of `group`'s boxes as their addon placed them, before
+// Addons > Layout moved and scaled them (as the last frame drew them): a Windower addon's mouse events, so its own hover tests
+// and dragging (the texts library's) find its boxes where they're drawn. Any thread.
+void to_own(const std::string& group, int& x, int& y);
 
 // The size VanaCore's interface is laid out in, as of the last frame (0 before the first): the frame's
 // drawn size (the window's, with renderer=d3d12 and [graphics] resolution=window), else the game's

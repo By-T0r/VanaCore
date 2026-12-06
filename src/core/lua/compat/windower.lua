@@ -11,6 +11,11 @@ local vana = vana
 local game = vana.game
 local getinfo = debug.getinfo -- kept: an addon may replace `debug` (SimpleLog sets it to false)
 
+-- Windower's Lua is stock 5.1, built with its compat aliases that LuaJIT leaves out: string.gfind (Balloon's split)
+-- and math.mod.
+string.gfind = string.gfind or string.gmatch
+math.mod = math.mod or math.fmod
+
 -- A plain coroutine.yield() carries on at once on Windower (LuaCore puts it straight back in the addon's own thread's
 -- queue), not at the next frame: FindAll's search yields ~200 times. Up to a millisecond of each frame.
 vana.tasks.native_yield_soon(0.001)

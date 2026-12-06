@@ -1254,6 +1254,186 @@ windower.ffxi.get_mjob_data = function () return job_data(false) end
 windower.ffxi.get_sjob_data = function () return job_data(true) end
 
 -------------------------------------------------------------------------------
+-- The map grid reference and augments: the game's own functions
+-------------------------------------------------------------------------------
+
+-- get_map_data and get_position ask the game what it asks itself for <pos> (FFXiMain.dll, the function that writes
+-- "(%c-%d)"): the zone's map for a place (its floor, 0 in a zone of one map), from the map system (a global,
+-- __thiscall (x, height, y)), then where the place is on that map's 512-pixel picture (__cdecl (zone, map, &x, &y, x,
+-- y), false where the zone has no map). The pattern is that function's call sequence; the globals and the two calls are
+-- read out of it. Its grid square is (x - 16) / 32 and (y - 16) / 32 truncated, as a letter from A and a number from 1.
+local map_place
+do
+    local ffi = require('ffi')
+    local memory = vana.memory
+    local map_of, pixel_of, map_system_at, zone_data_at, zone_offset
+    local tried_at = -math.huge
+    local px, py = ffi.new('int16_t[1]'), ffi.new('int16_t[1]')
+
+    local function relative(at)
+        local offset = memory.read_uint32(at)
+        if offset >= 0x80000000 then
+            offset = offset - 0x100000000
+        end
+        return at + 4 + offset
+    end
+
+    -- looked for again at most once a second until it's found (FFXiMain.dll may not be decrypted yet)
+    local function found()
+        if pixel_of ~= nil then
+            return true
+        end
+        local now = vana.time.clock()
+        if now - tried_at < 1 then
+            return false
+        end
+        tried_at = now
+        local at = memory.find('FFXiMain.dll', 0, '8B 0D ?? ?? ?? ?? 56 50 57 E8 ?? ?? ?? ?? 56 8D 4C 24 0C 57 8D 54'
+            .. ' 24 12 51 52 50 A1 ?? ?? ?? ?? 8B 88 ?? ?? ?? ?? 51 E8')
+        if at == nil or at == 0 then
+            return false
+        end
+        map_system_at = memory.read_uint32(at + 2)
+        zone_data_at = memory.read_uint32(at + 28)
+        zone_offset = memory.read_uint32(at + 34)
+        map_of = ffi.cast('int (__thiscall *)(uint32_t, float, float, float)', relative(at + 10))
+        pixel_of = ffi.cast('bool (__cdecl *)(int, int, int16_t *, int16_t *, float, float)', relative(at + 40))
+        return true
+    end
+
+    -- A place from get_map_data's and get_position's arguments, as Windower takes them: (x, y, z), a mob's index, or
+    -- nothing for the player
+    local function place(...)
+        if select('#', ...) >= 3 then
+            local x, y, z = ...
+            return tonumber(x), tonumber(y), tonumber(z)
+        end
+        local index = ...
+        if index == nil then
+            local _, me = party_and_me()
+            index = me
+        end
+        local entity = index ~= nil and game.entity(tonumber(index) or -1) or nil
+        if entity == nil then
+            return nil
+        end
+        return entity.x, entity.y, entity.z
+    end
+
+    -- Whether the place is on a map, the map's id and the pixel on it
+    map_place = function (...)
+        local x, y, z = place(...)
+        if x == nil or y == nil or z == nil or not found() then
+            return false, 0, 0, 0
+        end
+        local map_system, zone_data = memory.read_uint32(map_system_at), memory.read_uint32(zone_data_at)
+        if map_system == 0 or zone_data == 0 then
+            return false, 0, 0, 0
+        end
+        local map = map_of(map_system, x, z, y)
+        px[0], py[0] = 0, 0
+        if not pixel_of(memory.read_uint32(zone_data + zone_offset), map, px, py, x, y) then
+            return false, map, 0, 0
+        end
+        return true, map, px[0], py[0]
+    end
+end
+
+-- The map's id (0 in a zone of one map) and the pixel on it; 0, 0 where there's no map (Informer hides its bars then)
+function windower.ffxi.get_map_data(...)
+    local _, map, x, y = map_place(...)
+    return map, x, y
+end
+
+-- The grid square, as <pos> writes it: "(F-8)", or "(?-?)" off the map
+function windower.ffxi.get_position(...)
+    local on_map, _, x, y = map_place(...)
+    if not on_map then
+        return '(?-?)'
+    end
+    local function truncated(n)
+        local q = n / 32
+        return q < 0 and math.ceil(q) or math.floor(q)
+    end
+    -- the letter's byte as C's %c takes it (far off the picture it's what the game's own <pos> writes there)
+    return ('(%c-%d)'):format(bit.band(65 + truncated(x - 16), 0xFF), truncated(y - 16) + 1)
+end
+
+-- get_item_augments(id, extdata), as LuaCore.dll has it: for extdata whose second byte is 0x83 (equipment with a path
+-- and a rank), the first 12 bytes and the item's id go to the game's own decoder (FFXiMain.dll, found by LuaCore's
+-- pattern; __cdecl (out, in), out 0x158 bytes), and what it fills in comes back as a table: rank, path (A to D),
+-- max_rank, to_next_rank, main_hand_flag, augments ({id, potency} each, up to the first id 0) and line_counts. Any other
+-- extdata is nil.
+do
+    local ffi = require('ffi')
+    local decoder
+    local tried_at = -math.huge
+    local paths = { [0] = 'A', 'B', 'C', 'D' }
+
+    local function found()
+        if decoder ~= nil then
+            return true
+        end
+        local now = vana.time.clock()
+        if now - tried_at < 1 then
+            return false
+        end
+        tried_at = now
+        local at = vana.memory.find('FFXiMain.dll', 0, '53 55 56 57 33 C9 E8 ?? ?? ?? ?? 8B 74 24 18')
+        if at == nil or at == 0 then
+            return false
+        end
+        decoder = ffi.cast('void (__cdecl *)(int32_t *, const uint8_t *)', at)
+        return true
+    end
+
+    function windower.ffxi.get_item_augments(...)
+        if select('#', ...) < 2 then
+            error('Invalid number of method arguments. expected 2', 2)
+        end
+        local id, extdata = ...
+        id = tonumber(id) or 0
+        id = bit.band(id >= 0 and math.floor(id + 0.5) or math.ceil(id - 0.5), 0xFFFF)
+        extdata = tostring(extdata)
+        if extdata:byte(2) ~= 0x83 or not found() then
+            return nil
+        end
+        local input = ffi.new('uint8_t[20]')
+        ffi.copy(input, extdata, math.min(#extdata, 12))
+        input[12], input[13] = bit.band(id, 0xFF), bit.rshift(id, 8)
+        local out = ffi.new('int32_t[86]')
+        decoder(out, input)
+
+        local augments = {}
+        for at = 0, 0x54, 2 do
+            if out[at] == 0 then
+                break
+            end
+            augments[at / 2 + 1] = { id = out[at], potency = out[at + 1] }
+        end
+        -- four running totals from +0x144, each line's own count the step from the one before
+        local line_counts, before = {}, 0
+        for line = 0, 3 do
+            local total = out[0x144 / 4 + line]
+            if total - before < 0 then
+                break
+            end
+            line_counts[line + 1] = total - before
+            before = total
+        end
+        return {
+            rank = out[0x138 / 4],
+            path = paths[out[0x134 / 4]],
+            max_rank = out[0x140 / 4],
+            to_next_rank = out[0x13C / 4],
+            main_hand_flag = bit.band(out[0x154 / 4], 1) ~= 0 and 1 or 0,
+            augments = augments,
+            line_counts = line_counts,
+        }
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Moving, equipping and renaming: the game's own memory and packets
 -------------------------------------------------------------------------------
 

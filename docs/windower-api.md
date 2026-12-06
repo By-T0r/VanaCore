@@ -114,10 +114,10 @@ names.
 | `get_bag_info([bag])` | yes | |
 | `get_info()` | yes | |
 | `get_item(bag, slot, count)` | yes | packet 0x029 |
-| `get_item_augments(id, extdata)` | **no** | see [What is still missing](#what-is-still-missing) |
+| `get_item_augments(id, extdata)` | yes | the game's own decoder, see [Findings](#get_item_augments) |
 | `get_items([bag[, slot]])` | yes | with `treasure`, the pool (0x0D2, 0x0D3) |
 | `get_key_items()` | yes | |
-| `get_map_data(…)` | **no** | see [What is still missing](#what-is-still-missing) |
+| `get_map_data(…)` | yes | the game's own `<pos>` code, see [Findings](#the-map-grid-get_map_data-get_position) |
 | `get_mjob_data()` | yes | from the job data packet (0x044): blue magic, the automaton, the Monstrosity species |
 | `get_mob_array()` | yes | the entity array |
 | `get_mob_by_id(id)` | yes | |
@@ -129,7 +129,7 @@ names.
 | `get_party()` | yes | |
 | `get_party_info()` | yes | |
 | `get_player()` | yes | |
-| `get_position(…)` | **no** | see [What is still missing](#what-is-still-missing) |
+| `get_position(…)` | yes | the game's own `<pos>` code, see [Findings](#the-map-grid-get_map_data-get_position) |
 | `get_sjob_data()` | yes | |
 | `get_spell_recasts()` | yes | |
 | `get_spells()` | yes | |
@@ -319,6 +319,47 @@ thread (`0x1006CE10`: through the plugins with `injected`, their answer dropped)
   the bags at `+8` and `+9`, the slot at `+10` and 0x52 at `+11`, and does nothing when the two bags are the same.
   VanaCore's are the same bytes.
 
+### The map grid (`get_map_data`, `get_position`)
+
+Windower's `get_position` is the game's `<pos>`, and the game has the code for it: the function in `FFXiMain.dll`
+that writes `(%c-%d)` (and `(?-?)`). Read 6 December 2026 from the CatsEyeXI client:
+
+- **The map**: `__thiscall (map system, x, height, y)` on a global, the zone's map for that place (its floor; 0 in a
+  zone of one map). This is `get_map_data`'s first value.
+- **The pixel**: `__cdecl (zone, map, &px, &py, x, y)` (shorts out), `false` where the zone has no map. Inside, the
+  game's per-map table (14-byte entries: a scale byte and two offsets) gives
+  `px = round(x * scale / 2560 * 512) - offset_x`, `py = -round(y * scale / 2560 * 512) - offset_y`. These are
+  `get_map_data`'s second and third values, 0 and 0 off the map (Informer hides its bars on `0, 0`).
+- **The square**: letter `'A' + (px - 16) / 32`, number `(py - 16) / 32 + 1`, C's truncating division.
+
+VanaCore finds that function by its call sequence (`8B 0D ?? ?? ?? ?? 56 50 57 E8 … 8B 88 ?? ?? ?? ?? 51 E8`), reads
+the map system's global, the zone's place (`[[global] + 0x3C400]`) and the two calls out of it, and calls them as the
+game does, so every zone and floor the game's map knows is right without a table of ours. Arguments are Windower's:
+nothing (the player), a mob's index, or `x, y, z`; an index with no mob is off the map. Checked against `/echo <pos>`
+in Bastok Markets: `(H-9)` both.
+
+### `get_item_augments`
+
+Undocumented, and LuaCore's own (`0x10071E20`): with fewer than 2 arguments an error; the id (a number, or a string
+read as one, rounded, as a word) and the extdata (as a string). Unless the extdata's second byte is `0x83` it returns
+nil. For `0x83` (equipment with a path and a rank: Odyssey's) it doesn't decode the bits itself: it hands a 20-byte
+block (the extdata's first 12 bytes, the id as a word, zeros) to the **game's own decoder**, found by the pattern
+`53 55 56 57 33 C9 E8 ?? ?? ?? ?? 8B 74 24 18` (`__cdecl (out, in)`, 0x158 bytes out), and builds a table from what it
+fills in:
+
+| key | from the game's block |
+|---|---|
+| `augments` | `{id, potency}` pairs of dwords from `+0`, up to the first id 0 |
+| `path` | `+0x134`: `'A'` to `'D'` (0 to 3) |
+| `rank` | `+0x138` |
+| `to_next_rank` | `+0x13C` |
+| `max_rank` | `+0x140` |
+| `line_counts` | four running totals from `+0x144`, each the step from the one before; stops at a negative step |
+| `main_hand_flag` | `+0x154`, odd: 1, else 0 |
+
+VanaCore does the same, calling the same function. Checked on two R25 Path A pieces: six and three augments, line
+counts `{4, 1, 1}` and `{1, 1, 1}`.
+
 ## The field-by-field audit
 
 The list above says a call exists. It does not say the call does what Windower's does: `turn(angle)` was a "yes"
@@ -380,17 +421,8 @@ Left as they are:
 
 ## What is still missing
 
-Three of the 44, none used by any of the 152 addons in the coverage survey:
-
-- **`get_item_augments(id, extdata)`** — a pure decoder: it checks that the extdata's byte 1 is `0x83` and then
-  turns the augment bits into a table. Doing it needs Windower's augment tables, which live inside `LuaCore.dll`.
-  Addons do not need it from us: VanaCore already ships Windower's `extdata` library, which decodes augments in
-  Lua.
-- **`get_map_data(index | x, y, z)`** and **`get_position(index | x, y, z)`** — the map grid reference for a world
-  position (`(F-8)`, or `(?-?)` when unknown) and the per-zone transform behind it (`a1`, `a2`). Windower holds the
-  map in an object of its own and converts with `mapx = transform(x)`, column `= floor((mapx - 16) / 32) + 1`. What
-  is missing on our side is the game's per-zone map transform, which is a dig of its own in the map system and can
-  only be checked with a map open. Related work: `D:\cexi-maps`.
+None of the 44: `get_item_augments`, `get_map_data` and `get_position`, the last three, call the game's own code
+(see [Findings](#findings)).
 
 Two stubs are deliberate: `windower.debug` (Windower's own debug log, which VanaCore has no window for) and
 `windower.console.visible` (there is no console window). LuaSec (`ssl.https`) answers every request as failed.

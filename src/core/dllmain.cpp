@@ -261,8 +261,7 @@ extern "C" DWORD WINAPI VanaCoreInstall(LPVOID param)
     vanacore::layout::install(g_boot.install_dir); // where their windows were moved to (config\layout.json)
     vanacore::graphics::install(g_boot.settings_ini, g_boot.install_dir); // before overlay: Direct3DCreate8
     vanacore::overlay::install(g_boot.settings_ini, name, name + L" - CatsEyeXI",
-                               std::wstring(g_boot.install_dir) + L"\\addons\\vanacore\\vana\\logo.png",
-                               std::wstring(g_boot.install_dir) + L"\\VanaCore.exe");
+                               std::wstring(g_boot.install_dir) + L"\\addons\\vanacore\\vana\\logo.png");
     vanacore::folders::install(g_boot.install_dir); // where addons and plugins go: addons\ashita, addons\windower, plugins\...
     vanacore::addons::install(g_boot.install_dir, g_boot.settings_ini);
     vanacore::plugins::install(g_boot.install_dir, g_boot.settings_ini);

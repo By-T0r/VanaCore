@@ -128,7 +128,6 @@ constexpr int kDefaultSize = 20;
 
 std::wstring g_title;
 std::wstring g_logo_path;
-std::wstring g_icon_file; // VanaCore.exe: its icon is the window's
 bool g_show_fps = true; // [client] fps.display
 int g_fps_corner = 1;    // [client] fps.position: 0 top-left, 1 top-right (the default), 2 bottom-right, 3 bottom-left
 int g_fps_padding = 0;   // [client] fps.padding: from the counter's numbers to the corner; -1 (auto): as the label's box, kMargin in
@@ -298,6 +297,8 @@ bool g_drawn = false;
 LARGE_INTEGER g_frequency{};
 LARGE_INTEGER g_window_start{}; // FPS is counted over 1s windows
 int g_frames = 0;
+bool g_short_window = false; // the window after the game came in front (or went back): a quarter second
+bool g_fps_background = false; // the game was in the background at the last frame counted
 LARGE_INTEGER g_label_start{}; // the label's first frame (0 before it)
 double g_label_shown = 1.0;    // how far in the label is: 1 at rest, 0 gone (an FPS counter under it follows)
 
@@ -665,8 +666,8 @@ std::uint32_t background_argb(double opacity)
            channel(g_style.background[1]) << 8 | channel(g_style.background[2]);
 }
 
-// The window's icons (the title bar's and Alt+Tab's, and the taskbar's) as VanaCore.exe's, in place of
-// the game's own.
+// The window's icons (the title bar's and Alt+Tab's, and the taskbar's) as VanaCore's, in place of the
+// game's own (PlayOnline's on retail): VanaCore.Core.dll's own icon 1, the one VanaCore.exe and the App carry.
 HICON g_big_icon = nullptr;   // what set_icon made, kept so update_title can put them back
 HICON g_small_icon = nullptr;
 
@@ -679,18 +680,15 @@ void set_icon(HWND window)
             SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_small_icon));
         return;
     }
-    const HMODULE file = LoadLibraryExW(g_icon_file.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
-    if (file == nullptr) {
-        log::write(L"Overlay: couldn't read the icon from %ls (error %lu)", g_icon_file.c_str(), GetLastError());
-        return;
-    }
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&set_icon), &self);
     // Kept for the window's life (the process's): WM_SETICON doesn't copy them
     const auto load = [&](int size) {
-        return static_cast<HICON>(LoadImageW(file, MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+        return static_cast<HICON>(LoadImageW(self, MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
     };
     const HICON big_icon = load(GetSystemMetrics(SM_CXICON));
     const HICON small_icon = load(GetSystemMetrics(SM_CXSMICON));
-    FreeLibrary(file);
     g_big_icon = big_icon;
     g_small_icon = small_icon;
     if (big_icon != nullptr)
@@ -698,7 +696,7 @@ void set_icon(HWND window)
     if (small_icon != nullptr)
         SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
     if (big_icon == nullptr && small_icon == nullptr)
-        log::write(L"Overlay: %ls has no icon; the window keeps the game's", g_icon_file.c_str());
+        log::write(L"Overlay: couldn't load VanaCore's icon (error %lu); the window keeps the game's", GetLastError());
 }
 
 // The window's title: the character's name while one is in the world (the player's party slot and
@@ -925,19 +923,28 @@ void redraw_raised(void* device, unsigned width, unsigned height)
 // frames is shown with the ones made between it and the last, and they count: 30 rendered, 60 on the screen. Called
 // after VanaCore's limit: a frame it held is timed by its place in the limit's cadence (framerate::frame_slot), so one
 // that came late and the one let straight through after it don't read as 61 or 62 for that second (121-124 shown at 2x).
+// The game coming in front (or going to the background, fps.background's limit) starts the count again, and its first
+// reading is shown a quarter second on: not a second of the old rate mixed into the new one.
 void count_frame()
 {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     if (const long long slot = framerate::frame_slot(); slot != 0)
         now.QuadPart = slot;
+    if (const bool background = window::in_background(); background != g_fps_background) {
+        g_fps_background = background;
+        g_window_start.QuadPart = 0;
+        g_short_window = true;
+    }
     if (g_window_start.QuadPart == 0) {
         g_window_start = now;
+        g_frames = 0;
         return;
     }
     ++g_frames;
     const LONGLONG elapsed = now.QuadPart - g_window_start.QuadPart;
-    if (elapsed >= g_frequency.QuadPart) {
+    if (elapsed >= (g_short_window ? g_frequency.QuadPart / 4 : g_frequency.QuadPart)) {
+        g_short_window = false;
         const double fps = g_frames * static_cast<double>(graphics::shown_per_frame()) *
                            static_cast<double>(g_frequency.QuadPart) / static_cast<double>(elapsed);
         g_fps.set(std::to_wstring(std::lround(fps)), fps_style());
@@ -1292,11 +1299,10 @@ void on_game_loaded(HMODULE module)
 
 } // namespace
 
-void install(const wchar_t* ini, std::wstring title, std::wstring label, std::wstring logo, std::wstring icon_file)
+void install(const wchar_t* ini, std::wstring title, std::wstring label, std::wstring logo)
 {
     g_title = std::move(title);
     g_logo_path = std::move(logo);
-    g_icon_file = std::move(icon_file);
     // Until a character is in the world the window is called what the game calls it, which window switchers
     // (XI Focus) take as "not logged in yet" and read again; a name of ours would be kept as the slot's name.
     // [client] title.vanacore=1 keeps VanaCore's own.

@@ -8,6 +8,10 @@ IDR_LUA_WINDOWER RCDATA "lua\\compat\\windower.lua"
 IDR_LUA_SETTINGS RCDATA "lua\\settings.lua"
 IDR_LUA_NET RCDATA "lua\\net.lua"
 
+// The game window's icon (overlay.cpp, set_icon): in the DLL, so it doesn't hang on which exe sits beside it
+// (VanaCoreApp.exe in the App's folder, none at all for retail)
+1 ICON "..\\launcher\\VanaCore.ico"
+
 // Windows' common controls 6 for the addon package dialogs (addonpkg_win.cpp); 24 is RT_MANIFEST
 IDR_ADDONPKG_MANIFEST 24 "addonpkg.manifest"
 

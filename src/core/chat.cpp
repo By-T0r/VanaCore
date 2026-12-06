@@ -1751,6 +1751,8 @@ void chatlog_refresh()
     if (!g_chatlog_ini.empty()) {
         int height = static_cast<int>(GetPrivateProfileIntW(L"client", L"chat.lineheight", kLineHeightDefault, g_chatlog_ini.c_str()));
         apply_line_height(height < 8 ? 8 : height > kLineHeightMax ? kLineHeightMax : height);
+        const int hold = static_cast<int>(GetPrivateProfileIntW(L"client", L"chat.hold", kHoldSecondsDefault, g_chatlog_ini.c_str()));
+        apply_hold_time(hold < 1 ? 1 : hold > kHoldSecondsMax ? kHoldSecondsMax : hold);
         const int rows = static_cast<int>(GetPrivateProfileIntW(L"client", L"menu.rows", kMenuRowsDefault, g_chatlog_ini.c_str()));
         apply_menu_rows(rows < kMenuRowsDefault ? kMenuRowsDefault : rows > kMenuRowsMax ? kMenuRowsMax : rows);
         const auto number = [](const wchar_t* key, double fallback, double low, double high) {

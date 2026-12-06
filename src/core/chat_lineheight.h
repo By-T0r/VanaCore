@@ -1,5 +1,6 @@
 // chat.cpp's, inside its namespace after the chat log file's globals: [client] chat.lineheight, the chat window's row
-// spacing (the draw's four immediates, the collapsed window's height, the expanded window's rows, the hold window's, the chat line's row) and
+// spacing (the draw's four immediates, the collapsed window's height, the expanded window's rows, the hold window's, the chat line's row),
+// [client] chat.hold (how long a held line stays) and
 // apply_line_height.
 
 // [client] chat.lineheight: the chat window's row spacing, 16 pixels in the game (FFXiMain's chat draw, 0x10160da0,
@@ -131,6 +132,31 @@ bool g_line_room = true;
 // line's first tick. `imul ecx,ecx,L`.
 RowSite g_slide_site = {"0F BF CA C1 E1 04 F7 E9 C1 FA 03", 3, 3, {0xC1, 0xE1, 0x04}};
 
+// [client] chat.hold: how long a held line stays in the hold window, in seconds (the game's 3). A held line's time left (its
+// +0x140, counted down in sixtieths of a second by 0x101389E0, from when it arrived) starts as the log's +0x54, 180, which
+// the log's open height is counted in too: so it's the read that changes, not the word. `mov ecx,[esi+14Ch]` ...
+// `movsx edx,word ptr [ecx+54h]` (0x101389AC, the held line's set-up) become `mov edx,ticks; nop` and four bytes of nop.
+constexpr int kHoldSecondsDefault = 3, kHoldSecondsMax = 60, kHoldTicks = 60;
+constexpr std::ptrdiff_t kHoldTimeRead = 17; // the movsx, from the site
+constexpr std::uint8_t kHoldTimeGame[6] = {0x8B, 0x8E, 0x4C, 0x01, 0x00, 0x00}, kHoldTimeReadGame[4] = {0x0F, 0xBF, 0x51, 0x54};
+std::uintptr_t g_hold_time_site = 0;
+int g_hold_seconds = kHoldSecondsDefault;
+
+void apply_hold_time(int seconds)
+{
+    if (g_hold_time_site == 0 || seconds == g_hold_seconds)
+        return;
+    g_hold_seconds = seconds;
+    const bool game = seconds == kHoldSecondsDefault;
+    std::uint8_t ticks[6] = {0xBA, 0, 0, 0, 0, 0x90}; // mov edx,ticks; nop
+    const std::int32_t count = seconds * kHoldTicks;
+    std::memcpy(ticks + 1, &count, 4);
+    const std::uint8_t nop[4] = {0x0F, 0x1F, 0x40, 0x00};
+    write_code(g_hold_time_site, game ? kHoldTimeGame : ticks, 6);
+    write_code(g_hold_time_site + kHoldTimeRead, game ? kHoldTimeReadGame : nop, 4);
+    log::write(L"Chat: held lines stay %d s ([client] chat.hold)", seconds);
+}
+
 void find_row_sites(HMODULE game)
 {
     g_hold_found = true;
@@ -144,6 +170,9 @@ void find_row_sites(HMODULE game)
     g_slide_site.at = scan::find(game, g_slide_site.pattern);
     if (g_typing_site.at == 0 || g_slide_site.at == 0)
         log::write(L"Chat: FFXI's chat line row or new line slide wasn't found in FFXiMain.dll: it stays 16 pixels with [client] chat.lineheight");
+    g_hold_time_site = scan::find(game, "8B 8E 4C 01 00 00 C7 86 44 01 00 00 7F 7F 7F 7F 5F 0F BF 51 54 66 89 86 4A 01 00 00 89 96 40 01 00 00");
+    if (g_hold_time_site == 0)
+        log::write(L"Chat: FFXI's held line time wasn't found in FFXiMain.dll: [client] chat.hold does nothing");
 }
 
 void apply_line_room(int height)

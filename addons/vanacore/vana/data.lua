@@ -2691,6 +2691,7 @@ TIPS.rows = {
     ['client.chat.prefix.short'] = 'Short names: [LS 2], [P], [T].',
     ['client.chat.noindent'] = 'Wrapped chat lines start at the left edge instead of being pushed in.',
     ['client.chat.lineheight'] = 'The height of each chat line. Higher spaces them out.',
+    ['client.chat.hold'] = 'How long a line stays held at the top of the chat log, for the channels set to Hold in Config > Chat Filters. The game\'s is 3 seconds.',
     ['client.chat.scrollback'] = 'How many lines the chat window scrolls back through, since the game started. The game kept 1,000 a window; VanaCore keeps up to 12,500.',
     ['client.chat.history'] = 'How many lines you have sent that Up and Down bring back in the chat line. The game keeps 9.',
     ['client.chat.shadow'] = 'A dark shadow or outline behind the game font\'s chat text, so it reads over bright scenery. True Font has its own Outline.',
@@ -6594,6 +6595,7 @@ local TABS = {
                     free(slider('Letter spacing', 'client', 'chat.font.spacing', 0, -2, 4, 0.1, '%.1f px'), -4, 8)),
                 slider('Line height', 'client', 'chat.lineheight', 16, 12, 32, 1, '%d px'),
                 toggle('No indent on wrapped lines', 'client', 'chat.noindent', false),
+                slider('Hold time', 'client', 'chat.hold', 3, 1, 60, 1, '%d s'),
                 (function (row) row.lock_if = true_font return row end)(subheader('Game font', 'Disabled when True Font is enabled')),
                 (function (row) row.rebuild = true row.lock_if = true_font return row end)( -- the shadow's opacity locks and unlocks by it
                     choice('Text shadow', 'client', 'chat.shadow', '0', { { '0', 'Off' }, { '1', 'Shadow' }, { '2', 'Outline' } })),

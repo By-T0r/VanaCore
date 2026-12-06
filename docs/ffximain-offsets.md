@@ -1039,6 +1039,7 @@ Not scanned, byte-compared once the table is read: `kDrawStart` = `56 8B F1 6A 0
 | `g_hold_sites[4]` | the log's top rows given to the hold window, 16 each (`shl ebx,4`) | `2A C3 C1 E3 04 66 01 5E 42` | `site+2..+4` = `imul ebx,ebx,height` |
 | `g_typing_site` | the row kept for the chat line while typing or in a menu (`mov eax,-10h`) | `B8 F0 FF FF FF 66 01 46 46 66 01 46 2E` | `site+1..+4` = `-height`, or 0 while `input.move` has the chat line off both logs (`line_room`, `chat_place.h`) |
 | `g_slide_site` | a new line's slide in, a row's worth (`shl ecx,4`) | `0F BF CA C1 E1 04 F7 E9 C1 FA 03` | `site+3..+5` = `imul ecx,ecx,height` |
+| `g_hold_time_site` (`[client] chat.hold`) | a held line's time, read from the log's `+0x54` (180 sixtieths of a second) in its set-up | `8B 8E 4C 01 00 00 C7 86 44 01 00 00 7F 7F 7F 7F 5F 0F BF 51 54 66 89 86 4A 01 00 00 89 96 40 01 00 00` | `site..+5` = `mov edx,seconds*60; nop`, `site+17..+20` = nop |
 
 **CatsEyeXI address:** chat draw 0x10160da0 (FFXiMain.dll+0x160DA0), sizing 0x10161490 (FFXiMain.dll+0x161490).
 **Retail:** no `??` except the jump sizes; all four sites must be found or the feature is off (log line). Fragile: `site+2`, `site+7` offsets; the height patch's bytes are written blind (no check of the original bytes).

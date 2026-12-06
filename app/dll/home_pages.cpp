@@ -294,6 +294,11 @@ void Home::fact(float x, float cy, bool ok, const std::wstring& title, const std
 void Home::draw_page(const D2D1_RECT_F& r)
 {
     canvas_.fill(r.left, r.top, r.right - r.left, r.bottom - r.top, 8, ui::rgb(ui::pal::ink, 0.92f));
+    if (view_ == kServerView && tab_ == kOverview && current().retail()) { // PlayOnline's globe, faint, off the top right corner
+        constexpr float kGlobe = 136, kIn = 28, kDown = 82;             // (its radius; its middle that far in and down)
+        const float gx = r.right - kIn, gy = r.top + kDown;
+        canvas_.image_within(L"res:POL", D2D1::RectF(gx - kGlobe, gy - kGlobe, gx + kGlobe, gy + kGlobe), r, 8, 0.12f);
+    }
     canvas_.inset_shadow(r, 8, 14);
     canvas_.outline(r.left, r.top, r.right - r.left, r.bottom - r.top, 8, ui::rgb(ui::pal::white, 0.08f));
     const D2D1_RECT_F in = D2D1::RectF(r.left + 16, r.top + 14, r.right - 16, r.bottom - 14);

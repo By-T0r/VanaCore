@@ -96,6 +96,8 @@ public:
     // An image covering `r`, its corners rounded `radius`: `key` "res:NAME" (the module's RCDATA resource) or a file's full path
     // (PNG, JPEG, BMP, ICO; read the first time it's drawn, so a changed file needs a new name). False: no such image.
     bool image(const std::wstring& key, const D2D1_RECT_F& r, float radius);
+    // image()'s in `r`, `opacity` of it, cut to the rounded rectangle `within` (corners `radius`): a watermark kept in its panel
+    bool image_within(const std::wstring& key, const D2D1_RECT_F& r, const D2D1_RECT_F& within, float radius, float opacity);
     void fill(float x, float y, float w, float h, float r, D2D1_COLOR_F colour);
     void outline(float x, float y, float w, float h, float r, D2D1_COLOR_F colour);
     void line(float x1, float y1, float x2, float y2, D2D1_COLOR_F colour, float width = 1.0f);
@@ -112,8 +114,8 @@ public:
     // `text` cut to `room` with an ellipsis: at its end, or at its start (a path: its file's name shows)
     std::wstring fit(const std::wstring& text, Font font, float room, bool from_start) const;
     void logo(float x, float y, float size);
-    // The close X, rose under the mouse; its hit area is 13 round its middle
-    void close_x(float cx, float cy, bool hover);
+    // The close X, `s` either side of its middle, rose under the mouse; its hit area is s + 8 round its middle
+    void close_x(float cx, float cy, bool hover, float s = 5.0f);
     // A button in `r`; `t` 0 at rest, 0.6 under the mouse, 1 pressed; `on` false: dimmed; `icon` (0: none) before its label,
     // in `font` (Button: Icon's size, Play: IconBig's)
     void button(const D2D1_RECT_F& r, const std::wstring& label, Button style, float t, bool on = true, wchar_t icon = 0,

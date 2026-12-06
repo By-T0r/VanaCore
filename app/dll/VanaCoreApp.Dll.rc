@@ -11,6 +11,8 @@ SYMBOLS RCDATA "..\\res\\symbols.ttf"
 SERIF RCDATA "..\\res\\ptserif_bold.ttf"
 // the server directory's icons (home_servers.cpp's kListings): CatsEyeXI's gem, from its logo
 SERVER_CATSEYEXI RCDATA "..\\res\\server_catseyexi.png"
+// PlayOnline's globe (assets\pol.png): faint in the corner of Retail's Overview
+POL RCDATA "..\\res\\pol.png"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION VCAPP_DLL_VERSION_NUM

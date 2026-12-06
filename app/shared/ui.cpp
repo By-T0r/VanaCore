@@ -705,6 +705,24 @@ bool Canvas::image(const std::wstring& key, const D2D1_RECT_F& r, float radius)
     return true;
 }
 
+bool Canvas::image_within(const std::wstring& key, const D2D1_RECT_F& r, const D2D1_RECT_F& within, float radius, float opacity)
+{
+    // a layer `opacity` see-through, its mask the rounded rectangle: image() drawn into it, whatever of it is outside cut off
+    ID2D1RoundedRectangleGeometry* shape = nullptr;
+    ID2D1Layer* layer = nullptr;
+    bool drawn = false;
+    if (SUCCEEDED(d2d_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(within, radius, radius), &shape)) &&
+        SUCCEEDED(rt_->CreateLayer(&layer))) {
+        rt_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), opacity),
+                       layer);
+        drawn = image(key, r, 0);
+        rt_->PopLayer();
+    }
+    release(layer);
+    release(shape);
+    return drawn;
+}
+
 void Canvas::logo(float x, float y, float size)
 {
     if (ID2D1Bitmap* bitmap = bitmap_of(logo_img_)) {
@@ -715,14 +733,14 @@ void Canvas::logo(float x, float y, float size)
     text_centred(L"V", Font::Title, x + size / 2, y + size / 2, rgb(pal::white));
 }
 
-void Canvas::close_x(float cx, float cy, bool hover)
+void Canvas::close_x(float cx, float cy, bool hover, float s)
 {
-    const float s = 5.0f;
     if (hover)
-        disc(cx, cy, 13, rgb(pal::rose, 0.14f));
+        disc(cx, cy, s + 8, rgb(pal::rose, 0.14f));
     const D2D1_COLOR_F c = hover ? rgb(pal::rose) : rgb(pal::dim);
-    line(cx - s, cy - s, cx + s, cy + s, c, 1.6f);
-    line(cx - s, cy + s, cx + s, cy - s, c, 1.6f);
+    const float stroke = 1.6f + (s - 5.0f) * 0.2f; // (1.6 at the usual size, a little heavier bigger)
+    line(cx - s, cy - s, cx + s, cy + s, c, stroke);
+    line(cx - s, cy + s, cx + s, cy - s, c, stroke);
 }
 
 void Canvas::glyph(wchar_t code, Font font, float cx, float cy, D2D1_COLOR_F colour)

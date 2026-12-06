@@ -1,8 +1,9 @@
 #pragma once
 // The app's first view: VanaCore's card over the background picture. Down its left, the server rail: VanaCore's logo, Retail
-// and each private server the player added (its icon, else its initials), + to add one, and VanaCore's own settings at the
-// foot. Right of it, the server picked: its name and line, its tabs (Overview, Accounts, Addons, Pivot, Graphics; Errors,
-// red, when something's wrong) and their page, and a glass bar at the bottom: the account (a private server's) and START.
+// and each private server the player added (its icon, else its initials), and + to add one. Right of it, the server picked:
+// its name and line (VanaCore's own settings, the gear, beside the close X), its tabs (Overview, Accounts, Addons, Pivot,
+// Graphics; Errors, red, when something's wrong) and their page. Across the bottom under them all, a glass bar: the account
+// (a private server's) and START.
 // The pages: home_pages.cpp (Overview, Graphics, Pivot), home_servers.cpp (the servers, Accounts, Add a server: Directory,
 // From an install, By hand), home_addons.cpp, home_settings.cpp and home_profiles.cpp (VanaCore's Settings and Logs; Errors),
 // home_bundled.cpp (the bundled addons, on the Addons tab).
@@ -50,7 +51,7 @@ private:
         kPlay,
         kAccount,    // the glass bar's account button
         kRailAdd,    // the rail's +
-        kRailApp,    // the rail's VanaCore settings
+        kRailApp,    // the head's gear: VanaCore's own settings
         kTab = 10,   // + the server's Tab
         kAddTab = 18, // + the Add a server tab (kDirectory, kInstall, kByHand)
         kAppTab = 21, // + VanaCore's tab (AppTab)

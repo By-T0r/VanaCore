@@ -193,9 +193,6 @@ bool letter(const void* renderer, int code, int x, int y, std::uint32_t colour, 
     } else if (!taken(area = vanacore_gfx_text_area_now())) {
         return false;
     }
-    const std::uint32_t tint = modulate(corner_colour(renderer), colour);
-    if ((tint >> 24) == 0)
-        return true; // (a letter no one sees: the stamp a later row of a stamped line starts with, chat.cpp's chat_indent.h)
     const wchar_t c = char_of(code);
     if (c == L'\0') {
         flush(); // (an icon, the auto-translate braces: the game's own, and the run before it ends there)
@@ -212,7 +209,7 @@ bool letter(const void* renderer, int code, int x, int y, std::uint32_t colour, 
                             y,
                             static_cast<float>(std::max(width, 0)) * sx,
                             static_cast<float>(std::max(space, 0)) * sx,
-                            tint,
+                            modulate(corner_colour(renderer), colour),
                             sy,
                             area,
                             index,

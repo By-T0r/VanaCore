@@ -1060,18 +1060,6 @@ Not scanned, byte-compared once the table is read: `kDrawStart` = `56 8B F1 6A 0
 **CatsEyeXI address:** add-line 0x10127740, wrapper 0x10129f60, mode table 0x1036c890, indent string 0x1036d128 (comments only); the lookup itself not recorded.
 **Retail:** `??` over the table global. Not found: log line.
 
-#### Timestamp indent (`src/core/chat_indent.h`)
-
-**Setting:** `[client] chat.timestamps.indent`
-**What it does:** Detours the wrapper's row getter (`__thiscall(row, size, width)`, ret 0xC; the wrapper: +0 indent mode, +0xC the line, +0x18 rows taken). A later row of a line starting with a stamp of ours is the stamp again in colour id 0xF6 (the colour hook answers it with alpha 0), then the row the game takes with the mode set to 0 and the stamp's width less room. Always hooked once found; does nothing with the setting off.
-
-| Signature | Finds | Pattern | Then |
-|---|---|---|---|
-| kRowGetter (`chat_indent.h`) | the wrapper's row getter | `56 8B F1 E8 ?? ?? ?? ?? 85 C0 74 0E 8B 44 24 08 5E C6 00 00 66 33 C0 C2 0C 00 8B 06 53 55 8B 6C 24 10 83 F8 02 57` | detour_auto (re-aims the call) |
-
-**CatsEyeXI address:** row getter 0x1012a030; the indent string 0x1036d128 is `81 40` (a full-width space), its width measured by the wrapper's constructor 0x10129ea0 into +4.
-**Retail:** `??` over the call only. Not found: log line, the setting does nothing.
-
 #### Chat window opacity tracking (`src/core/chat.cpp`)
 
 **Setting:** `[client] chat.opacity` (and the other opacity, colour, border and font settings that need the chat windows' rectangles)

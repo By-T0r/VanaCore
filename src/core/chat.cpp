@@ -297,7 +297,7 @@ std::string timestamp()
     return stamp + " ";
 }
 
-#include "chat_indent.h" // has_stamp, stamp_at, colour_hook, indent_hook, row_getter_hook (chat.timestamps.indent)
+#include "chat_indent.h" // has_stamp, colour_hook, indent_hook (chat.noindent)
 ULONGLONG g_chatlog_checked = 0;
 std::string g_chatlog_name;
 std::wstring g_chatlog_path;
@@ -1848,7 +1848,7 @@ void chatlog_refresh()
         const int shadow = static_cast<int>(GetPrivateProfileIntW(L"client", L"chat.shadow.opacity", 80, g_chatlog_ini.c_str()));
         g_chat_shadow_opacity = (shadow < 0 ? 0 : shadow > 100 ? 100 : shadow) / 100.0f;
     }
-    read_indents(); // (chat.noindent, chat.timestamps.indent)
+    read_indents(); // (chat.noindent)
     const int history = g_chatlog_ini.empty() ? kHistoryDefault
                                               : static_cast<int>(GetPrivateProfileIntW(L"client", L"chat.history", kHistoryDefault, g_chatlog_ini.c_str()));
     g_history_limit = history < kHistoryRetail ? kHistoryRetail : history > kHistoryMax ? kHistoryMax : history;

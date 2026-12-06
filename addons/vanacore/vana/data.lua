@@ -2873,7 +2873,6 @@ TIPS.rows = {
     ['client.chat.timestamps.hour12'] = 'Uses 12-hour time with am/pm.',
     ['client.chat.timestamps.ampm'] = 'How am/pm is written.',
     ['client.chat.timestamps.color'] = 'The time\'s colour.',
-    ['client.chat.timestamps.indent'] = 'Starts the later rows of a long line under its text, past the time. New lines only.',
     -- Chat layout (percent of the screen)
     ['client.chat.x'] = 'Where the left side of the chat window is, as a percent of the screen.',
     ['client.chat.y'] = 'Where the bottom of the chat window is, as a percent of the screen.',
@@ -6677,8 +6676,6 @@ local TABS = {
                     choice('AM/PM case', 'client', 'chat.timestamps.ampm', 'lower', { { 'lower', 'am / pm' }, { 'upper', 'AM / PM' }, { 'lower_spaced', 'am / pm (spaced)' }, { 'upper_spaced', 'AM / PM (spaced)' } })),
                 (function (row) row.lock_if = no_stamps return row end)(
                     colour_pick('Colour', 'client', 'chat.timestamps.color', '#C0C0C0')),
-                (function (row) row.lock_if = no_stamps return row end)(
-                    toggle('Line up wrapped lines', 'client', 'chat.timestamps.indent', false)),
                 subheader('Typing and logs'),
                 toggle('Ignore key binds while typing', 'input', 'keyboard.blockbindsduringinput', true),
                 slider('Chat Input History', 'client', 'chat.history', 20, 9, 100, 1, '%d'),

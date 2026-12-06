@@ -1319,6 +1319,8 @@ void serve(Key key, const char* name, const std::wstring& text)
 // 4: [graphics.effects] temporal, at any value, to unset (= 0.99) (2026-11-25: Smoothing over frames left the /vana panel, so
 // no one is left holding a value they set there and can no longer see; `force`)
 // 5: [graphics.effects] indoor_bright (0 to 5) and indoor_dark (0 to 1) made one, indoor_light (-1 to 1) (2026-12-01)
+// 6: [client] fps.background 0 to 30 (2026-12-06: a game behind other programs at fps.max's rate kept the graphics card
+// busy, and a browser's scrolling stuttered; the VanaCore App and /vana wrote 0 for Same as Max FPS)
 static void reset_old_defaults(const wchar_t* ini)
 {
     struct Reset {
@@ -1333,12 +1335,13 @@ static void reset_old_defaults(const wchar_t* ini)
         {2, L"graphics", L"grass.pathpad", 0.25},
         {3, L"graphics.effects", L"sun_near", 50.0},
         {4, L"graphics.effects", L"temporal", 0.99, true},
+        {6, L"client", L"fps.background", 0.0},
     };
-    constexpr int kSteps = 5;
+    constexpr int kSteps = 6;
     const int had = static_cast<int>(GetPrivateProfileIntW(L"client", L"defaults", 0, ini));
     if (had >= kSteps)
         return;
-    if (had < 5) // cppcheck-suppress knownConditionTrueFalse ; (not once there is a step 6)
+    if (had < 5)
         join_indoor_light(ini);
     for (const Reset& reset : kResets) {
         wchar_t value[64] = {};

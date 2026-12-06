@@ -279,6 +279,7 @@ In `[client]`:
 | Key | Default | Effect |
 |-----|---------|--------|
 | `fps.max` | 60 | The frame rate the game renders at: 1–60, or up to 1000 with `framepacing.smooth`; `0` unlocks it |
+| `fps.background` | 30 | The most frames per second while another program's window is in front, 1–60, so the game leaves the graphics card to it (Client > Game > Background FPS: Reduced FPS); `0` is `fps.max`'s rate (Same as Max FPS). Changes while the game runs |
 | `framepacing`, `framepacing.ui`, `framepacing.camera` | 1, 1, 1 | Frame pacing at 60 FPS (below) |
 | `framepacing.smooth` | 1 | Above 60 FPS (and `fps.max=0`), the game at its normal speed: smooth timing (below) |
 | `autorun.walk` | 0 | `1` keeps a walk on auto-run the walk motion below 60 FPS (not a slow run) |

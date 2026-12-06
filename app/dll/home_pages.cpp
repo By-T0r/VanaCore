@@ -505,12 +505,12 @@ namespace {
 struct FpsKey {
     const wchar_t *key, *fallback;
 };
-constexpr FpsKey kFpsKeys[] = {{L"fps.max", L"60"}, {L"fps.cutscene", L""}, {L"fps.background", L"0"}};
+constexpr FpsKey kFpsKeys[] = {{L"fps.max", L"60"}, {L"fps.cutscene", L""}, {L"fps.background", L"30"}};
 } // namespace
 
 // What a drop-down has now: [ffxi] mode (unset: Borderless fullscreen, as VanaCore hands it to the game), resolution.game
 // (unset: auto), resolution.ui (unset: Same as Resolution); [client] fps.max (unset: 60), fps.cutscene (unset: the same),
-// fps.background (unset: 0, the same)
+// fps.background (unset: 30, Reduced FPS)
 std::wstring Home::drop_value(int d) const
 {
     if (d == kLoginVersion) // (the server form's, not a file's: "" Auto)

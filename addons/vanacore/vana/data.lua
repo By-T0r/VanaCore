@@ -3736,7 +3736,7 @@ local TABS = {
                            subheader('Frame rate'),
                            hinted(as_dropdown(choice('Max FPS', 'client', 'fps.max', '60', { { '30', '30 FPS' }, { '45', '45 FPS' }, { '60', '60 FPS' }, { '120', '120 FPS' }, { '144', '144 FPS' }, { '165', '165 FPS' }, { '240', '240 FPS' }, { '0', 'Unlocked' } })), 'before frame gen'),
                            choice('Cutscene FPS', 'client', 'fps.cutscene', '', { { '', 'Same' }, { '30', '30 FPS' }, { '60', '60 FPS' }, { '0', 'Unlocked', tip = 'Cutscenes play faster. Use at your own risk - Game was designed for 30/60 FPS' } }),
-                           dropdown('Background FPS', 'client', 'fps.background', '0', { { '0', 'Same as Max FPS' }, { '30', 'Reduced FPS' } }),
+                           dropdown('Background FPS', 'client', 'fps.background', '30', { { '0', 'Same as Max FPS' }, { '30', 'Reduced FPS' } }),
                            toggle('V-Sync', 'graphics', 'vsync', false),
                            needs_dx(choice('Cutscene V-Sync', 'graphics', 'vsync.cutscene', '', { { '', 'Same' }, { '0', 'Off' } })),
                            subheader(full and 'Monitor' or 'Window') }

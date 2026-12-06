@@ -10,7 +10,7 @@ namespace vanacore::framerate {
 // the least 60ths the game counts a frame as. At divisor 0
 // neither the game nor VanaCore caps it (vsync, fps.background and frame generation's 240 still do), and
 // above 60 FPS the game runs fast: its tick counts each frame as at least a 60th of a second.
-// [client] fps.background (1-60; 0, the default, is off): the most frames per second while the game is in the background
+// [client] fps.background (1-60, default 30; 0 is off): the most frames per second while the game is in the background
 // (window::in_background), held by VanaCore's own limit.
 // With frame generation, at most 240 frames are shown a second; the game's own frame rate is held to it over the frames
 // shown for each of the game's (graphics::shown_per_frame), by VanaCore's limit: 60 at 4x.

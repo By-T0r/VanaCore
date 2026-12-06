@@ -219,7 +219,8 @@ void limit(double rate)
 
 int g_asked = -1; // fps.max as last read; -1 before the first read
 // [client] fps.background: the frame rate while the game is in the background (window::in_background), 1-60, held by
-// VanaCore's own limit; 0 (the default) is fps.max's, in front or not.
+// VanaCore's own limit, 30 by default (2026-12-06: at fps.max's rate a game that keeps the graphics card busy left other
+// programs, a browser's scrolling, stuttering while the game was behind them); 0 is fps.max's, in front or not.
 int g_background = 0;
 bool g_was_background = false;
 // With frame generation, the most frames shown a second (the game's and the ones made between them): the game's own frame
@@ -391,7 +392,7 @@ void read_max(const wchar_t* ini)
     g_vsync = GetPrivateProfileIntW(L"graphics", L"vsync", 0, ini) != 0;
     read_vsync_cutscene(ini);
     const int background =
-        std::clamp(static_cast<int>(GetPrivateProfileIntW(L"client", L"fps.background", 0, ini)), 0, kGameRate);
+        std::clamp(static_cast<int>(GetPrivateProfileIntW(L"client", L"fps.background", 30, ini)), 0, kGameRate);
     if (background != g_background) {
         g_background = background;
         if (g_background > 0)

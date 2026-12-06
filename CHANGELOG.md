@@ -1,6 +1,29 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.37
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.38
+
+### Changed
+- Chat timestamps: the wrapped lines' indent under the time taken out (chat.timestamps.indent)
+- Title screen: snow over the title screen and the character select (title.snow)
+- Giant trees: six-sided trunks to the sky with their branches, in-ground trunks too; off by default (trees.extend)
+- Windower: SQLite is built in (Trust loads), and the chat line can be read and set
+- Chat timestamps: the indent reads past the wrapper's 04 04 codes (chat.timestamps.indent)
+- Plan: VanaSort and VanaFind (vana.sort and vana.find for addons)
+- Giant trees: the trunk's band is cut from shader-drawn trees too (trees.extend)
+- VanaCore App: Max FPS lists 120, 144, 165 and 240, as /vana does
+- Windower: wc_match ignores case, as Windower's does (itemizer's "Unknown item")
+- Windower: a plain coroutine.yield() carries on in the same frame (FindAll's delay)
+- Giant trees go on up past where the zone cuts them off (trees.extend)
+- Chat timestamps: wrapped lines can line up under their text (chat.timestamps.indent)
+- True Font: the menus' and lists' text is whole text
+- VanaCore App 0.1.8
+
+### Fixed
+- True Font: a list's rows scrolled above or below its window are cut by it again
+- True Font: a list's letters outside their window's rectangle aren't cut by it (the title screen's terms)
+- Login: a server key that isn't the login server's is a note, not a refusal
+
+## 0.9.37
 
 ### New
 - Windower: an added outgoing packet takes the buffer's own sequence number

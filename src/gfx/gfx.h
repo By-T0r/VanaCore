@@ -748,6 +748,17 @@ int gfx_shutdown(void);
 /* the moon's size and brightness, a multiple each ([graphics.effects] moon_size, moon_brightness; 1 as the game draws it):
  * taken by d3d8.c's draw preparation, so with any renderer (gfx_fx_set, gfx_dispatch.c) */
 extern float g_gfx_moon_size, g_gfx_moon_bright;
+/* the sun's disc, drawn after the game's sun glow ([graphics.effects] sun_disc, its brightness, 0 off to 2; sun_disc_size, a
+ * multiple of the glow's radius; sun_disc_fade, how much of its radius the rim fades over, 0 to 1): d3d8_sundisc.h, any renderer */
+extern float g_gfx_sun_disc, g_gfx_sun_disc_size, g_gfx_sun_disc_fade;
+/* ... and how much of the game's own sun glow is left under it ([graphics.effects] sun_glow, 1 all of it to 0 none) */
+extern float g_gfx_sun_glow;
+/* ... and the haze round it and the line of it along the horizon at sunset ([graphics.effects] sun_haze, 0 to 2;
+ * sun_haze_size, times the disc's radius; sun_haze_line, 0 to 2; sun_haze_speed, how fast they move, 0 still) */
+extern float g_gfx_sun_haze, g_gfx_sun_haze_size, g_gfx_sun_haze_line, g_gfx_sun_haze_speed;
+/* ... and the heat shimmer: stripes through the disc's lower half and its edge swaying near the horizon ([graphics.effects]
+ * sun_shimmer, 0 none to 1) */
+extern float g_gfx_sun_shimmer;
 /* [graphics.effects] night, 0 to 1 (0 off): how dark the Vana'diel night makes the world's light (d3d8.c night_light), any
  * renderer (gfx_fx_set, gfx_dispatch.c); night_bright, 0 to 3 (0 off), how much brighter instead (the moon's light raised) */
 extern float g_gfx_night, g_gfx_night_bright;

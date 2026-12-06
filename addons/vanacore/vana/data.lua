@@ -2375,6 +2375,15 @@ TIPS.rows = {
         .. 'The higher, the stronger the tint. It works through the Colour grade, so that must be on too.',
     ['graphics.effects.moon_size'] = 'How big the moon is in the sky.',
     ['graphics.effects.moon_brightness'] = 'How bright the moon is in the sky.',
+    ['graphics.effects.sun_disc'] = 'How bright the sun\'s disc is. Above 1 its middle burns out to white.',
+    ['graphics.effects.sun_disc_size'] = 'How big the sun\'s disc is. 1 is 4 degrees across the sky, 8 times the real sun.',
+    ['graphics.effects.sun_disc_fade'] = 'How much of the disc its edge fades over. 0 is a sharp edge, 1 fades from the middle out.',
+    ['graphics.effects.sun_glow'] = 'How much of the game\'s own soft sun glow is left round the disc. 0 leaves the disc alone on the sky, with a clean edge.',
+    ['graphics.effects.sun_haze'] = 'A soft haze of light round the sun, drifting slowly. Stronger and wider along the horizon as the sun sets or rises. 0 turns it off.',
+    ['graphics.effects.sun_haze_size'] = 'How far the haze reaches, as many times the radius of the sun disc.',
+    ['graphics.effects.sun_haze_line'] = 'A band of light along the horizon through the sun, there only as it sets or rises. 0 turns it off.',
+    ['graphics.effects.sun_haze_speed'] = 'How fast the haze and the horizon line drift. 0 holds them still.',
+    ['graphics.effects.sun_shimmer'] = 'Stripes of sky through the lower half of the sun and a sway at its edge, like heat over the ground, as it sets or rises. They move with Haze motion. 0 turns it off.',
     -- Texture filtering
     ['graphics.effects.filter'] = 'Smooths textures in the distance so they shimmer less.',
     ['graphics.effects.aniso'] = 'How the world\'s textures are filtered, over what the game asks for. Anisotropic keeps them sharp at a slant, such as the ground far ahead.',
@@ -3303,6 +3312,8 @@ TIPS.panels = {
     ['Indoor brightness'] = 'Brightens Mog Houses, caves, dungeons and other zones with no sun in the sky. Outdoor zones are left as they are.',
     ['Player light'] = 'A light over your character. At night it lights the ground round you, whatever Night is set to. '
         .. 'By day the world round you darkens a little instead, so the pool still shows.',
+    ['Sun disc'] = 'Draws the sun as a disc in the sky. The game\'s own sun is only a soft glow. '
+        .. 'Clouds pass in front of it, and it sets with the sun.',
     ['Temperature'] = 'Tints the picture warmer by day and cooler at night, outdoors. It works through the Colour grade, so that must be on too.',
     ['Moon'] = 'The moon in the sky.',
     ['Texture Filtering'] = 'How sharp textures stay in the distance and at a slant.',
@@ -4725,6 +4736,18 @@ local TABS = {
                 subheader('Moon'),
                 slider('Size', FX, 'moon_size', 1, 0.25, 4, 0.05),
                 slider('Brightness', FX, 'moon_brightness', 1, 0, 2, 0.05),
+                -- the sun's disc (gfx/d3d8_sundisc.h): the game's sun is a glow with nothing in it, and this is a round of light
+                -- drawn straight after it, in its place, under the game's clouds. Brightness is its switch's key too (0 off)
+                effect_sub('Sun disc', 'sun_disc', 0, 1),
+                slider('Brightness', FX, 'sun_disc', 1, 0, 2, 0.05),
+                slider('Size', FX, 'sun_disc_size', 1, 0.1, 8, 0.05),
+                slider('Edge fade', FX, 'sun_disc_fade', 0.1, 0, 1, 0.05),
+                slider('Glow', FX, 'sun_glow', 1, 0, 1, 0.05),
+                slider('Haze', FX, 'sun_haze', 0.6, 0, 2, 0.05),
+                slider('Haze size', FX, 'sun_haze_size', 5, 1.5, 12, 0.1),
+                slider('Horizon line', FX, 'sun_haze_line', 0.6, 0, 2, 0.05),
+                slider('Haze motion', FX, 'sun_haze_speed', 1, 0, 3, 0.05),
+                slider('Heat shimmer', FX, 'sun_shimmer', 0.6, 0, 1, 0.05),
                 effect('Ambient Occlusion', 'ao', 1.0),
                 -- Strength and Character Strength 1 to 10, as 0.2 to 2.0 in vanacore.ini (shown = kept * 5); both default to 5 (1.0)
                 trimmed(shown_as(slider('Strength', FX, 'ao', 5, 1, 10, 1, '%d'), 5)),
@@ -7712,6 +7735,7 @@ local layers = {
         { 'Bright night', FX, 'night_bright' },
         { 'Indoor lighting', FX, 'indoor_lighting' },
         { 'Player light', FX, 'player_light' },
+        { 'Sun disc', FX, 'sun_disc' },
         { 'Temperature', FX, 'day_night_warmth', value = { off = 0, on = 1 } },
         -- a slider, not a switch: off is the game's 1x, the level it had kept ([vana] layers.value.<id>) for on
         { 'Character light', 'graphics', 'characters.brightness', value = { off = 1, on = 1.5 } },

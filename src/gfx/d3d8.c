@@ -2923,6 +2923,8 @@ static int pack_streams(GfxDraw* d, uint32_t first, uint32_t count)
  * round till then, and these settings were the sun's). Taken here by that distance: not an effect (camera_effect's 500). Its
  * models are centred on their world matrix's translation, so scaling the matrix's axes grows them where they stand; the
  * brightness goes into the texture factor the sky's blending reads. */
+static void sundisc_glow(GfxDraw* d, const State* s); /* d3d8_sundisc.h: [graphics.effects] sun_glow */
+
 static void moon_adjust(GfxDraw* d, const State* s)
 {
     if (g_gfx_moon_size == 1.0f && g_gfx_moon_bright == 1.0f)
@@ -3287,6 +3289,7 @@ static int build_draw(GfxDraw* d)
         d->zbias += fwd->fwd;
     /* (the zone's decals are also drawn nearer the camera: decal_pull, once the draw's vertices are known) */
     moon_adjust(d, s);
+    sundisc_glow(d, s);
     return 1;
 }
 
@@ -5955,6 +5958,7 @@ static void window_look(GfxDraw* d, int window_scaled, int window_tinted)
 
 #include "d3d8_chatfont.h" /* chatfont_keep, _cover, _laid: [client] chat.font's glyphs, at the screen's own pixels */
 #include "d3d8_kerb.h"     /* kerb_after: VanaCore's kerbs where the paving changes, drawn after the frame's first relief paving */
+#include "d3d8_sundisc.h"  /* sundisc_after: [graphics.effects] sun_disc, a disc drawn after the game's sun glow */
 
 /* d3d8_drop_draws: how deep in windows drawn into nothing (gamewin.cpp) the game is */
 static int g_drop_draws;
@@ -6153,6 +6157,7 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     chatfont_laid(d);
     tips_gradient(d, prim, n, up_data, up_stride); /* [client] tips.rarity.gradient: over an item's details' background */
     kerb_after(d); /* last: it draws again, through g_draw */
+    sundisc_after(d); /* ... as this does, after the game's sun: by then d is whatever was drawn last (d3d8_sundisc.h) */
 }
 
 /* --- resources: IDirect3DResource8, textures, buffers, surfaces ------------------------------------------ */

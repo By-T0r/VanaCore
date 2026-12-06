@@ -415,6 +415,8 @@ unsigned gfx_waiting(void) { return g_backend->waiting(); }
 int gfx_wait_progress(unsigned bit, unsigned* done, unsigned* total) { return g_backend->wait_progress(bit, done, total); }
 int gfx_wait_step(unsigned bit, char* words, int size) { return g_backend->wait_step(bit, words, size); }
 float g_gfx_moon_size = 1.0f, g_gfx_moon_bright = 1.0f;
+float g_gfx_sun_disc = 0.0f, g_gfx_sun_disc_size = 1.0f, g_gfx_sun_disc_fade = 0.1f, g_gfx_sun_glow = 1.0f;
+float g_gfx_sun_haze = 0.6f, g_gfx_sun_haze_size = 5.0f, g_gfx_sun_haze_line = 0.6f, g_gfx_sun_haze_speed = 1.0f, g_gfx_sun_shimmer = 0.6f;
 float g_gfx_night = 0.0f, g_gfx_night_bright = 0.0f;
 float g_gfx_indoor_bright = 0.0f, g_gfx_indoor_dark = 0.0f, g_gfx_ambient_force = 0.0f, g_gfx_night_bright_ambient = 0.0f;
 float g_gfx_day_bright = 0.0f;
@@ -496,6 +498,24 @@ void gfx_fx_set(const char* key, float v)
         g_gfx_moon_size = v == v ? v : 1.0f;
     else if (!strcmp(key, "moon_brightness"))
         g_gfx_moon_bright = v == v ? v : 1.0f;
+    else if (!strcmp(key, "sun_disc")) /* the sun's disc (d3d8_sundisc.h): its brightness, 0 off */
+        g_gfx_sun_disc = v == v ? fminf(fmaxf(v, 0.0f), 2.0f) : 0.0f;
+    else if (!strcmp(key, "sun_disc_size"))
+        g_gfx_sun_disc_size = v == v ? fminf(fmaxf(v, 0.1f), 8.0f) : 1.0f;
+    else if (!strcmp(key, "sun_disc_fade"))
+        g_gfx_sun_disc_fade = v == v ? fminf(fmaxf(v, 0.0f), 1.0f) : 0.1f;
+    else if (!strcmp(key, "sun_glow")) /* ... and the game's glow under it */
+        g_gfx_sun_glow = v == v ? fminf(fmaxf(v, 0.0f), 1.0f) : 1.0f;
+    else if (!strcmp(key, "sun_haze")) /* ... and its haze, its line along the horizon, how fast they move */
+        g_gfx_sun_haze = v == v ? fminf(fmaxf(v, 0.0f), 2.0f) : 0.6f;
+    else if (!strcmp(key, "sun_haze_size"))
+        g_gfx_sun_haze_size = v == v ? fminf(fmaxf(v, 1.5f), 12.0f) : 5.0f;
+    else if (!strcmp(key, "sun_haze_line"))
+        g_gfx_sun_haze_line = v == v ? fminf(fmaxf(v, 0.0f), 2.0f) : 0.6f;
+    else if (!strcmp(key, "sun_haze_speed"))
+        g_gfx_sun_haze_speed = v == v ? fminf(fmaxf(v, 0.0f), 3.0f) : 1.0f;
+    else if (!strcmp(key, "sun_shimmer")) /* ... and the heat shimmer through the disc */
+        g_gfx_sun_shimmer = v == v ? fminf(fmaxf(v, 0.0f), 1.0f) : 0.6f;
     else if (!strcmp(key, "night"))
         g_gfx_night = v == v ? fminf(fmaxf(v, 0.0f), 2.0f) : 0.0f;
     else if (!strcmp(key, "night_bright"))

@@ -3060,9 +3060,150 @@ local function put(found, key, value)
     end
 end
 
+-- A text Windower draws in a font under VanaCore's smallest (6 pixels) or with a negative background border (its
+-- background smaller than its text), made only of spaces, line breaks and full blocks (U+2588): Bars' bars (500 spaces
+-- of a 1 point Consolas, 7 empty lines above them, the border -5) and its HP and TP marks (full blocks in 2 points).
+-- VanaCore's text can't be that small or have that border, so it's drawn as Windower draws it: the background a
+-- rectangle the size of the text in that font less the border, each run of full blocks a rectangle of the text's colour.
+-- Drawn as text at 6 pixels, a bar was more than four times too wide and tall (a green band across the screen).
+local full_block = '\226\150\136'
+
+local function drawn_as_shapes(want)
+    if want.points * 4 / 3 >= 6 and want.padding >= 0 then
+        return false
+    end
+    return want.text:gsub(full_block, ''):find('^[ \r\n]*$') ~= nil
+end
+
+-- A space's width and a line's height in `font`, each per pixel of its size: measured once, at 64 pixels.
+local cells = {}
+local function cell_size(font)
+    local found = cells[font]
+    if found == nil then
+        local probe = vana.ui.text({ text = '||', font = font, size = 64, padding = 0, visible = false })
+        local narrow = probe.width
+        probe.text = '|' .. (' '):rep(64) .. '|'
+        local advance = (probe.width - narrow) / 64
+        probe.text = ('x\n'):rep(7) .. 'x'
+        local line = probe.height / 8
+        probe:destroy()
+        found = { advance / 64, line / 64 }
+        cells[font] = found
+    end
+    return found[1], found[2]
+end
+
+-- Properties written to a VanaCore box only when they differ from what it has.
+local function apply(target, applied, properties)
+    for key, value in pairs(properties) do
+        if applied[key] ~= value then
+            applied[key] = value
+            target[key] = value
+        end
+    end
+end
+
+local function hide_shapes(found)
+    apply(found.rect, found.rect_applied, { visible = false })
+    for _, block in ipairs(found.blocks) do
+        apply(block.box, block.applied, { visible = false })
+    end
+    found.extents = nil
+end
+
+local function draw_shapes(found)
+    local want = found.want
+    local advance, line = cell_size(want.font)
+    local pixels = want.points * 4 / 3
+    -- lines a whole number of pixels high, as Windower's are: Bars' 8 lines of 1 point less a border of 5 then fill its
+    -- background (1 line of 10 points less 4) with a pixel to spare round it
+    advance, line = advance * pixels, math.max(1, math.ceil(line * pixels - 0.001))
+    local rows, columns = {}, 0
+    for row in (want.text .. '\n'):gmatch('([^\n]*)\n') do
+        row = row:gsub('\r', ''):gsub(full_block, '#')
+        rows[#rows + 1] = row
+        columns = math.max(columns, #row)
+    end
+    local pad = want.padding
+    local width = math.max(0, math.floor(columns * advance + 2 * pad + 0.5))
+    local height = math.max(0, math.floor(#rows * line + 2 * pad + 0.5))
+    found.extents = { width, height }
+    apply(found.rect, found.rect_applied, {
+        x = want.x, y = want.y, width = width, height = height, color = want.background,
+        visible = want.visible and want.background >= 0x1000000,
+    })
+    -- the blocks, from where the text starts (the border in from the background's corner)
+    local used = 0
+    for index, row in ipairs(rows) do
+        local top = math.floor(want.y + pad + (index - 1) * line + 0.5)
+        local bottom = math.floor(want.y + pad + index * line + 0.5)
+        local at = 1
+        while true do
+            local from, to = row:find('#+', at)
+            if from == nil then
+                break
+            end
+            at = to + 1
+            used = used + 1
+            local block = found.blocks[used]
+            if block == nil then
+                block = { box = vana.ui.rect({ visible = false, layer = 1 }), applied = {} }
+                found.blocks[used] = block
+            end
+            local left = math.floor(want.x + pad + (from - 1) * advance + 0.5)
+            local right = math.floor(want.x + pad + to * advance + 0.5)
+            apply(block.box, block.applied, {
+                x = left, y = top, width = math.max(1, right - left), height = math.max(1, bottom - top),
+                color = want.color, visible = want.visible,
+            })
+        end
+    end
+    for index = used + 1, #found.blocks do
+        local block = found.blocks[index]
+        apply(block.box, block.applied, { visible = false })
+    end
+end
+
+-- The text object drawn as it now is: as a VanaCore text box, or as shapes (above).
+local function show(found)
+    local want = found.want
+    if drawn_as_shapes(want) then
+        put(found, 'visible', false)
+        draw_shapes(found)
+        return
+    end
+    if found.extents ~= nil then
+        hide_shapes(found)
+    end
+    put(found, 'text', want.text)
+    put(found, 'x', want.x)
+    put(found, 'y', want.y)
+    put(found, 'font', want.font)
+    put(found, 'size', points(want.points))
+    put(found, 'padding', math.max(0, math.floor(want.padding)))
+    put(found, 'color', want.color)
+    put(found, 'background', want.background)
+    put(found, 'visible', want.visible)
+end
+
+local function change(found, key, value)
+    if found.want[key] ~= value then
+        found.want[key] = value
+        show(found)
+    end
+end
+
+local function destroy_text(found)
+    found.box:destroy()
+    found.rect:destroy()
+    for _, block in ipairs(found.blocks) do
+        block.box:destroy()
+    end
+end
+
 function windower.text.create(name)
     if boxes[name] ~= nil then
-        boxes[name].box:destroy()
+        destroy_text(boxes[name])
     end
     local initial = {
         text = '', x = 0, y = 0, font = 'Arial', size = points(12), color = 0xFFFFFFFF, background = argb(255, 0, 0, 0),
@@ -3075,9 +3216,17 @@ function windower.text.create(name)
             text = '', x = 0, y = 0, font = 'Arial', size = points(12), color = 0xFFFFFFFF, background = 0,
             padding = 0, color_codes = true, visible = false, layer = 1,
         }),
+        -- its background when drawn as shapes: made with it, so drawn in its place among the others
+        rect = vana.ui.rect({ visible = false, layer = 1 }),
+        rect_applied = {},
+        blocks = {},
         background = argb(255, 0, 0, 0),
         background_visible = true,
         shadow = initial,
+        want = {
+            text = '', x = 0, y = 0, font = 'Arial', points = 12, padding = 0, color = 0xFFFFFFFF,
+            background = argb(255, 0, 0, 0), visible = false,
+        },
     }
     created.box.background = created.background
     boxes[name] = created
@@ -3086,49 +3235,56 @@ end
 function windower.text.delete(name)
     local found = boxes[name]
     if found ~= nil then
-        found.box:destroy()
+        destroy_text(found)
         boxes[name] = nil
     end
 end
 
 function windower.text.set_text(name, text)
-    put(box(name), 'text', tostring(text or ''))
+    change(box(name), 'text', tostring(text or ''))
 end
 
 function windower.text.set_location(name, x, y)
     local found = box(name)
-    put(found, 'x', math.floor(tonumber(x) or 0))
-    put(found, 'y', math.floor(tonumber(y) or 0))
+    x, y = math.floor(tonumber(x) or 0), math.floor(tonumber(y) or 0)
+    if found.want.x ~= x or found.want.y ~= y then
+        found.want.x, found.want.y = x, y
+        show(found)
+    end
 end
 
 function windower.text.get_location(name)
-    local b = box(name).box
-    return b.x, b.y
+    local want = box(name).want
+    return want.x, want.y
 end
 
 function windower.text.get_extents(name)
-    local b = box(name).box
+    local found = box(name)
+    if found.extents ~= nil then
+        return found.extents[1], found.extents[2]
+    end
+    local b = found.box
     return b.width, b.height
 end
 
 function windower.text.set_visibility(name, visible)
-    put(box(name), 'visible', visible and true or false)
+    change(box(name), 'visible', visible and true or false)
 end
 
 function windower.text.set_font(name, font)
-    put(box(name), 'font', tostring(font))
+    change(box(name), 'font', tostring(font))
 end
 
 function windower.text.set_font_size(name, size)
-    put(box(name), 'size', points(size))
+    change(box(name), 'points', tonumber(size) or 12)
 end
 
 function windower.text.set_color(name, alpha, red, green, blue)
-    put(box(name), 'color', argb(alpha, red, green, blue))
+    change(box(name), 'color', argb(alpha, red, green, blue))
 end
 
 local function update_background(found)
-    put(found, 'background', found.background_visible and found.background or 0)
+    change(found, 'background', found.background_visible and found.background or 0)
 end
 
 function windower.text.set_bg_color(name, alpha, red, green, blue)
@@ -3143,8 +3299,9 @@ function windower.text.set_bg_visibility(name, visible)
     update_background(found)
 end
 
+-- Below 0 the background is that much smaller than the text on each side (drawn as shapes, above: Bars' bars).
 function windower.text.set_bg_border_size(name, size)
-    put(box(name), 'padding', math.max(0, math.floor(tonumber(size) or 0)))
+    change(box(name), 'padding', tonumber(size) or 0)
 end
 
 function windower.text.set_bold(name, bold)

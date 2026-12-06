@@ -2472,6 +2472,7 @@ void install()
     g_selector_mouse = pick != 0 ? pick + 8 : 0;
     if (g_selector_draw == 0 || g_selector_mouse == 0)
         log::write(L"Chat: FFXI's log line selector wasn't found in FFXiMain.dll: with [client] chat.lineheight it steps 16 pixels");
+    find_hold_sites(game);
 
     // the chat's layout (mov eax,[UI right/bottom]; push esi; push edi; mov edi,[UI left/top] ... its width at +0x32; the
     // resize call at +0x5a), and Config log settings' calls of it, after `mov ecx,[log 1]` and `mov ecx,[log 2]`

@@ -1,5 +1,6 @@
 // chat.cpp's, inside its namespace after the chat log file's globals: [client] chat.lineheight, the chat window's row
-// spacing (the draw's four immediates, the collapsed window's height, the expanded window's rows) and apply_line_height.
+// spacing (the draw's four immediates, the collapsed window's height, the expanded window's rows, the hold window's) and
+// apply_line_height.
 
 // [client] chat.lineheight: the chat window's row spacing, 16 pixels in the game (FFXiMain's chat draw, 0x10160da0,
 // steps each row by an immediate 0x10: `add edi,-10h`, `sub edi,10h`, `add eax,-10h`, `sub edx,10h`). The four
@@ -89,6 +90,55 @@ void apply_selector(int height)
     }
 }
 
+// The hold window (Config > Chat Filters, a channel on "Hold": the windows "spoolmsg" and "splmsg2", laid on each log's
+// top, up to 4 held lines) has 16 pixel rows of its own: its draw (0x101384F0) puts the last row 18 over the bottom
+// (`lea edx,[eax+ecx-12h]`) and steps up by 16 (`sub esi,10h`), and its sizing (0x10138670) makes it rows * 16 + 4 tall
+// (`shl cx,4`, `shl eax,4`). With another spacing its rows stayed 16 apart in a window as short: True Font's lines, the
+// log's size, lay over each other and the top one was cut (reported 2026-12-06). The four take the spacing: L + 2, L,
+// `imul cx,cx,L`, `imul eax,eax,L` (the same sizes), all four or none.
+struct HoldSite {
+    const char* pattern;
+    int offset; // of the bytes patched, from the pattern's start
+    int size;
+    std::uint8_t game[4];
+    std::uintptr_t at = 0;
+};
+HoldSite g_hold_sites[4] = {
+    {"0F BF 46 6C 0F BF 4E 36 0F BF 3B 8D 54 08 EE", 14, 1, {0xEE}},
+    {"83 C4 58 83 EE 10 83 C7 04 45", 5, 1, {0x10}},
+    {"66 8B 47 1C 66 C1 E1 04 83 C1 04 51", 4, 4, {0x66, 0xC1, 0xE1, 0x04}},
+    {"0F BF C0 8B 52 04 C1 E0 04 03 C1 3B D0", 6, 3, {0xC1, 0xE0, 0x04}},
+};
+bool g_hold_found = false;
+
+void find_hold_sites(HMODULE game)
+{
+    g_hold_found = true;
+    for (HoldSite& site : g_hold_sites) {
+        site.at = scan::find(game, site.pattern);
+        g_hold_found = g_hold_found && site.at != 0;
+    }
+    if (!g_hold_found)
+        log::write(L"Chat: FFXI's hold window rows weren't found in FFXiMain.dll: held lines keep 16 pixel rows with [client] chat.lineheight");
+}
+
+void apply_hold(int height)
+{
+    if (!g_hold_found)
+        return;
+    const auto rows = static_cast<std::uint8_t>(height);
+    const std::uint8_t spaced[4][4] = {
+        {static_cast<std::uint8_t>(-(height + 2))}, // lea edx,[eax+ecx-(height+2)]
+        {rows},                                     // sub esi,height
+        {0x66, 0x6B, 0xC9, rows},                   // imul cx,cx,height
+        {0x6B, 0xC0, rows},                         // imul eax,eax,height
+    };
+    for (int i = 0; i < 4; ++i) {
+        const HoldSite& site = g_hold_sites[i];
+        write_code(site.at + site.offset, height == kLineHeightDefault ? site.game : spaced[i], site.size);
+    }
+}
+
 void apply_line_height(int height)
 {
     if (!g_line_found || height == g_line_height)
@@ -119,5 +169,6 @@ void apply_line_height(int height)
         write_code(g_expand_site, height == kLineHeightDefault ? kExpandGame : call, 6);
     }
     apply_selector(height);
+    apply_hold(height);
     log::write(L"Chat: row spacing %d px ([client] chat.lineheight)", height);
 }

@@ -108,12 +108,19 @@ struct Pieces {
             box[count++] = b;
     }
 };
-// This frame's windows in the drawn pixels (`known`: its rectangle could be placed), the order they were drawn in
+// This frame's windows in the drawn pixels (`known`: its rectangle could be placed; `covers`: it hides what's under it), the
+// order they were drawn in
 struct Frame {
     Box boxes[kWindowsMost] = {};
     bool known[kWindowsMost] = {};
+    bool covers[kWindowsMost] = {};
     int windows = 0;
 };
+// A window under this (interface units, a text row is 16) in either direction shows nothing over what's under it: the hold
+// window (a Chat Filters channel on Hold, "spoolmsg") with no lines held is 5 high, laid on the chat log's top, and cut a
+// band out of its top row (reported 2026-12-06), as the chat log with none is 6, the status icons with none 5 (chat.cpp's
+// kMinRaised)
+constexpr int kMinCover = 16;
 // The items' True Font as built, and whether its letters are capitals
 struct Look {
     text::Style style;
@@ -343,7 +350,7 @@ Pieces visible(const Box& own, int index, bool alone, const Frame& frame)
         pieces.add({std::max(own.left, list.left), std::max(own.top, list.top), std::min(own.right, list.right),
                     std::min(own.bottom, list.bottom)});
     for (int w = index + 1; w < frame.windows && pieces.count > 0; ++w)
-        if (frame.known[w])
+        if (frame.known[w] && frame.covers[w])
             cut(pieces, frame.boxes[w]);
     return pieces;
 }
@@ -739,8 +746,11 @@ void draw(void* device, unsigned width, unsigned height)
     if ((count > 0 || equip || runs > 0) && GetTickCount() - g_when <= kStale) {
         Frame frame;
         frame.windows = windows;
-        for (int w = 0; w < windows; ++w)
+        for (int w = 0; w < windows; ++w) {
+            const short* r = g_windows[w].rect;
             frame.known[w] = to_box(g_windows[w].rect, width, height, frame.boxes[w]);
+            frame.covers[w] = r[2] - r[0] >= kMinCover && r[3] - r[1] >= kMinCover;
+        }
         g_sprites.begin(device);
         Looks looks;
         looks.ratio = layer_ratio(width, height);

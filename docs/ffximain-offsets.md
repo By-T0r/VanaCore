@@ -1032,6 +1032,10 @@ Not scanned, byte-compared once the table is read: `kDrawStart` = `56 8B F1 6A 0
 | `g_line_sites[2]` (`chat.cpp:346`) | `add eax,-10h` | `83 C0 F0 89 44 24 2C 8B 44 24 10 8D 4C 24 30 8D 54 24 34 51 8B 48 18 52` | `site+2` = `-height` |
 | `g_line_sites[3]` (`chat.cpp:347`) | `sub edx,10h` | `83 EA 10 3B C1 89 44 24 14 89 54 24 2C 0F 8C ?? ?? ?? ?? E8` | `site+2` = height |
 | height site (`chat.cpp:2558`) | the window sizing code (`sub edi,8 ... shl edi,4`) | `83 EF 08 8D 4C 24 28 C1 E7 04 66 2B 7E 26` | `site..+2` and `site+7..+9` rewritten (see above) |
+| `g_hold_sites[0]` (`chat_lineheight.h`) | the hold window's draw (Chat Filters "Hold", `spoolmsg`/`splmsg2`): last row's place, `lea edx,[eax+ecx-12h]` | `0F BF 46 6C 0F BF 4E 36 0F BF 3B 8D 54 08 EE` | `site+14` = `-(height+2)` |
+| `g_hold_sites[1]` | its row step, `sub esi,10h` | `83 C4 58 83 EE 10 83 C7 04 45` | `site+5` = height |
+| `g_hold_sites[2]` | its height, rows * 16 + 4 (`shl cx,4`) | `66 8B 47 1C 66 C1 E1 04 83 C1 04 51` | `site+4..+7` = `imul cx,cx,height` |
+| `g_hold_sites[3]` | the same height in its fit test (`shl eax,4`) | `0F BF C0 8B 52 04 C1 E0 04 03 C1 3B D0` | `site+6..+8` = `imul eax,eax,height` |
 
 **CatsEyeXI address:** chat draw 0x10160da0 (FFXiMain.dll+0x160DA0), sizing 0x10161490 (FFXiMain.dll+0x161490).
 **Retail:** no `??` except the jump sizes; all four sites must be found or the feature is off (log line). Fragile: `site+2`, `site+7` offsets; the height patch's bytes are written blind (no check of the original bytes).

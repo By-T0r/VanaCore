@@ -65,6 +65,7 @@
 #include "lua_entity.hpp"
 #include "lua_maxhp.hpp"
 #include "lua_sqlite.hpp"
+#include "luacore.hpp"
 #include "zoneload.hpp"
 #include "lua_gamewin.hpp"
 #include "lua_imgui.hpp"
@@ -3745,6 +3746,7 @@ void open(lua_State* L, Context& context)
             // (GearSwap copied in alone: require 'files')
             const std::string carried = context.install + "addons\\vanacore\\libs\\windower\\libs\\";
             path += ";" + carried + "?.lua;" + carried + "?\\init.lua";
+            luacore::ensure(); // the addon's own DLL finds Lua as Windower's LuaCore.dll (luacore.hpp)
         }
     }
     set_string(L, "path", path);

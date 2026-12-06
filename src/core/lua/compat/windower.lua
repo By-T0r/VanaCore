@@ -1158,9 +1158,13 @@ end
 
 -- get_mjob_data() / get_sjob_data(): what the game keeps for the job's own system. Blue magic's set spells (spells: their
 -- ids) come from the server's job packet, 0x044 (one for the main job, one for the sub: byte 0x05; BLU's 20 spells from
--- 0x08, each its id less 512), kept from the first ask on (the last one the game had seeds it). GearSwap casts a blue
--- spell only when it's in there (check_spell): without them every blue spell went to the game without precast. The
--- automaton and the monster's species aren't read yet: no name (GearSwap leaves the pet alone) and the species nil.
+-- 0x08, each its id less 512), kept from the first ask on (the last of each the game had seeds it: the pair comes main
+-- job first, so the last 0x044 alone is the sub job's, and the main job's spells were empty until a spell changed,
+-- reported 2026-12-06). GearSwap casts a blue spell only when it's in there (check_spell): without them every blue
+-- spell went to the game without precast. As Windower, spells has all 20 slots by slot, an empty one 512 (its 0 plus
+-- 512): addons take the key as the slot for remove_blue_magic_spell, and read it with ipairs and # (hasteinfo,
+-- Skillchains), so it can't be packed or have holes. The automaton and the monster's species aren't read yet: no name
+-- (GearSwap leaves the pet alone) and the species nil.
 local job_packets -- [true] the sub job's 0x044, [false] the main job's
 local function keep_job_packet(data)
     if data ~= nil and #data >= 0x1C then
@@ -1173,7 +1177,8 @@ end
 local function job_packet(sub)
     if job_packets == nil then
         job_packets = {}
-        keep_job_packet(vana.packets.last(true, 0x044))
+        keep_job_packet(vana.packets.last(true, 0x044, false))
+        keep_job_packet(vana.packets.last(true, 0x044, true))
         vana.events.on('packet_in', function (e)
             if e.id == 0x044 and not e.blocked then
                 keep_job_packet(e.data_modified or e.data)
@@ -1190,11 +1195,8 @@ local function job_data(sub)
     local job = player and (sub and player.sub_job_id or player.main_job_id)
     local data = job_packet(sub)
     if data ~= nil and job == 16 and data:byte(5) == 16 then
-        for at = 0x08, 0x1B do
-            local id = data:byte(at + 1)
-            if id ~= 0 then
-                result.spells[#result.spells + 1] = id + 512
-            end
+        for slot = 1, 20 do
+            result.spells[slot] = data:byte(0x08 + slot) + 512
         end
     elseif data ~= nil and job == 18 and data:byte(5) == 18 and #data >= 0x9C then
         -- The automaton, as Windower gives it: the head and frame (+0x08, +0x09) and the 12 attachments (from +0x0A,

@@ -3226,13 +3226,17 @@ int packets_inject(lua_State* L)
     return 0;
 }
 
-// vana.packets.last(incoming, id): the last packet of that id the game received (or sent) and when it came (seconds,
-// each later than the one before), nil if none yet
+// vana.packets.last(incoming, id[, sub]): the last packet of that id the game received (or sent) and when it came
+// (seconds, each later than the one before), nil if none yet. For the job data packet (0x044) received, which comes as
+// a pair, a third argument picks the main job's (false) or the sub job's (true).
 int packets_last(lua_State* L)
 {
     const bool incoming = lua_toboolean(L, 1) != 0;
+    const auto id = static_cast<std::uint16_t>(luaL_checkinteger(L, 2) & 0x1FF);
     double at = 0;
-    const std::string packet = packets::last(incoming, static_cast<std::uint16_t>(luaL_checkinteger(L, 2) & 0x1FF), &at);
+    const std::string packet = incoming && id == 0x044 && !lua_isnoneornil(L, 3)
+                                   ? packets::last_job_data(lua_toboolean(L, 3) != 0, &at)
+                                   : packets::last(incoming, id, &at);
     if (packet.empty()) {
         lua_pushnil(L);
         return 1;

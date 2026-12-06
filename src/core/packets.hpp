@@ -74,5 +74,8 @@ bool warping();
 // if none yet. Any thread.
 // `at`, if given, is when it came (seconds; later packets have later times).
 std::string last(bool incoming, std::uint16_t id, double* at = nullptr);
+// The last job data packet (0x044) the server sent for the main job (`sub` false) or the sub job: it sends them as a
+// pair, so last(true, 0x044) is only ever the second. Empty if none yet. Any thread.
+std::string last_job_data(bool sub, double* at = nullptr);
 
 } // namespace vanacore::packets

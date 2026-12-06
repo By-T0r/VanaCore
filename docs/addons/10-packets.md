@@ -92,6 +92,14 @@ later packet later. So the login's zone-in is always to hand, without listening 
 local zone_in = vana.packets.last(true, 0x00A)
 ```
 
+The job data packet (0x044: blue magic's set spells, the automaton) comes as a pair, the main job's and then the sub
+job's, so its last alone is always the sub job's. A third argument picks one:
+
+```lua
+local main = vana.packets.last(true, 0x044, false)   -- the main job's
+local sub = vana.packets.last(true, 0x044, true)     -- the sub job's
+```
+
 ## Sending a packet
 
 ```lua

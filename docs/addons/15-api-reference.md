@@ -287,7 +287,7 @@ frame, on the game's thread.
 | | |
 |---|---|
 | `vana.packets.inject(incoming, id, data)` | Into the next buffer |
-| `vana.packets.last(incoming, id) → data, at \| nil` | The last of that id |
+| `vana.packets.last(incoming, id[, sub]) → data, at \| nil` | The last of that id (`sub` picks 0x044's main or sub job one) |
 | `vana.packets.queue(id, length, align, p1, p2, fill) → bool` | The game's own outgoing queue; `fill(pointer)` |
 
 ## `vana.memory` ([Memory and FFI](11-memory-and-ffi.md))

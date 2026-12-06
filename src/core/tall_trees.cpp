@@ -193,16 +193,20 @@ bool make_copy(std::uint8_t* copy, std::uintptr_t chunk, std::uintptr_t place, c
     const float c = std::cos(p.turn), s = std::sin(p.turn);
     const float flip = (det3(M) < 0.0f) != (det3(F) < 0.0f) ? -1.0f : 1.0f;
     const float A[3][3] = {{flip * p.wide * c, 0.0f, -flip * p.wide * s}, {0.0f, p.tall, 0.0f}, {p.wide * s, 0.0f, p.wide * c}};
-    auto* N = reinterpret_cast<float*>(copy + kChunkMatrix);
+    // the copy's matrix, place and corners built here and copied in (the copy is bytes: no float pointer into it)
+    float N[16];
+    std::memcpy(N, copy + kChunkMatrix, sizeof(N));
     for (int i = 0; i < 3; ++i)
         for (int k = 0; k < 3; ++k)
             N[i * 4 + k] = A[i][0] * F[0 + k] + A[i][1] * F[4 + k] + A[i][2] * F[8 + k];
-    auto* at = reinterpret_cast<float*>(copy + kChunkAt);
+    float at[3];
     for (int k = 0; k < 3; ++k)
         N[12 + k] = F[12 + k] + p.dy * F[4 + k], at[k] = F[12 + k];
+    std::memcpy(copy + kChunkMatrix, N, sizeof(N));
+    std::memcpy(copy + kChunkAt, at, sizeof(at));
     // the corners: each back into the mesh's space, its y kept to the band, then out through the copy's matrix
     const auto* was = reinterpret_cast<const float*>(chunk + kChunkCorners);
-    auto* now = reinterpret_cast<float*>(copy + kChunkCorners);
+    float now[8 * 3];
     for (int n = 0; n < 8; ++n) {
         const float w[3] = {was[n * 3] - M[12], was[n * 3 + 1] - M[13], was[n * 3 + 2] - M[14]};
         float q[3];
@@ -213,6 +217,7 @@ bool make_copy(std::uint8_t* copy, std::uintptr_t chunk, std::uintptr_t place, c
         for (int k = 0; k < 3; ++k)
             now[n * 3 + k] = q[0] * N[k] + q[1] * N[4 + k] + q[2] * N[8 + k] + N[12 + k];
     }
+    std::memcpy(copy + kChunkCorners, now, sizeof(now));
     copy[kChunkLast] = 0; // drawn now, not held back
     return true;
 }
@@ -228,9 +233,9 @@ bool render_copy(RenderChunk render, std::uintptr_t renderer, std::uintptr_t lig
 }
 
 struct Drawer {
-    std::uintptr_t renderer, lights;
-    RenderChunk render;
-    int used;
+    std::uintptr_t renderer = 0, lights = 0;
+    RenderChunk render = nullptr;
+    int used = 0;
     void draw(std::uintptr_t chunk, std::uintptr_t place, const Place& p)
     {
         if (g_faulted || used >= kMaxCopies)

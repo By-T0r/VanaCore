@@ -293,11 +293,12 @@ void remember(bool incoming, const std::uint8_t* packet, size_t length)
 {
     if (length < 4 || length > kMaxPacket)
         return;
-    // The zone-out's byte 4 is its type: 2 a zone change (the new zone's server follows it), 1 the character leaving play
-    // (the title screen, /shutdown). Only a zone change is a gap to wait through; a logout is a logout at once, so the
-    // login status doesn't read "between zones" for two minutes at the title screen.
+    // The zone-out's byte 4 is its type (GP_GAME_LOGOUT_STATE): 2 a zone change (the new zone's server follows it), 3 into
+    // the Mog House (retail sends it; LandSandBoat sends 2 for that too), 1 the character leaving play (the title screen,
+    // /shutdown). Only a zone change is a gap to wait through; a logout is a logout at once, so the login status doesn't
+    // read "between zones" for two minutes at the title screen.
     if (incoming && (word(packet) & 0x1FF) == 0x00B) {
-        const bool zone_change = length <= 4 || packet[4] == 2;
+        const bool zone_change = length <= 4 || packet[4] == 2 || packet[4] == 3;
         g_zone_out_at = zone_change ? GetTickCount64() : 0;
         g_warp_at = 0;
     }

@@ -541,7 +541,9 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
     object after every primitive, and addons rely on it (TrustSupport makes a button's hover and
     disabled looks after its label).
   - `keyboard` (dik, pressed, flags, blocked) for each key's press and release; a handler returning
-    `true` keeps it from the game.
+    `true` keeps it from the game. `flags` are the modifiers held: 1 Shift, 2 Alt, 4 Ctrl. A key a
+    bind takes still comes, `blocked` true, as in Windower (Trust binds the arrows to `block` and
+    moves through its menus on them).
   - `action` (the table `windower.packets.parse_action` makes) for each incoming 0x028, and
     `action message` (actor_id, target_id, actor_index, target_index, message_id, param_1, param_2,
     param_3 = 0) for each 0x029. Both are raised from VanaCore's `packet_in`, after the addon's

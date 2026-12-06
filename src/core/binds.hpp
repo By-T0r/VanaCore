@@ -44,8 +44,9 @@ void set_block_during_input(bool block);
 //                                     wheelleft, wheelright). The command as typed: /ma "Cure" <t>, /addon load x,
 //                                     or Windower's console form (gs c toggle, input /ma ...).
 //   /bind                             lists the binds
-//   /unbind <key> | all               takes binds off
-bool command(std::string_view line);
+//   /unbind <key> [down|up] | all     takes binds off
+// `quiet` (an addon's, a script's or a bind's line): no "Bound ..." lines in the chat log, as keyboard.silentbinds; errors still show
+bool command(std::string_view line, bool quiet = false);
 
 // A key message from the game's window (WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP): true if a bind took it (its
 // command run on a press, or on a release for an up bind; the key kept from the game either way).

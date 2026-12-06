@@ -2061,7 +2061,7 @@ bool freecam_command(const std::string& command, const std::vector<std::string>&
 
 bool vanacore_command(std::string_view line)
 {
-    if (binds::command(line))
+    if (binds::command(line, g_command_injected)) // an addon's binds (Trust's arrows, on each menu) say nothing
         return true;
     const std::vector<std::string> parts = words(line);
     if (parts.empty() || !commands::on(parts[0])) // switched off in Client > Commands: the addons', plugins' and game's
@@ -3131,7 +3131,7 @@ bool on_mouse(int type, int x, int y, int game_x, int game_y, int delta, bool bl
     return taken;
 }
 
-bool on_key(WPARAM wparam, LPARAM lparam, bool blocked)
+bool on_key(WPARAM wparam, LPARAM lparam, bool blocked, bool windower_only)
 {
     const std::lock_guard lock(g_lock);
     if (g_depth != 0)
@@ -3144,7 +3144,8 @@ bool on_key(WPARAM wparam, LPARAM lparam, bool blocked)
     bool taken = false;
     for (size_t i = 0; i < g_addons.size(); ++i) {
         Addon& addon = *g_addons[i];
-        if (addon.unload_requested || !addon.key || (typing && addon.context.flavour != lua_api::Flavour::VanaCore))
+        if (addon.unload_requested || !addon.key || (typing && addon.context.flavour != lua_api::Flavour::VanaCore) ||
+            (windower_only && addon.context.flavour != lua_api::Flavour::Windower))
             continue;
         lua_State* L = addon.L;
         push_hook(addon, "raise");

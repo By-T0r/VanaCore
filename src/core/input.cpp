@@ -1395,6 +1395,7 @@ BOOL WINAPI peek_message(LPMSG message, HWND window, UINT first, UINT last, UINT
     // it's dispatched, so the window procedure's binds saw the line open and let it be. A key a bind takes is a WM_NULL
     // (no character from TranslateMessage either), and kept from the game's DirectInput keyboard until it's let go.
     if (key && binds::on_queued_key(what, message->wParam, message->lParam)) {
+        addons::on_key(message->wParam, message->lParam, true, true);
         if (what == WM_KEYDOWN || what == WM_SYSKEYDOWN)
             hide_key(static_cast<unsigned>((message->lParam >> 16 & 0x7F) | ((message->lParam & (1 << 24)) != 0 ? 0x80 : 0)));
         message->message = WM_NULL;

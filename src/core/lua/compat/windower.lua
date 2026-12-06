@@ -1750,6 +1750,23 @@ end
 
 -- 'keyboard' (dik, pressed, flags, blocked): each key's press and release, its DirectInput code; a handler returning
 -- true keeps it from the game. From VanaCore's 'key' event (the window message), listened for once an addon listens.
+-- The keyboard event's flags, the modifiers held as the key came: 1 Shift, 2 Alt, 4 Ctrl (Trust's Keyboard.Flags: Shift,
+-- Command, Control)
+local key_flags
+do
+    local ffi = require('ffi')
+    pcall(ffi.cdef, 'short __stdcall GetKeyState(int key);')
+    local held = function (vk)
+        return bit.band(ffi.C.GetKeyState(vk), 0x8000) ~= 0
+    end
+    key_flags = function ()
+        local ok, flags = pcall(function ()
+            return (held(0x10) and 1 or 0) + (held(0x12) and 2 or 0) + (held(0x11) and 4 or 0)
+        end)
+        return ok and flags or 0
+    end
+end
+
 local function hear_keyboard()
     vana.events.on('key', function (wparam, lparam, blocked)
         local list = handlers['keyboard']
@@ -1758,9 +1775,10 @@ local function hear_keyboard()
         end
         local dik = bit.band(bit.rshift(lparam, 16), 0x7F) + (bit.band(lparam, 0x1000000) ~= 0 and 0x80 or 0)
         local pressed = bit.band(lparam, 0x80000000) == 0
+        local flags = key_flags()
         local taken = false
         for _, handler in ipairs({ unpack(list) }) do
-            local finished, result = vana.tasks.spawn(handler.fn, dik, pressed, 0, blocked or taken)
+            local finished, result = vana.tasks.spawn(handler.fn, dik, pressed, flags, blocked or taken)
             if finished and result == true then
                 taken = true
             end
@@ -3469,7 +3487,10 @@ end
 -- addon defines or replaces itself isn't one; nor is a name behind another (user_windower.x, a.windower.x).
 do
     local KNOWN_NAMESPACES = { ffxi = true, text = true, prim = true, packets = true, chat = true, console = true, regex = true }
-    local lacking, listens = {}, {}
+    -- what the files call, and what they define, across all of them: Trust sets windower.trust in Trust.lua and calls it
+    -- from its libraries
+    local called, defined, listens = {}, {}, {}
+    local files = 0
 
     local function exists(path)
         local node = windower
@@ -3488,10 +3509,14 @@ do
         return true
     end
 
+    local function define(name)
+        defined[name] = true
+        defined[name:match('^([%a_][%w_]*)') or name] = true -- windower.trust.x = ...: windower.trust is the addon's
+    end
+
     local function scan(text)
-        local defined = {}
-        for name in text:gmatch('function%s+windower%.([%w_%.]+)') do defined[name] = true end
-        for name in text:gmatch('windower%.([%w_%.]+)%s*=[^=]') do defined[name] = true end
+        for name in text:gmatch('function%s+windower%.([%w_%.]+)') do define(name) end
+        for name in text:gmatch('windower%.([%w_%.]+)%s*=[^=]') do define(name) end
         local at = 1
         while true do
             local from, to, name = text:find('windower%.([%a_][%w_]*%.?[%a_]?[%w_]*)', at)
@@ -3509,8 +3534,8 @@ do
                 else
                     path = name:match('^([%a_][%w_]*)')
                 end
-                if path ~= nil and not defined[path] and not exists(path) then
-                    lacking[path] = true
+                if path ~= nil then
+                    called[path] = true
                 end
             end
         end
@@ -3521,7 +3546,8 @@ do
 
     local function walk(folder, depth)
         for _, file in ipairs(vana.fs.list(folder, '.+\\.lua', 'files') or {}) do
-            local handle = io.open(folder .. '\\' .. file, 'rb')
+            files = files + 1 -- (a bound on the load's reading: Trust has 726)
+            local handle = files <= 3000 and io.open(folder .. '\\' .. file, 'rb') or nil
             if handle ~= nil then
                 local text = handle:read('*a') or ''
                 handle:close()
@@ -3530,7 +3556,7 @@ do
                 end
             end
         end
-        if depth < 3 then
+        if depth < 8 then -- Trust's libraries are six folders deep
             for _, sub_folder in ipairs(vana.fs.list(folder, '', 'folders') or {}) do
                 walk(folder .. '\\' .. sub_folder, depth + 1)
             end
@@ -3540,9 +3566,11 @@ do
     local ok = pcall(walk, (windower.addon_path:gsub('[\\/]+$', '')), 1)
     if ok then
         local calls = {}
-        for path in pairs(lacking) do
-            -- the names it only mentions in passing (a field it sets on windower: _addon, addon_path) aren't calls
-            if not path:match('^_') and path ~= 'addon_path' and path ~= 'windower_path' then
+        for path in pairs(called) do
+            -- the names it only mentions in passing (a field it sets on windower: _addon, addon_path) aren't calls, nor
+            -- one VanaCore has or the addon defines in any of its files
+            if not path:match('^_') and path ~= 'addon_path' and path ~= 'windower_path' and not defined[path] and
+                not exists(path) then
                 calls[#calls + 1] = 'windower.' .. path
             end
         end

@@ -56,8 +56,9 @@ void on_frame();
 bool on_mouse(int type, int x, int y, int game_x, int game_y, int delta, bool blocked, const std::string* by_gui);
 
 // A key message (WM_KEYDOWN, WM_KEYUP and the SYS ones): each addon's 'key' event, (wparam, lparam,
-// blocked). True when one took it.
-bool on_key(WPARAM wparam, LPARAM lparam, bool blocked);
+// blocked). True when one took it. `windower_only`: a key a bind took (kept from the game), which Windower addons' 'key'
+// event still has, as blocked, as Windower's keyboard event does (Trust binds the arrows to "block", moving its menus on them)
+bool on_key(WPARAM wparam, LPARAM lparam, bool blocked, bool windower_only = false);
 
 // True while an addon listens for 'packet_in' or 'packet_out' (packets.cpp passes the game's packets
 // through them).

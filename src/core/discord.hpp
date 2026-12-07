@@ -10,9 +10,11 @@
 // at the character select. The Main logging back in takes it back.
 namespace vanacore::discord {
 
-// `ini` (vanacore.ini): [discord] enabled and name, read now, and again by reload whenever vanacore.ini changes. enabled
-// is on by default; 0 clears the activity and lets go of Discord. The application is CatsEyeXI's, fixed; for PlayOnline
-// as installed (client::retail) the activity is named "VanaCore - FFXI" in place of it.
+// `ini` (vanacore.ini): [discord] enabled, name, app and app.id, read now, and again by reload whenever vanacore.ini
+// changes. enabled is on by default; 0 clears the activity and lets go of Discord. app picks the Discord application the
+// profile shows as the game: vanacore (VanaCore's, with its logo, named "VanaCore - FFXI"), catseyexi (CatsEyeXI's) or
+// custom (app.id's); without it, VanaCore's for PlayOnline as installed (client::retail), else CatsEyeXI's. Another
+// application picked clears the activity and connects again as it.
 void install(const wchar_t* ini);
 void reload(const wchar_t* ini);
 

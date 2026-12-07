@@ -29,10 +29,12 @@ std::mutex g_name_lock;
 std::string g_server_name; // set_server_name's, under g_name_lock
 
 // vana.game.server() -> { name = the server's own name (nil until its lobby has sent the world list), host = the address
-// VanaCore was given for it (nil for PlayOnline as installed) }
+// VanaCore was given for it (nil for PlayOnline as installed), retail = true for PlayOnline as installed (retail()) }
 int lua_server(lua_State* L)
 {
-    lua_createtable(L, 0, 2);
+    lua_createtable(L, 0, 3);
+    lua_pushboolean(L, g_retail.load());
+    lua_setfield(L, -2, "retail");
     const std::string name = server_name();
     if (!name.empty()) {
         lua_pushlstring(L, name.data(), name.size());

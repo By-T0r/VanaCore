@@ -174,7 +174,7 @@ What a server's fork usually changes:
 |------|-------|
 | The default login server | `src/launcher/settings.hpp` (`kDefaultServer`), and `[server] server=` in `vanacore.example.ini` |
 | The server's name in messages ("try again from the CatsEyeXI launcher", the console's welcome) | `src/launcher/main.cpp` |
-| Discord Rich Presence: your own Discord application's ID and art | `src/core/discord.cpp` (`kAppId`, `kArtText`) |
+| Discord Rich Presence: your own Discord application's ID and art | `src/core/discord.cpp` (`kAppId`, `kArt`, `kArtText`; `kVanaCoreAppId` is VanaCore's own) |
 | Staff icons over GMs' names, by server address | `src/core/gmicons_staff.h` |
 | Your server's own DAT overlay folder, served before any other | `src/core/pivot.cpp` (`kServer`) |
 | The name and logo | `assets/`, `addons/vanacore/vana/logo.png`, `src/launcher/VanaCore.ico`. A fork may say it's based on VanaCore but must use its own name and logo ([LICENSING.md](LICENSING.md), term 4) |

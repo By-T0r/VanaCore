@@ -2088,6 +2088,43 @@ local function draw_control(page, sec, row, id, right, cy, enabled, alpha, label
         draw_range(row, id, right - S(M.SLIDER_W), cy, enabled, alpha, S(M.SLIDER_W), sec ~= nil and section_value_w(sec) or nil)
     elseif row.kind == 'colour' then
         left = draw_colour(row, id, right, cy, enabled, alpha)
+    elseif row.kind == 'text' then
+        -- a line typed in (Discord's Application ID; data.lua), a drop-down's width: written when the box is left or on
+        -- Enter (Escape puts back what was there), row.digits only its digits. While it isn't typed in it shows the setting
+        local width, h = S(M.SLIDER_W - M.RESET_W), S(24)
+        left = right - width
+        st.fields = st.fields or {}
+        local field = st.fields[id] or { text = { '' }, active = false }
+        st.fields[id] = field
+        if not field.active then
+            field.text[1] = tostring(M.read(row) or '')
+        end
+        local fade = (enabled and 1 or 0.4) * (alpha or 1)
+        M.fill(dl, left, cy - h / 2, width, h, P.well, S(5), nil, fade)
+        M.outline(dl, left, cy - h / 2, width, h, P.text2, S(5), nil, 1, 0.45 * fade)
+        imgui.SetCursorScreenPos({ left + S(2), cy - h / 2 + 1 })
+        imgui.SetNextItemWidth(width - S(4))
+        imgui.PushStyleColor(M.COL.FrameBg, M.rgba(P.well, 0))
+        imgui.PushStyleColor(M.COL.FrameBgHovered, M.rgba(P.well, 0))
+        imgui.PushStyleColor(M.COL.FrameBgActive, M.rgba(P.well, 0))
+        imgui.PushStyleVar(M.VAR.FramePadding, { S(8), math.max(0, (h - 2 - S(BODY - 0.5)) / 2) })
+        imgui.PushStyleVar(M.VAR.FrameBorderSize, 0)
+        M.push(fonts.text, BODY - 0.5)
+        imgui.BeginDisabled(not enabled)
+        -- 1: CharsDecimal (ImGui 1.92's), for a row of digits
+        imgui.InputTextWithHint('##' .. id .. '.text', row.placeholder or '', field.text, 64, row.digits and 1 or 0)
+        local active, left_box = imgui.IsItemActive(), imgui.IsItemDeactivatedAfterEdit()
+        imgui.EndDisabled()
+        M.pop()
+        imgui.PopStyleVar(2)
+        imgui.PopStyleColor(3)
+        field.active = active
+        if left_box then
+            local typed = row.digits and field.text[1]:gsub('%D', '') or field.text[1]
+            if typed ~= tostring(M.read(row) or '') then
+                changed(row, typed, true)
+            end
+        end
     end
     if left ~= nil then
         M.row_reset(row, id, left - S(M.RESET_W), cy, enabled, alpha)

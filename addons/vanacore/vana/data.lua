@@ -2095,6 +2095,8 @@ TIPS.rows = {
     ['addons.plugins.silent'] = 'No "Loaded:" line in the chat log as a plugin loads or unloads. Errors still show.',
     ['discord.enabled'] = 'Shows your character, jobs and zone on your Discord profile. Needs the Discord app running.',
     ['discord.name'] = 'Puts your character\'s name in the Discord status. Off: the jobs and the zone only.',
+    ['discord.app'] = 'The game your Discord profile shows you playing, with its logo. Custom: your own Discord application.',
+    ['discord.app.id'] = 'Your Discord application\'s ID (General Information in the Discord Developer Portal). Its art named "logo" is shown.',
     -- Client: Developer
     ['logging.enabled'] = 'Writes VanaCore\'s log file. Useful when reporting a bug.',
     ['logging.crashdumps'] = 'What a crash leaves behind for debugging.\n'
@@ -4226,6 +4228,19 @@ local TABS = {
                     toggle('Discord status', 'discord', 'enabled', true)),
                 (function (row) row.lock_if = function () return (tonumber(vana.config.get('discord', 'enabled') or '') or 1) == 0 end return row end)(
                     toggle('Show character name', 'discord', 'name', true)),
+                -- the application the profile shows as the game; its default VanaCore's for PlayOnline as installed, else
+                -- CatsEyeXI's (src/core/discord.cpp's application()). Custom: the ID typed in the row under it
+                (function (row)
+                    row.dropdown = true
+                    row.lock_if = function () return (tonumber(vana.config.get('discord', 'enabled') or '') or 1) == 0 end
+                    return row
+                end)(choice('Discord app', 'discord', 'app',
+                            vana.game ~= nil and vana.game.server ~= nil and (vana.game.server() or {}).retail and 'vanacore' or 'catseyexi',
+                            { { 'vanacore', 'VanaCore' }, { 'catseyexi', 'CatsEyeXI' }, { 'custom', 'Custom' } })),
+                { kind = 'text', label = 'Application ID', section = 'discord', key = 'app.id', default = '', digits = true,
+                  placeholder = 'Application ID', sub = true,
+                  show_if = function () return (vana.config.get('discord', 'app') or ''):lower() == 'custom' end,
+                  lock_if = function () return (tonumber(vana.config.get('discord', 'enabled') or '') or 1) == 0 end },
                 subheader('Compatibility'),
                 choice('Keyboard hook thread (Linux / Proton)', 'input', 'keyboard.hookthread', 'auto', { { 'auto', 'Auto' }, { '1', 'Own thread' }, { '0', "Game's thread" } }, true),
                 choice('DEP at start (Mac / CrossOver)', 'client', 'dep', 'auto', { { 'auto', 'Auto' }, { '1', 'On' }, { '0', 'Off' } }, true),
@@ -7452,6 +7467,9 @@ local function read(row)
     elseif row.kind == 'colour' then
         local hex = text:gsub('%s', ''):gsub('^#', ''):upper()
         return hex:match('^%x%x%x%x%x%x$') and '#' .. hex or row.default
+    end
+    if row.kind == 'text' then -- a line typed in (vana.lua's draw_control), as it's kept
+        return text
     end
     if row.nearest then -- numbers as buttons (M.nearest): a value between them lights the nearest
         local number, best, gap = tonumber(text), nil, math.huge

@@ -272,12 +272,18 @@ void Home::draw_head()
             const std::wstring version = L"v" + vanacore_, dash = L"  -  ";
             canvas_.text(version, ui::Font::Small, bx, sy, ui::rgb(kVersionColour));
             bx += canvas_.text_width(version, ui::Font::Small);
-            if (up_to_date()) {
-                const std::wstring pill = L"UP TO DATE";
+            if (up_to_date()) { // (a version picked in Settings, not the newest: VERSION PICKED, in the version's yellow)
+                bool picked;
+                {
+                    std::lock_guard<std::mutex> lock(update_->mutex);
+                    picked = update_->picked;
+                }
+                const std::wstring pill = picked ? L"VERSION PICKED" : L"UP TO DATE";
+                const std::uint32_t tone = picked ? kVersionColour : ui::pal::teal;
                 const float pw = canvas_.text_width(pill, ui::Font::Label) + 16, ph = 18, px = bx + 8;
-                canvas_.fill(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(ui::pal::teal, 0.18f));
-                canvas_.outline(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(ui::pal::teal, 0.6f));
-                canvas_.text_centred(pill, ui::Font::Label, px + pw / 2, sy, ui::rgb(ui::pal::teal));
+                canvas_.fill(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(tone, 0.18f));
+                canvas_.outline(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(tone, 0.6f));
+                canvas_.text_centred(pill, ui::Font::Label, px + pw / 2, sy, ui::rgb(tone));
                 bx = px + pw - 4;
             }
             canvas_.text(dash, ui::Font::Small, bx, sy, ui::rgb(ui::pal::dim));

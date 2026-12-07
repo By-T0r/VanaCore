@@ -33,6 +33,8 @@ class Http;
 std::wstring product_version(const std::wstring& path);
 // `dir`'s VanaCore in use: its VanaCore.exe running, or VanaCore.Core.dll in a game (home_update.cpp)
 bool vanacore_in_use(const std::wstring& dir);
+// Version `a` ("0.9.40", a leading v allowed) newer than `b`; false when either isn't one (home_update.cpp)
+bool version_newer(const std::wstring& a, const std::wstring& b);
 
 class Home {
 public:
@@ -100,8 +102,9 @@ private:
         kAddonRow = 9000,   // the Addons tab's switches: + the addon
         kDropItem = 100000, // the open drop-down's list: + the choice (above them all: the font list has hundreds)
     };
-    // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's, then the server form's
-    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kLoginVersion, kDrops };
+    // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's, then the server form's, then the Settings
+    // tab's VanaCore version
+    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kLoginVersion, kVanaCoreVersion, kDrops };
     // A drop-down's choice: what's written, what's shown; sep: a line between groups
     struct Choice {
         std::wstring value, label;
@@ -166,6 +169,7 @@ private:
         std::mutex mutex;
         Stage stage = kNotAsked;
         std::vector<Release> releases;
+        std::vector<std::wstring> versions; // every published VanaCore with its VanaCoreInstaller.exe, newest first ("0.9.40")
     };
     // Something wrong, on the Errors tab: a line, more about it, and what fixes it (a hit, kNone: nothing to press)
     struct Error {
@@ -247,6 +251,7 @@ private:
         std::atomic<float> progress{0};
         bool fresh = false;   // no VanaCore beside the app: installing it, not updating it
         bool applied = false; // (kDone: the head's version read again)
+        bool picked = false;  // a version picked ([app] vanacore.version), not the newest: kCurrent is that one's there
     };
     // home_bundled.cpp: the bundled addons (bundled.h), checked after VanaCore on the same thread
     struct Bundled {
@@ -261,8 +266,13 @@ private:
         std::atomic<bool> busy{false};
     };
     void check_update();
-    void start_updates(bool vanacore);
-    static void update_vanacore(const std::shared_ptr<Update>& state, bool fresh, const std::wstring& installed, const std::wstring& dir, HWND window);
+    bool updates_vanacore() const; // this folder's VanaCore is the installer's, or there's none: the App keeps it up to date
+    std::wstring picked_version() const; // [app] vanacore.version: "" Auto (the newest), else the version kept ("0.9.38")
+    std::vector<Choice> vanacore_choices() const;
+    void pick_version(const std::wstring& version);
+    void start_updates(bool vanacore, bool addons = true);
+    static void update_vanacore(const std::shared_ptr<Update>& state, bool fresh, const std::wstring& installed, const std::wstring& picked,
+                                const std::wstring& dir, HWND window);
     static Bundled::Item update_bundled(net::Http& http, const std::wstring& dir, std::size_t index, const std::function<bool(const Bundled::Item&)>& set);
     static void run_bundled(const std::shared_ptr<Bundled>& state, const std::wstring& dir, HWND window);
     std::wstring bundled_line(float& share, bool& failed) const;

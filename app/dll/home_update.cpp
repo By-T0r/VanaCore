@@ -7,15 +7,21 @@
 // No VanaCore.exe beside the app at all (the app on its own, a developer's build): the newest release installed into the
 // app's folder the same way ("Getting VanaCore"), which is then the installer's and kept up to date as above.
 //
+// A version picked in Settings ([app] vanacore.version, "" Auto) is kept in place of the newest: its release's installer is run
+// whenever the installed VanaCore isn't that version, older or newer, as the app opens and straight after the pick. Every
+// release since 0.9.10 has one. The installer adds and overwrites, never deletes, so a newer version's own new files stay.
+//
 // The installer replaces VanaCoreApp.exe and .dll too, which this app has open: they're moved aside first (VanaCoreApp.exe.old,
 // VanaCoreApp.dll.old: Windows lets a running file be renamed, not written), so it never has to close the app; the new ones
-// run from the next start. An unsigned app (a developer's build) keeps its own: they go back over the installer's. Nothing
+// run from the next start. An unsigned app (a developer's build), or one newer than the installer carries, keeps its own:
+// they go back over the installer's. Nothing
 // here stops the player: anything that fails gives the profile and START back, with a line.
 
 #include "home.h"
 
 #include <shellapi.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <thread>
@@ -29,6 +35,7 @@ namespace vcapp {
 namespace {
 
 constexpr wchar_t kLatest[] = L"https://api.github.com/repos/" VCAPP_GITHUB_REPO L"/releases/latest";
+constexpr wchar_t kTag[] = L"https://api.github.com/repos/" VCAPP_GITHUB_REPO L"/releases/tags/v"; // + the version picked
 constexpr char kSetup[] = "VanaCoreInstaller.exe";
 constexpr std::size_t kMostJson = 4u << 20, kMostSetup = 512u << 20;
 constexpr std::uint32_t kUpdateColour = 0xF3DE9C; // the bar's line: the head's light yellow
@@ -61,15 +68,11 @@ bool parse_ok(const std::wstring& text)
     return parse(text, v);
 }
 
-bool newer(const std::wstring& release, const std::wstring& installed)
+// both versions, and the same one
+bool same_version(const std::wstring& a, const std::wstring& b)
 {
-    unsigned a[3] = {}, b[3] = {};
-    if (!parse(release, a) || !parse(installed, b))
-        return false;
-    for (int i = 0; i < 3; ++i)
-        if (a[i] != b[i])
-            return a[i] > b[i];
-    return false;
+    unsigned x[3] = {}, y[3] = {};
+    return parse(a, x) && parse(b, y) && x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
 }
 
 // A JSON string's value after `"key":` from `from` on, "" when there's none; `end` where it stopped
@@ -118,6 +121,17 @@ long run_setup(const std::wstring& setup, const std::wstring& dir)
 
 } // namespace
 
+bool version_newer(const std::wstring& a, const std::wstring& b)
+{
+    unsigned x[3] = {}, y[3] = {};
+    if (!parse(a, x) || !parse(b, y))
+        return false;
+    for (int i = 0; i < 3; ++i)
+        if (x[i] != y[i])
+            return x[i] > y[i];
+    return false;
+}
+
 // This folder's VanaCore in use (its VanaCore.exe running, or VanaCore.Core.dll in a game): the files the update replaces.
 // Another install's game (a developer's build) doesn't count.
 bool vanacore_in_use(const std::wstring& dir)
@@ -137,27 +151,87 @@ void Home::check_update()
 {
     // last update's moved-aside exe (the DLL's .old stays: VanaCoreApp.exe goes back to it when a new DLL won't load)
     DeleteFileW((dir_ + L"\\VanaCoreApp.exe.old").c_str());
-    update_->fresh = game_.empty();
-    start_updates(update_->fresh || (!vanacore_.empty() && exists(dir_ + L"\\unins000.dat")));
+    start_updates(updates_vanacore());
 }
 
-// Both in the background, one after the other (`vanacore` false: the bundled addons only)
-void Home::start_updates(bool vanacore)
+bool Home::updates_vanacore() const
 {
-    bundled_->busy = true;
+    return game_.empty() || (!vanacore_.empty() && exists(dir_ + L"\\unins000.dat"));
+}
+
+std::wstring Home::picked_version() const
+{
+    std::wstring v = ini_get(L"app", L"vanacore.version");
+    v.erase(0, v.find_first_not_of(L" \tvV"));
+    v.erase(v.find_last_not_of(L" \t") + 1);
+    return _wcsicmp(v.c_str(), L"auto") == 0 ? std::wstring() : v;
+}
+
+// Auto (the newest named once it's known), then every VanaCore with an installer, newest first, the installed one marked
+std::vector<Home::Choice> Home::vanacore_choices() const
+{
+    std::vector<std::wstring> versions;
+    News::Stage stage;
+    {
+        std::lock_guard<std::mutex> lock(news_->mutex);
+        versions = news_->versions;
+        stage = news_->stage;
+    }
+    std::vector<Choice> out{{L"", versions.empty() ? L"Auto" : L"Auto (newest: v" + versions.front() + L")"}};
+    if (versions.empty()) {
+        out.push_back({L"", stage == News::kFailed ? L"Couldn't get the versions from GitHub" : L"Getting the versions\x2026", false, true});
+    } else {
+        out.push_back({L"", L"", true});
+        for (const std::wstring& v : versions)
+            out.push_back({v, L"v" + v + (same_version(v, vanacore_) ? L" (installed)" : L"")});
+    }
+    const std::wstring now = picked_version();
+    if (!now.empty() && std::none_of(versions.begin(), versions.end(), [&](const std::wstring& v) { return _wcsicmp(v.c_str(), now.c_str()) == 0; }))
+        out.push_back({now, L"v" + now});
+    return out;
+}
+
+// A version picked (or Auto): written to the App's vanacore.ini, and installed now unless VanaCore's being updated already
+// (then as the app next opens)
+void Home::pick_version(const std::wstring& version)
+{
+    if (_wcsicmp(version.c_str(), picked_version().c_str()) == 0)
+        return;
+    ini_set(L"app", L"vanacore.version", version.empty() ? nullptr : &version);
+    bool busy;
+    {
+        std::lock_guard<std::mutex> lock(update_->mutex);
+        busy = update_->stage == Update::kChecking || update_->stage == Update::kDownloading || update_->stage == Update::kInstalling;
+    }
+    if (updates_vanacore() && !busy)
+        start_updates(true, false);
+}
+
+// Both in the background, one after the other (`vanacore` false: the bundled addons only; `addons` false: VanaCore only)
+void Home::start_updates(bool vanacore, bool addons)
+{
+    if (addons)
+        bundled_->busy = true;
+    const std::wstring picked = picked_version();
     if (vanacore) {
         std::lock_guard<std::mutex> lock(update_->mutex);
         update_->stage = Update::kChecking;
+        update_->fresh = game_.empty();
+        update_->note.clear();
+        update_->applied = false;
+        update_->picked = !picked.empty();
     }
-    std::thread([vanacore, update = update_, bundled = bundled_, installed = vanacore_, dir = dir_, window = window_] {
+    std::thread([vanacore, addons, picked, update = update_, bundled = bundled_, installed = vanacore_, dir = dir_, window = window_] {
         if (vanacore)
-            update_vanacore(update, update->fresh, installed, dir, window);
-        run_bundled(bundled, dir, window);
+            update_vanacore(update, update->fresh, installed, picked, dir, window);
+        if (addons)
+            run_bundled(bundled, dir, window);
     }).detach();
 }
 
-// The whole update of VanaCore (the updates' thread)
-void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, const std::wstring& installed, const std::wstring& dir, HWND window)
+// The whole update of VanaCore (the updates' thread): to the newest, or to the version `picked` ("" Auto)
+void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, const std::wstring& installed, const std::wstring& picked,
+                           const std::wstring& dir, HWND window)
 {
     const auto set = [&](Update::Stage stage, const std::wstring& note = {}, const std::wstring& version = {}) {
         {
@@ -171,12 +245,13 @@ void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, con
     };
     net::Http http(agent());
     std::string body;
-    if (!http.get(kLatest, L"application/vnd.github+json", kMostJson, body, nullptr))
-        return set(Update::kNone); // (offline, GitHub down: nothing said)
+    if (!http.get(picked.empty() ? std::wstring(kLatest) : kTag + picked, L"application/vnd.github+json", kMostJson, body, nullptr))
+        return set(Update::kNone); // (offline, GitHub down, a version picked that isn't there any more: nothing said)
     const std::wstring tag = net::wide(json_string(body, "tag_name", 0));
     if (!parse_ok(tag))
         return set(Update::kNone);
-    if (!fresh && !newer(tag, installed))
+    // (the newest only when it's newer; a version picked whenever it isn't the one there)
+    if (!fresh && (picked.empty() ? !version_newer(tag, installed) : same_version(tag, installed)))
         return set(Update::kCurrent);
     std::wstring url;
     for (std::size_t at = 0;;) {
@@ -191,7 +266,8 @@ void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, con
         return set(Update::kNone); // (a release without its installer yet: next start)
     const std::wstring version = tag.substr(tag[0] == L'v' ? 1 : 0);
     if (vanacore_in_use(dir))
-        return set(Update::kFailed, L"VanaCore " + version + L" is out: close the game and open this again to update");
+        return set(Update::kFailed, picked.empty() ? L"VanaCore " + version + L" is out: close the game and open this again to update"
+                                                   : L"VanaCore " + version + L" is picked: close the game and open this again to change to it");
     set(Update::kDownloading, {}, version);
     std::string data;
     int shown = -1;
@@ -226,8 +302,11 @@ void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, con
     for (const wchar_t* f : kOwn)
         MoveFileExW((dir + f).c_str(), (dir + f + L".old").c_str(), MOVEFILE_REPLACE_EXISTING);
     const long code = run_setup(setup, dir);
-    for (const wchar_t* f : kOwn) // (an unsigned app, a developer's build: its own back over the installer's)
-        if (mine.empty() || !exists(dir + f))
+    // the two back over the installer's when this app is newer than the one it carries (an older version picked brings the
+    // App of its day), and always for an unsigned app, a developer's build
+    const bool keep_own = mine.empty() || version_newer(product_version(dir + L"\\VanaCoreApp.dll.old"), product_version(dir + L"\\VanaCoreApp.dll"));
+    for (const wchar_t* f : kOwn)
+        if (keep_own || !exists(dir + f))
             MoveFileExW((dir + f + L".old").c_str(), (dir + f).c_str(), MOVEFILE_REPLACE_EXISTING);
     DeleteFileW(setup.c_str());
     if (code != 0)

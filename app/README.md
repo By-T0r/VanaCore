@@ -29,6 +29,18 @@ exe is left for the player to download. Anything that fails (no network, GitHub 
 leaves the DLL as it was, says so on the splash in amber, and the app starts. `--no-update` skips the check;
 `VANACOREAPP_RELEASES` points it at another releases list (a fork's, for testing).
 
+## VanaCore's version
+
+Where VanaCoreInstaller.exe put VanaCore (its `unins000.dat` beside the App), the App keeps it up to date as it opens: the
+newest release's installer, checked (signed, by whoever signed the App) and run silently over the folder (`dll/home_update.cpp`).
+Settings > About's **VanaCore version** picks which: Auto (the newest), or any published release with an installer (0.9.10 on,
+read with the Updates tab's list of GitHub's releases). A version picked is written as `[app] vanacore.version=0.9.38` in the
+App's `vanacore.ini`, and its release's installer is run, straight away and at every start, whenever the installed VanaCore
+isn't that version, older or newer; the head then says VERSION PICKED in place of UP TO DATE. Auto takes it back to the
+newest. The installer only adds and overwrites, so going back leaves a newer version's new files where they are. The App
+keeps its own two files when they're newer than the ones the installer carries. A zip's VanaCore isn't updated: the
+drop-down says so.
+
 ## Bundled addons
 
 Addons VanaCore comes with that aren't in its repository or releases (`list()` in `dll/bundled.cpp`; VanaStore is the

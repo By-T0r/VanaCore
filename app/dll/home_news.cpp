@@ -1,5 +1,6 @@
 // The Updates tab: the newest VanaCore and VanaCore App releases' notes, from GitHub's releases (asked as the app opens, on a
 // thread; NEW on the tab while the newest is today's). VanaCore's are its patch notes (### New / Changed / Fixed, - **Label:** text); the App's are its commits.
+// The same list gives the Settings tab's VanaCore versions: every published one with its installer (0.9.10 on).
 #include "home.h"
 
 #include <shellapi.h>
@@ -17,7 +18,7 @@ namespace vcapp {
 
 namespace {
 
-constexpr wchar_t kReleases[] = L"https://api.github.com/repos/" VCAPP_GITHUB_REPO L"/releases?per_page=30";
+constexpr wchar_t kReleases[] = L"https://api.github.com/repos/" VCAPP_GITHUB_REPO L"/releases?per_page=100"; // (GitHub's most)
 constexpr wchar_t kReleasesPage[] = L"https://github.com/" VCAPP_GITHUB_REPO L"/releases";
 constexpr std::size_t kMost = 4u << 20;
 constexpr int kVanaCore = 4, kApp = 4; // how many of each the tab shows: the latest
@@ -72,6 +73,25 @@ std::string json_value(const std::string& body, const char* key, std::size_t fro
     return out;
 }
 
+// The release between `from` and `to` has VanaCore's installer among its files
+bool has_installer(const std::string& body, std::size_t from, std::size_t to)
+{
+    static const std::string kKey = "\"browser_download_url\"", kFile = "/VanaCoreInstaller.exe";
+    for (std::size_t at = body.find(kKey, from); at != std::string::npos && at < to; at = body.find(kKey, at + 1)) {
+        const std::string url = json_value(body, "browser_download_url", at, to);
+        if (url.size() > kFile.size() && url.compare(url.size() - kFile.size(), kFile.size(), kFile) == 0)
+            return true;
+    }
+    return false;
+}
+
+// `"key": true` in `text` (GitHub's JSON comes with and without the space)
+bool is_true(const std::string& text, const char* key)
+{
+    const std::string quoted = std::string("\"") + key + "\"";
+    return text.find(quoted + ":true") != std::string::npos || text.find(quoted + ": true") != std::string::npos;
+}
+
 std::wstring trimmed(const std::wstring& s)
 {
     const std::size_t a = s.find_first_not_of(L" \t\r"), b = s.find_last_not_of(L" \t\r");
@@ -108,7 +128,8 @@ std::wstring day(const SYSTEMTIME& t)
 
 } // namespace
 
-// Reads GitHub's releases on a thread: the newest few VanaCores' notes, then the newest Apps'
+// Reads GitHub's releases on a thread: the newest few VanaCores' notes, then the newest Apps', and every VanaCore that can be
+// installed
 void Home::fetch_news()
 {
     {
@@ -123,6 +144,7 @@ void Home::fetch_news()
         net::Http http(L"VanaCoreApp/" VCAPP_DLL_VERSION_STR);
         std::string body;
         std::vector<Release> out;
+        std::vector<std::wstring> versions;
         const bool ok = http.get(kReleases, L"application/vnd.github+json", kMost, body, nullptr);
         std::vector<std::size_t> starts;
         for (std::size_t at = body.find("\"tag_name\""); at != std::string::npos; at = body.find("\"tag_name\"", at + 1))
@@ -131,13 +153,16 @@ void Home::fetch_news()
         for (std::size_t i = 0; i < starts.size(); ++i) {
             const std::size_t from = starts[i], to = i + 1 < starts.size() ? starts[i + 1] : body.size();
             const std::wstring tag = net::wide(json_value(body, "tag_name", from, to));
-            const std::string draft = body.substr(from, std::min<std::size_t>(to - from, 1200));
-            if (draft.find("\"draft\":true") != std::string::npos || draft.find("\"draft\": true") != std::string::npos)
+            const std::string head = body.substr(from, std::min<std::size_t>(to - from, 1200)); // (tag_name, name, draft, prerelease)
+            if (is_true(head, "draft"))
                 continue;
+            const bool core_tag = tag.size() > 1 && (tag[0] == L'v' || tag[0] == L'V') && std::iswdigit(tag[1]);
+            if (core_tag && !is_true(head, "prerelease") && has_installer(body, from, to))
+                versions.push_back(tag.substr(1));
             Release r;
             if (_wcsnicmp(tag.c_str(), L"app-v", 5) == 0 && app < kApp)
                 r.product = L"VanaCore App", r.version = tag.substr(5), ++app;
-            else if (tag.size() > 1 && (tag[0] == L'v' || tag[0] == L'V') && std::iswdigit(tag[1]) && core < kVanaCore)
+            else if (core_tag && core < kVanaCore)
                 r.product = L"VanaCore", r.version = tag.substr(1), ++core;
             else
                 continue;
@@ -182,9 +207,11 @@ void Home::fetch_news()
             out.push_back(r);
         }
         std::stable_partition(out.begin(), out.end(), [](const Release& r) { return r.product == L"VanaCore"; }); // (VanaCore's first)
+        std::stable_sort(versions.begin(), versions.end(), [](const std::wstring& a, const std::wstring& b) { return version_newer(a, b); });
         {
             std::lock_guard<std::mutex> lock(state->mutex);
             state->releases = std::move(out);
+            state->versions = std::move(versions);
             state->stage = ok && !state->releases.empty() ? News::kGot : News::kFailed;
         }
         PostMessageW(window, ui::kRedraw, 0, 0);

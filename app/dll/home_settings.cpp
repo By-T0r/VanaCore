@@ -24,22 +24,24 @@ namespace {
 struct Row {
     enum Kind { kHeading, kSwitch, kDropDown, kAbout } kind;
     const wchar_t *section, *key, *fallback, *label, *tip;
-    int needs = -1, drop = -1; // (drop: Home's Drop, kAddonFont 6)
+    int needs = -1, drop = -1; // (drop: Home's Drop, kAddonFont 6, kVanaCoreVersion 8)
 };
 constexpr Row kRows[] = {
     {Row::kHeading, nullptr, nullptr, nullptr, L"About", nullptr},
     {Row::kAbout, nullptr, nullptr, nullptr, nullptr, nullptr},
+    // [app] vanacore.version (the App's own vanacore.ini): what home_update.cpp installs
+    {Row::kDropDown, L"app", L"vanacore.version", L"", L"VanaCore version", L"Auto: always the newest VanaCore. A version picked is installed, and kept until Auto is picked again", -1, 8},
     {Row::kHeading, nullptr, nullptr, nullptr, L"Addons", nullptr},
     // /vana's Client > ImGui: read once as the game starts, so it's set here
     {Row::kDropDown, L"client", L"imgui.font", L"", L"Addon windows font", L"The font addons' and plugins' windows use, from the game's next start", -1, 6},
     // as /vana's Client > Developer > Logging has them, and Game Options > Chat's Save chat logs
     {Row::kHeading, nullptr, nullptr, nullptr, L"Logging", nullptr},
     {Row::kSwitch, L"logging", L"enabled", L"1", L"Enable logs", L"Writes logs\\vanacore.log as the game runs"},
-    {Row::kSwitch, L"logging", L"crashdumps", L"1", L"Crash dumps", L"A full report and a .dmp file when the game crashes", 5},
+    {Row::kSwitch, L"logging", L"crashdumps", L"1", L"Crash dumps", L"A full report and a .dmp file when the game crashes", 6},
     {Row::kSwitch, L"client", L"chatlog", L"0", L"Chat logs", L"Saves the chat to a text file, a new one each day"},
-    {Row::kSwitch, L"logging", L"frametimes", L"0", L"Frame times", L"A line every 10 seconds on where the game's frames go", 5},
-    {Row::kSwitch, L"logging", L"zoneload", L"0", L"Zone loading", L"Each zone change's timeline in a file of its own", 5},
-    {Row::kSwitch, L"logging", L"gpu", L"0", L"GPU crash data", L"DirectX 12: where the graphics card stopped if it crashes (a little slower)", 5},
+    {Row::kSwitch, L"logging", L"frametimes", L"0", L"Frame times", L"A line every 10 seconds on where the game's frames go", 6},
+    {Row::kSwitch, L"logging", L"zoneload", L"0", L"Zone loading", L"Each zone change's timeline in a file of its own", 6},
+    {Row::kSwitch, L"logging", L"gpu", L"0", L"GPU crash data", L"DirectX 12: where the graphics card stopped if it crashes (a little slower)", 6},
     // Retail's PlayOnline (src\core\polviewer.cpp), as Windower's Advanced options have them; from PlayOnline's next start
     {Row::kHeading, nullptr, nullptr, nullptr, L"PlayOnline", nullptr},
     {Row::kSwitch, L"client", L"retail.accounts", L"1", L"Up to 20 accounts", L"Retail: PlayOnline's member list takes up to 20 accounts in place of 4"},
@@ -127,7 +129,7 @@ std::vector<Home::Choice> Home::font_choices() const
 
 void Home::page_settings(const D2D1_RECT_F& r)
 {
-    static_assert(kAddonFont == 6, "kRows' drop-down rows name Home's Drop by its number");
+    static_assert(kAddonFont == 6 && kVanaCoreVersion == 8, "kRows' drop-down rows name Home's Drop by its number");
     const auto on_of = [&](const Row& row) {
         const std::wstring v = trimmed(ini_get(row.section, row.key, row.fallback));
         return (v.empty() ? std::wstring(row.fallback) : v) != L"0";
@@ -193,13 +195,18 @@ void Home::page_settings(const D2D1_RECT_F& r)
         }
         case Row::kDropDown: { // the name in the left column, the field over the right one
             const float cy = ry + kDropLine / 2 - 2, fx = r.left + col + kColumnGap;
-            canvas_.text(row.label, ui::Font::Body, x, cy - 1, name);
+            // (the VanaCore version: only where the App updates VanaCore, the installer's; a zip's is left alone)
+            const bool usable = row.drop != kVanaCoreVersion || updates_vanacore();
+            canvas_.text(row.label, ui::Font::Body, x, cy - 1, usable ? name : ui::rgb(ui::pal::faint));
             std::wstring shown = drop_value(row.drop);
             for (const Choice& c : choices(row.drop))
                 if (!c.sep && !c.header && _wcsicmp(c.value.c_str(), shown.c_str()) == 0)
                     shown = c.label;
+            if (!usable)
+                shown = L"Only with VanaCore's installer";
             draw_field(row.drop, D2D1::RectF(fx, cy - 15, r.right, cy + 15), shown, false);
-            add_hit(kDrop + row.drop, D2D1::RectF(fx, cy - 15, r.right, cy + 15));
+            if (usable)
+                add_hit(kDrop + row.drop, D2D1::RectF(fx, cy - 15, r.right, cy + 15));
             tip(kDrop + row.drop, row.tip);
             break;
         }

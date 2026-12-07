@@ -522,6 +522,8 @@ std::wstring Home::drop_value(int d) const
         return form_.version;
     if (d == kAddonFont) // ([client] imgui.font: unset, Agave)
         return trimmed(ini_get(L"client", L"imgui.font"));
+    if (d == kVanaCoreVersion) // ([app] vanacore.version: unset, Auto)
+        return picked_version();
     if (d >= kMaxFps) {
         const FpsKey& k = kFpsKeys[d - kMaxFps];
         const std::wstring v = trimmed(ini_get(L"client", k.key, k.fallback));
@@ -559,6 +561,8 @@ std::vector<Home::Choice> Home::choices(int d) const
         return font_choices();
     if (d == kLoginVersion)
         return version_choices();
+    if (d == kVanaCoreVersion)
+        return vanacore_choices();
     if (d >= kMaxFps) { // (/vana's Max FPS, Cutscene FPS, Background FPS; a rate the file has that isn't listed too)
         if (d == kCutsceneFps)
             out.push_back({L"", L"Same as Max FPS"});
@@ -684,6 +688,8 @@ void Home::pick(int index)
         form_.version = value;
     } else if (drop_ == kAddonFont) {
         ini_set(L"client", L"imgui.font", value.empty() ? nullptr : &value);
+    } else if (drop_ == kVanaCoreVersion) {
+        pick_version(value);
     } else if (drop_ >= kMaxFps) {
         ini_set(L"client", kFpsKeys[drop_ - kMaxFps].key, value.empty() ? nullptr : &value);
     } else if (drop_ == kMode) {

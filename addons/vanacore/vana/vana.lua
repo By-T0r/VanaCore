@@ -4503,10 +4503,12 @@ function M.hy.nav(x, top, w, bottom, searching)
                     sub_color = sec.head.nav_color or sub_color
                     if nav_icon == 'bullet' then
                         M.circle(cdl, tx + S(4), ny0 + sh / 2, S(2.5), sub_color)
+                        tx = tx + S(10)
                     else
+                        -- an icon is wider than the bullet: a space after it, as an addon's cube has
                         M.icon_centred(cdl, tx + S(4), ny0 + sh / 2, nav_icon, sub_color, 8)
+                        tx = tx + S(13)
                     end
-                    tx = tx + S(10)
                 end
                 local name = M.fit(full, w - (tx - x) - S(4), font, BODY - 0.5)
                 M.text_mid(cdl, tx, ny0 + sh / 2, name, sub_color, font, BODY - 0.5)

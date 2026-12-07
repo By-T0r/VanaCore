@@ -1,5 +1,5 @@
 // The host objects Windower 3 plugins (interface 0x0004xxxx, such as StatusTimer) are given. Only
-// the slots StatusTimer calls are known (abi.hpp, legacy); any other slot logs that it was called
+// the slots StatusTimer and Nameplate call are known (abi.hpp, legacy); any other slot logs that it was called
 // and returns, taking no arguments. Their text objects are Windower 4 text objects underneath
 // (objects.cpp), so they draw the same way.
 
@@ -172,9 +172,19 @@ LegacyTextHandler g_text_handler;
 LegacyConsole g_console;
 LegacyFFXI g_ffxi;
 
+// The host's slots differ between Windower 3's builds. StatusTimer (0x00040002) calls 1, 5, 6 and 8; Nameplate
+// (0x00040006) calls 0 and 3, which are Windower 4's: its settings block and console (abi.hpp), slot for slot as in
+// Windower 4's PluginManager, but the settings copied out. Left unknown, slot 0 took only `this` of its two arguments and
+// Nameplate returned into its own block on the stack ("access violation executing" a stack address, in Load).
 class LegacyHost {
 public:
-    UNKNOWN("Host", 0)
+    // Copies Windower 4's settings (Windower's folder at +0x2150) into the caller's block (as big: 0x3184 bytes in
+    // Nameplate, which builds "<WindowerPath>\plugins\settings" from it).
+    virtual void __stdcall GetSettings4(abi::Settings* out) // 0
+    {
+        if (out != nullptr)
+            *out = *manager()->GetSettings();
+    }
     // Copies the settings into the caller's block (0x10048 bytes in StatusTimer) and returns it.
     virtual legacy::Settings* __stdcall GetSettings(legacy::Settings* out) // 1
     {
@@ -186,7 +196,8 @@ public:
         return out;
     }
     UNKNOWN("Host", 2)
-    UNKNOWN("Host", 3)
+    // Windower 4's console: Nameplate writes its lines with its slot 3 (Write)
+    virtual abi::Console* __stdcall GetConsole4() { return manager()->GetConsole(); } // 3
     UNKNOWN("Host", 4)
     virtual LegacyConsole* __stdcall GetConsole() { return &g_console; }             // 5
     virtual LegacyTextHandler* __stdcall GetTextHandler() { return &g_text_handler; } // 6

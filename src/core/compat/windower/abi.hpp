@@ -184,7 +184,7 @@ using GetInterfaceVersion_f = std::uint32_t (*)();
 using CreateInstance_f = Plugin* (*)();
 
 // Windower 3's plugin interface (GetInterfaceVersion() 0x0004xxxx), which Windower 4 refuses ("out
-// of date"). Only what StatusTimer uses is known, read from its code: the plugin's slots (their
+// of date"). Only what StatusTimer and Nameplate use is known, read from their code: the plugin's slots (their
 // argument counts from each slot's `ret`), and the host objects' slots it calls. Everything is
 // __stdcall with `this` on the stack except the destructor.
 namespace legacy {

@@ -121,6 +121,10 @@ struct Names {
 // are already close). With names.sharp, neither fix nor spaced: the letters are VanaCore's.
 void apply(bool fix, bool spaced, float gap, float shape, const Names& names);
 
+// As the settings are first read, before scripts\boot.txt: the Nameplate plugin held off if apply will (VanaCore drawing
+// the names), so a boot.txt line for it doesn't load it, patching the game, only for the first frame to unload it.
+void hold_plugin(bool fix, bool spaced, const Names& names);
+
 // Where the name over a target (by its target index) was drawn lately: the middle of its letters and their top and bottom,
 // in the game's pixels (its drawing target's, as the quads' own vertices have them). False when its name wasn't drawn in the
 // last moments, or the names aren't VanaCore's to see (they're noted at the letters' draw, which is found with the

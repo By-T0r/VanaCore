@@ -1704,7 +1704,25 @@ void sharp_frame(bool sharp, const Names& names)
     sweep_sprites();
 }
 
+// The Nameplate plugin (Shirk's, for Windower 3 and Ashita) rewrites the same name-drawing code. Held off while VanaCore
+// draws the names (True Font, or the shape/spacing fix), so the two don't fight and VanaCore can find and patch that
+// code; it loads again when Letters is Game's and the spacing fix is off. (Nameplate also hid your own name with
+// NameMode=2; use Hide own nameplate for that.)
+void hold_or_release(bool draws)
+{
+    if (draws)
+        plugins::hold("nameplate", "VanaCore is drawing the names over characters' heads (/vana > Game Options > "
+                                   "Nameplates); it loads again when Letters is Game's and the spacing fix is off");
+    else
+        plugins::release("nameplate");
+}
+
 } // namespace
+
+void hold_plugin(bool fix, bool spaced, const Names& names)
+{
+    hold_or_release(fix || spaced || names.sharp || moves(names));
+}
 
 void apply(bool fix_wanted, bool spaced, float gap, float shape, const Names& names)
 {
@@ -1718,15 +1736,7 @@ void apply(bool fix_wanted, bool spaced, float gap, float shape, const Names& na
     // the parts are moved at the letters' draw, which is found the way sharp's is
     const bool shaped = (fix || spacing || sharp) && names.pearl_shape > 0.0f;
     const bool pearl = moves(names) || shaped;
-    // Ashita's Nameplate plugin rewrites the same name-drawing code. Held off while VanaCore draws the names (True
-    // Font, or the shape/spacing fix), so the two don't fight and VanaCore can find and patch that code; it loads
-    // again when Letters is Game's and the spacing fix is off. (Nameplate also hid your own name with NameMode=2;
-    // use Hide own nameplate for that.)
-    if (fix || spacing || sharp || pearl)
-        plugins::hold("nameplate", "VanaCore is drawing the names over characters' heads (/vana > Game Options > "
-                                   "Nameplates); it loads again when Letters is Game's and the spacing fix is off");
-    else
-        plugins::release("nameplate");
+    hold_or_release(fix || spacing || sharp || pearl);
     const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
     set_names(game, names, shaped);
     set_blink(game, names.blink);

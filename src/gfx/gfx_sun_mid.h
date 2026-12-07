@@ -29,14 +29,15 @@ static void sun_mid_release(void)
 }
 
 /* The middle map drawn and its uniforms filled (u->smapm2.y 1), or none (0): sun_mid off, no wider than the sharp map's reach
- * (x->reach, when there's a sharp map), or reaching nine tenths of the far map's or more (dfar), where it would only take its
- * place. gate: sun_gate's bits (SG_HOLD draws it whole every frame, as the far map) */
+ * (x->reach, when there's a sharp map), or reaching seven tenths of the far map's or more (dfar), where its texels are
+ * hardly finer than the far map's for its 128 MB (the default 60 in the Medium preset's Reach 80: nine tenths until
+ * 2026-12-07, with the default 0). gate: sun_gate's bits (SG_HOLD draws it whole every frame, as the far map) */
 static void sun_mid_map(const SunCtx* x, float dfar, uint32_t gate, FxU* u)
 {
     u->smapm2[1] = 0.0f, u->smapm3[3] = 0.0f;
     const float dmid = g_fxs.sun_mid;
     const int sharp = g_fxs.sun_sharp != 0.0f && !(gate & SG_NEAR);
-    if (dmid <= 0.0f || dmid >= 0.9f * dfar || (sharp && dmid <= x->reach))
+    if (dmid <= 0.0f || dmid >= 0.7f * dfar || (sharp && dmid <= x->reach))
     {
         sun_mid_release();
         return;

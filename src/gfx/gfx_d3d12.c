@@ -8225,7 +8225,9 @@ static const struct
     /* 25 until 2026-11-21, then 50 (thin shadows past it popped as its edge went by, East Ronfaure [S]) until 2026-11-23: 10,
      * sharp close up, the popping to be met another way; registry.cpp's reset_old_defaults takes a saved 25 or 50 out once */
     { "sun_near", offsetof(FxSettings, sun_near), 10.0f },
-    { "sun_mid", offsetof(FxSettings, sun_mid), 0.0f }, /* off again (2026-11-21: GPU timeouts reported after 0.8.284 turned it on) */
+    /* the middle map: 60 since 2026-12-07 (80 in 0.8.284, then 0 from 2026-11-21 on GPU timeouts reported after it): the sharp
+     * map stays 10 for its centimetre texels, and a cliff a little way off is the middle map's 3 cm, not the far map's 7 to 15 */
+    { "sun_mid", offsetof(FxSettings, sun_mid), 60.0f },
     { "sun_handoff", offsetof(FxSettings, sun_handoff), 0.5f },
     { "moghouse", offsetof(FxSettings, moghouse), 0.0f }, /* XI on Anything's default: none */
     { "temporal", offsetof(FxSettings, temporal), 0.99f },

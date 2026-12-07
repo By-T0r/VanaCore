@@ -538,7 +538,7 @@ static void fx_only(const char* on, float v)
     gfx_fx_set("sun_far_hold", 0.0f);
     gfx_fx_set("sun_near_hold", 0.0f);
     gfx_fx_set("radius", 1.0f);
-    gfx_fx_set("sun_mid", 0.0f); /* no middle map (its default; test_scene_sun_mid turns it on) */
+    gfx_fx_set("sun_mid", 0.0f); /* no middle map (its default is 60; test_scene_sun_mid turns it on) */
     if (on)
         gfx_fx_set(on, v);
 }

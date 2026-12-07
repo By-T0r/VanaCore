@@ -2257,9 +2257,11 @@ TIPS.rows = {
     ['graphics.effects.sun_plants_still'] = 'A plant\'s shadow keeps the pose it was first seen in, so swaying trees don\'t make it flicker.\n'
         .. 'Off: the shadow sways with the plant.',
     ['graphics.effects.sun_distance'] = 'How far from you shadows are drawn.',
-    ['graphics.effects.sun_near'] = 'How far from you shadows stay extra sharp.',
+    ['graphics.effects.sun_near'] = 'How far from you shadows stay extra sharp: Low is 10, Medium 15, High 20 and Max 30 units. '
+        .. 'Farther spreads them thinner, so they\'re a little softer up close.',
     ['graphics.effects.sun_handoff'] = 'How gradually the sharp shadows near you blend into the softer ones farther out. Higher is smoother as you walk.',
-    ['graphics.effects.sun_mid'] = 'Sharper shadows a little way off, out this far from you. 0 is off. Costs about as much as the far shadows.',
+    ['graphics.effects.sun_mid'] = 'Sharper shadows a little way off, past the extra sharp ones: Low is 40, Medium 50, High 60 and Max 80 '
+        .. 'units. Costs about as much as the far shadows; Off saves that.',
     ['graphics.effects.sun_detail'] = 'How sharp nearby shadows are: Low is 512, Medium 1024, High 2048 and Max 4096 pixels across.\n'
         .. 'Higher is sharper and uses more video memory. For sharper still, set sun_detail=8192 in vanacore.ini (256 MB).',
     ['graphics.effects.sun_far_hold'] = 'Distant shadows of things that don\'t walk are redrawn every this many frames. Faster.\n'
@@ -4669,6 +4671,15 @@ local TABS = {
                      .. "Turning these off leaves the game's off: Config > Shadows puts them back."),
                 -- day and night alike, at the top of the panel under its heading (what was the Day and night sub-panel)
                 slider('Distance', FX, 'sun_distance', 150, 10, 300, 5, '%d'),
+                -- how far the sharp close-up map reaches round the player (gfx_d3d12.c sun_map), and the middle map between it
+                -- and the far one (gfx_sun_mid.h): out of Advanced Settings and sliders no more on 2026-12-07 (Josh). The sharp
+                -- one's Low is its least on Direct3D 12 (round the player, sun_centre, it reaches 10 whatever's less) and its Max
+                -- still finer than the middle map's texels; the middle one's all wider than that Max and under 0.7 of Reach 150
+                -- (gfx_sun_mid.h turns it off from there); its Off (0) gives back its 128 MB, five options and so a dropdown
+                -- (Josh, 2026-12-07). Other values are ini edits: the box lights none
+                choice('Sharp shadow range', FX, 'sun_near', '10', { { '10', 'Low' }, { '15', 'Medium' }, { '20', 'High' }, { '30', 'Max' } }),
+                needs_dx12(choice('Middle shadow range', FX, 'sun_mid', '60',
+                    { { '0', 'Off' }, { '40', 'Low' }, { '50', 'Medium' }, { '60', 'High' }, { '80', 'Max' } })),
                 -- (8192 is an ini edit: the box shows the number for a value it doesn't list)
                 choice('Shadow Quality', FX, 'sun_detail', '4096', { { '512', 'Low' }, { '1024', 'Medium' }, { '2048', 'High' }, { '4096', 'Max' } }),
                 -- (a value between these, or past them, is an ini edit: the box lights none)
@@ -4696,16 +4707,14 @@ local TABS = {
                 -- itself (Close-up and Look till then), Sun and weather (Conditions and Place the sun), GPU Redraw Options
                 needs_dx12(toggle('Plants cast shadows', FX, 'sun_plants', true)),
                 needs_dx12(resets(toggle('Keep plant shadows still', FX, 'sun_plants_still', true))),
-                -- the sharp close-up map round the player (gfx_d3d12.c sun_map) and how far it reaches, the middle map's reach; the zone's pieces the
-                -- camera's view leaves out drawn for the maps all the same (casters.cpp). The rest of the shadows' parts are ini
-                -- keys alone (sun_centre, sun_cache, sun_late, sun_cull, sun_fade: README), the rings in the Debug window
+                -- the sharp close-up map round the player (gfx_d3d12.c sun_map; its range and the middle map's are up beside
+                -- Distance); the zone's pieces the camera's view leaves out drawn for the maps all the same (casters.cpp). The
+                -- rest of the shadows' parts are ini keys alone (sun_centre, sun_cache, sun_late, sun_cull, sun_fade: README),
+                -- the rings in the Debug window
                 needs_dx12(toggle('Sharp shadows near you', FX, 'sun_sharp', true)),
-                slider('Sharp shadow range', FX, 'sun_near', 10, 3, 80, 1, '%d'),
                 -- how much of the sharp map's reach it spends fading into the maps beyond (sun_look's edge): thin shadows soften
                 -- across it as you walk instead of popping
                 slider('Sharp shadow fade', FX, 'sun_handoff', 0.5, 0.05, 0.9, 0.05, '%.2f'),
-                -- a third map between the sharp one and the far one (gfx_sun_mid.h), 0 none
-                needs_dx12(slider('Middle shadow range', FX, 'sun_mid', 0, 0, 200, 5, '%d')),
                 needs_dx12(toggle('Shadows from things off screen', FX, 'sun_seek', true)),
                 -- on characters too: their own narrower blur (sun_soft_chars, ini alone, 0 by default) let a rocky monster's
                 -- shading flicker from frame to frame

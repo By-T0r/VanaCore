@@ -22,6 +22,7 @@
 #include "tipicons.hpp"
 #include "winimage.hpp"
 #include "mousewalk.hpp"
+#include "windowfx.hpp"
 #include "noblink.hpp"
 #include "fishing.hpp"
 #include "autologin.hpp"
@@ -1024,6 +1025,7 @@ HRESULT __stdcall present(void* device, const RECT* source, const RECT* dest, HW
         tpbar::on_frame();
         partylist::on_frame(); // [client] party.names.upper, party.hp.color: the lists' row code patched
         mousewalk::on_frame(); // [input] mouse.noleftwalk: the game's left-button walk patched
+        windowfx::on_frame(g_ini.c_str()); // [client] window.effects.speed: the game's window effects' length kept at the setting's
         noblink::on_frame(); // [client] blink.disable: the game's model rebuild step hooked
         fishing::on_frame(); // [input] fishing.dpad: the fish fight's direction read patched
         autologin::on_frame(); // [client] autologin: the title screen's windows answered
@@ -1254,6 +1256,7 @@ void check_settings()
     tpbar::reload(g_ini.c_str());
     partylist::reload(g_ini.c_str());
     mousewalk::reload(g_ini.c_str());
+    windowfx::reload(g_ini.c_str());
     noblink::reload(g_ini.c_str());
     fishing::reload(g_ini.c_str());
     autologin::reload(g_ini.c_str());

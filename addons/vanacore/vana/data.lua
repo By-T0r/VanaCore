@@ -2702,6 +2702,7 @@ TIPS.rows = {
     ['client.action.buttons.selected.nudge'] = 'The Action Menu\'s selected button sits a pixel up and left, and presses in when picked.',
     ['client.action.buttons.selected.flash'] = 'The Action Menu\'s buttons flash when picked.',
     ['client.titles.hide'] = 'Hides the title on top of the menus, like Commands over the main menu.',
+    ['client.window.effects.speed'] = "Plays the game's Window Effects faster: windows grow open and shrink closed this many times as fast. Turn Window Effects on in the game's Config for it to show. 1 is the game's speed.",
     -- Chat
     ['input.keyboard.blockbindsduringinput'] = 'Stops key binds firing while the chat line is open. Ashita addons and plugins get no key presses either until you close it.',
     ['client.chat.prefix'] = 'Adds the kind of message in front of each chat line, like [Party] or [Tell].',
@@ -6648,6 +6649,8 @@ local TABS = {
                 (function (row) row.lock_if = function () return (vana.config.get('client', 'window.corners') or 'square') == 'square' end return row end)(
                     slider('Corner size', 'client', 'window.corners.size', 6, 1, 32, 1, '%d')),
                 toggle('Hide menu titles', 'client', 'titles.hide', false),
+                -- the game's own Window Effects (its Config) played faster: windowfx.cpp shortens their length
+                free(slider('Window effects speed', 'client', 'window.effects.speed', 1, 1, 5, 0.25, '%.2fx'), 1, 25),
                 subheader('Help'), -- the help bar, spell details and comments: their letters and True Font
                 area_font('help.font', 15, true),
                 -- the menus' buttons: Global, Main Menu and Action Menu tabs, each its set of keys (button_tabs), as

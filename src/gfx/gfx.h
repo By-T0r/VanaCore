@@ -283,6 +283,10 @@ typedef struct GfxDraw
                        * before the world's scene ended: the light from the effects takes it too (gfx_d3d12.c el_emit) */
     uint8_t rain_fx; /* rain: VanaCore's drops and splashes (d3d8_rain.h particles_draw), the game's own rain (its texture,
                       * rain_game_tex): left out of the reflections' effects while [graphics.effects] refl_no_rain (gfx_d3d12_rtfx.h) */
+    uint8_t fg_late; /* VanaCore's weathers' particles (d3d8_weather.h weather_draw) drawn after the scene's effects while frame
+                      * generation makes frames: held with the interface and drawn over DLSS's or FSR's output (gfx_d3d12.c
+                      * dlss_on_draw), out of frame generation's hudless, so it lays them on its frames as the real frame has
+                      * them, not moved with the ground behind them (snow smeared and doubled) */
     uint8_t fx_wide; /* how wide a blended draw is, for the reflections' effects (d3d8.c fx_wide; gfx_d3d12_rtfx.h): 0 a thing a ray
                       * meets whole, 1 too wide to lay its cover in them, 2 too wide for its light too (the sky's domes, a haze dish) */
     uint8_t is_char; /* a character's draw (players, NPCs, monsters and what they wear: d3d8.c is_character): the back end marks its

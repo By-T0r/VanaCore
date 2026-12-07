@@ -221,7 +221,7 @@ static uint32_t wx_colour(const float c[3], float a)
 
 /* one draw of v[0..n): blended over (SRCALPHA, INVSRCALPHA) in the fog, or added (SRCALPHA, ONE) out of it; the scene's depth
  * tested, not written */
-static void wx_draw(const GfxScene* s, const float* v, uint32_t n, int add)
+static void wx_draw(const GfxScene* s, const float* v, uint32_t n, int add, int late)
 {
     static const float I[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
     static GfxDraw d;
@@ -248,6 +248,7 @@ static void wx_draw(const GfxScene* s, const float* v, uint32_t n, int add)
     d.depth.zenable = 1, d.depth.zwrite = 0, d.depth.zfunc = 4;
     d.cull = 1, d.fill = 3;
     d.rain_fx = 1; /* (as the rain's drops, refl_no_rain: flakes and dust are no part of the reflections' effects) */
+    d.fg_late = (uint8_t)late;
     gfx_draw(&d);
 }
 
@@ -381,9 +382,11 @@ static uint32_t wx_layer(float* v, uint32_t room, int k, int li, float dt, float
     return n;
 }
 
-/* After the rain's pass (d3d8.c scene end): the kinds in the air moved and drawn, the blended layers then the glowing ones */
+/* After the rain's pass (d3d8.c scene end), each scene: the kinds in the air moved on and the shelter map laid round the camera
+ * while any is (before snowfall_pass, which takes the map); 1 when there are particles to draw (weather_draw) */
 #define WX_FLOATS (1u << 21) /* 2M floats: 131 thousand dots' vertices */
-static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s)
+static float g_wx_dt; /* the scene's step, for weather_draw to move the particles by */
+static int weather_pass(const GfxScene* s)
 {
     const uint64_t now = gfx_now_ns();
     double dt = g_wx_last_ns ? (double)(now - g_wx_last_ns) * 1e-9 : 0.0;
@@ -391,22 +394,31 @@ static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s)
     if (dt > 0.25 || g_rain_set.freeze) /* a pause or a zone change; rain.freeze holds these still too */
         dt = 0.0;
     g_wx_clock = fmod(g_wx_clock + dt, 3600.0);
+    g_wx_dt = (float)dt;
     wx_tick((float)dt);
     int any = 0;
     for (int k = 0; k < WX_KINDS; ++k)
         any |= g_wx_amt[k] > 0.001f;
-    if (!any || !color || !g_scene.cam)
-        return;
     float inv[16];
-    if (!water_affine_inv(inv, s->view))
-        return;
+    if (!any || !g_scene.cam || !water_affine_inv(inv, s->view))
+        return 0;
     if (!(g_rain_fall > 0.001f || g_rain_wet > 0.0f) || !g_rain_set.rain) /* the rain's pass lays the shelter map while it rains */
         cover_update(inv[12], inv[13], inv[14]);
+    return 1;
+}
+
+/* ... and drawn, the blended layers then the glowing ones: right after it, or (late) after the scene's effects while frame
+ * generation makes frames, for the back end to draw them over the upscaler's output (GfxDraw.fg_late) */
+static void weather_draw(GfxTex* color, GfxTex* depth, const GfxScene* s, int late)
+{
+    float inv[16];
+    if (!color || !water_affine_inv(inv, s->view))
+        return;
     gfx_set_targets(color, 0, 0, depth);
     static float v[WX_FLOATS];
     float light[3];
     wx_light(s, light);
-    const float t = (float)g_wx_clock;
+    const float t = (float)g_wx_clock, dt = g_wx_dt;
     g_wx_view[0] = s->proj[0] != 0.0f ? 1.0f / fabsf(s->proj[0]) : 1e9f, g_wx_view[1] = s->proj[5] != 0.0f ? 1.0f / fabsf(s->proj[5]) : 1e9f;
     g_wx_view[2] = s->proj[11] < 0.0f ? -1.0f : 1.0f;
     uint32_t n = 0, n_add = 0;
@@ -426,12 +438,12 @@ static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s)
             {
                 const WxLayer* l = &g_wx_kinds[k].layer[li];
                 if (l->count && (int)l->add == pass)
-                    n += wx_layer(&v[n * 4], WX_FLOATS / 4 - n, k, li, (float)dt, t, inv, light);
+                    n += wx_layer(&v[n * 4], WX_FLOATS / 4 - n, k, li, dt, t, inv, light);
             }
         }
     }
     if (n_add)
-        wx_draw(s, v, n_add, 0);
+        wx_draw(s, v, n_add, 0, late);
     if (n > n_add)
-        wx_draw(s, &v[n_add * 4], n - n_add, 1);
+        wx_draw(s, &v[n_add * 4], n - n_add, 1, late);
 }

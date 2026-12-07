@@ -10968,7 +10968,7 @@ static void el_emit(const GfxDraw* d)
         el_wanted(1.0f))
         el_begin(g_rt);
     if (g_el.emit_serial != g_serial || g_rt != g_el.color || g_rt_face || g_rt_level || !g_el.emit || d->vs.rhw ||
-        d->overlay || d->screen_fx || !d->pipe.blend || d->pipe.dst != 2 || d->pipe.op != 1)
+        d->overlay || d->fg_late || d->screen_fx || !d->pipe.blend || d->pipe.dst != 2 || d->pipe.op != 1)
         return;
     g_el.taken++;
     GfxTex* rt = g_rt;
@@ -13061,7 +13061,9 @@ static int dlss_on_draw(const GfxDraw* d)
     shot_on_draw(d);
     if (g_dlss.pend_serial == g_serial && g_dlss.pend_color)
     {
-        if (g_rt == g_dlss.pend_color && d->overlay && dlss_hold(d))
+        /* (and VanaCore's weathers' particles while frame generation makes frames: GfxDraw.fg_late, held as the
+         * interface is, without running DLSS at them) */
+        if (g_rt == g_dlss.pend_color && (d->overlay || d->fg_late) && dlss_hold(d))
             return 2;
         int reads = 0;
         for (int i = 0; i < 8; ++i)
@@ -13105,7 +13107,7 @@ static int dlss_on_draw(const GfxDraw* d)
             g_fg_hudless_next |= d->tex[i] == g_dlss.scene;
         return 0;
     }
-    if (d->overlay)
+    if (d->overlay || d->fg_late)
         return 1;
     g_dlss.out_serial = 0;
     return 0;

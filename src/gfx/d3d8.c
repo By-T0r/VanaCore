@@ -124,7 +124,8 @@ static uint32_t g_water_shape_tiles; /* of them, tiles found by their shape: the
 static uint32_t g_water_kept_n; /* of them, kept for the water pass (d3d8_water.h water_keep), drawn at the scene's end (water_pass) */
 static void water_pass(GfxTex* color, GfxTex* depth, const GfxScene* s);
 static void rain_pass(GfxTex* color, GfxTex* depth, const GfxScene* s);
-static void weather_pass(GfxTex* color, GfxTex* depth, const GfxScene* s); /* d3d8_weather.h: snow, dust, leaves, embers... */
+static int weather_pass(const GfxScene* s); /* d3d8_weather.h: snow, dust, leaves, embers... moved on */
+static void weather_draw(GfxTex* color, GfxTex* depth, const GfxScene* s, int late); /* ... and drawn */
 static void snowfall_pass(const GfxScene* s); /* d3d8_snowfall.h: the snow that settles */
 static void snowprints_lost(void); /* d3d8_snowprints.h: the prints in it, their map's texture */
 static void grab_present(void), grab_lost(void); /* d3d8_grab.h: the game's screen-grab particles */
@@ -4346,9 +4347,16 @@ static void scene_finish(const char* why)
         water_pass(g_scene.rt, g_grass_depth, &g_scene.s); /* VanaCore's water over the world, the grass under it (d3d8_water.h) */
         birds_scene(g_scene.rt, g_grass_depth, &g_scene.s); /* MassBirds over the water, under the rain (birds.c) */
         rain_pass(g_scene.rt, g_grass_depth, &g_scene.s);  /* VanaCore's rain over it all (d3d8_rain.h) */
-        weather_pass(g_scene.rt, g_grass_depth, &g_scene.s); /* ... and its other weathers (d3d8_weather.h) */
+        /* ... and its other weathers (d3d8_weather.h): drawn after the scene's effects while frame generation makes frames, for
+         * the back end to draw them over DLSS's or FSR's output, out of what frame generation moves (GfxDraw.fg_late): with the
+         * scene, a flake was moved with the ground behind it, and the snow smeared and doubled in the frames it made */
+        const int wx = weather_pass(&g_scene.s), wx_late = wx && gfx_dlss_framegen_state(NULL, 0) == 2;
+        if (wx && !wx_late)
+            weather_draw(g_scene.rt, g_grass_depth, &g_scene.s, 0);
         snowfall_pass(&g_scene.s); /* ... the snow settled on the world and the characters, for the effects to lay (d3d8_snowfall.h) */
         gfx_scene_done(g_scene.rt, &g_scene.s);
+        if (wx_late)
+            weather_draw(g_scene.rt, g_grass_depth, &g_scene.s, 1);
         g_scene.world_done = 1;
         g_scene.tr_why = why[0] == 's' && why[1] == 'w' ? 'w' : why[0], g_scene.tr_draws = g_scene.draws;
     }

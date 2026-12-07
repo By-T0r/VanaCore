@@ -475,6 +475,8 @@ void scale_rules(float scale)
         g_probe = probe;
 }
 
+#include "camera_wheelmode.h" // wheel_mode, wheel_zooms, patch_wheel_mode: the wheel zooms in the first mouse option too
+
 // The wheel and the zoom keys, as the game reads them for its zoom: the distance they ask for
 void read_zoom(float ticks)
 {
@@ -483,7 +485,7 @@ void read_zoom(float ticks)
         g_target = kGameDistance; // both: the game's own, as both keys put its zoom back
     } else if (in || out) {
         g_target *= std::exp((in ? -kKeyRate : kKeyRate) * g_settings.zoom_speed * ticks / 60.0f);
-    } else if (g_game.mouse() && !hideui::mouse_over_window()) { // (over a menu, the wheel scrolls it and doesn't zoom)
+    } else if (wheel_zooms() && !hideui::mouse_over_window()) { // (over a menu, the wheel scrolls it and doesn't zoom)
         const int wheel = g_game.wheel();
         if (wheel != 0) {
             const int notches = (std::abs(wheel) + 1) / 2;
@@ -730,11 +732,12 @@ void patch_wheel()
         branch(jump, 0xE8, site[1], reinterpret_cast<std::uintptr_t>(&wheel_menu_open));
         ok = write_code(site[0], kXor, sizeof kXor) && write_code(site[1], jump, sizeof jump);
     }
-    if (ok)
+    if (ok) {
         log::write(L"Camera: the mouse wheel zooms with a menu up too, and scrolls the menu under the pointer (the game's menu "
                    L"check at FFXiMain.dll+0x%X)",
                    static_cast<unsigned>(menu_open - reinterpret_cast<std::uintptr_t>(module)));
-    else
+        patch_wheel_mode(module, site[1] - 8); // the message reader's start: sub esp,8 before its mov ecx,[menus]
+    } else
         log::write(L"Camera: the game's wheel code wasn't found; the wheel still doesn't zoom while engaged");
 }
 

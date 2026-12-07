@@ -242,7 +242,8 @@ static void snowfall_pass(const GfxScene* s)
      * in Lower Jeuno, white under every lamp) */
     float kd, ka, nd, na;
     d3d8_brighten(&kd, &ka), night_dim(&nd, &na);
-    const float at[7] = { g_cover.ox, g_cover.oy, g_cover.oz, COVER_N * COVER_CELL, ka * na, kd * nd, saturate_f(g_wx_set.relief) };
+    const float at[9] = { g_cover.ox, g_cover.oy, g_cover.oz, COVER_N * COVER_CELL, ka * na, kd * nd, saturate_f(g_wx_set.relief),
+                          fminf(fmaxf(g_wx_set.relief_scale, 0.25f), 4.0f), fminf(fmaxf(g_wx_set.bright, 0.5f), 1.5f) };
     float ents[GFX_SNOW_ENTS][4];
     sf_chars_near(inv[12], inv[14], saturate_f(g_wx_set.chars), ents);
     gfx_scene_snow(world, chars, g_cover.tex && g_cover.ready && g_rain_set.shelter ? g_cover.tex : NULL, at, &ents[0][0]);

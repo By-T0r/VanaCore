@@ -52,7 +52,8 @@ static float g_snow_relief;
     "  float4 snowc;  // ... the scene's ambient light; w the shelter map's reference height\n" \
     "  float4 snowm;  // ... the shelter map's corner in the world (x, z); z what the night leaves of the sun's or moon's light, w weather.snow.relief\n" \
     "  float4 snowe[16]; // ... the characters nearest the camera, each its own snow: x, z, how far it has built, its body's radius\n" \
-    SNOWP_U_HLSL
+    SNOWP_U_HLSL \
+    "  float4 snowb;  // ... x weather.snow.brightness, y weather.snow.relief.scale\n"
 
 /* the shelter map's texel (d3d8_rain.h g_cover: the roof's height in red and green), by its heap slot + 1 in u.snow.w. Among
  * the helpers Direct3D 11 swaps for its own (gfx_d3d11.c fx_source's BIND: open sky). Behind a real branch (SLOT_READS_HLSL) */
@@ -166,12 +167,13 @@ static float g_snow_relief;
      * and thins out down the joints between them, so the paving stays cut under it - by how deep in the stones the pixel is, \
      * as the reflections read it (the detail target's bent normal, shortened 1 to a half: gfx_hlsl.c POM_DIP, gfx_pom.h \
      * pom_refl). How far down it reaches goes by a noise in the world, some ten yalms and three across - drifted full in one \
-     * stretch, the joints bare in the next - and further as the snow builds. Not where a pixel covers more ground than a \
-     * joint is wide (foot): far off it would be a shimmer */ \
+     * stretch, the joints bare in the next - and further as the snow builds; the noise drawn u.snowb.y times larger \
+     * (weather.snow.relief.scale). Not where a pixel covers more ground than a joint is wide (foot): far off it would be a \
+     * shimmer */ \
     "float snow_relief(float2 fpx, float3 W, float amt, float foot) {\n" \
     "  float4 nd = detail_at(fpx);\n" \
     "  float dep = saturate(2.0 * (1.0 - sqrt(dot(nd.xyz, nd.xyz))));\n" \
-    "  float2 q = float2(W.x * 0.8 - W.z * 0.6, W.x * 0.6 + W.z * 0.8);\n" \
+    "  float2 q = float2(W.x * 0.8 - W.z * 0.6, W.x * 0.6 + W.z * 0.8) / max(u.snowb.y, 0.25);\n" \
     "  float n = 0.65 * snow_noise(q * 0.11 + 5.0) + 0.35 * snow_noise(q * 0.37 + 31.0);\n" \
     "  float reach = lerp(0.32, 1.2, smoothstep(0.36, 0.64, n)) + 0.3 * (amt - 0.7);\n" \
     "  return 1.0 - smoothstep(reach, reach + 0.3, dep) * u.snowm.w * (1.0 - smoothstep(0.03, 0.09, foot));\n" \
@@ -298,6 +300,7 @@ static float g_snow_relief;
     /* (the world's keeps a share of what it lies on: ground that is snow already - a snowfield's own texture, the prints \
      * pressed into it - shows through, and it lies thinner on dark rock; the lip's underside a little darker) */ \
     "  if (!chr) S *= (0.72 + 0.28 * saturate(lp / max(lit, 1e-3))) * (1.0 - 0.12 * lip / cover);\n" \
+    "  S *= u.snowb.x;\n" /* (weather.snow.brightness) */ \
     "  return float4(lerp(c, max(c, S), cover), cover);\n" \
     "}\n" \
     SNOWP_FUNCS_HLSL

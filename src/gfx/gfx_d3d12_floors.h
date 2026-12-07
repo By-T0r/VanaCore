@@ -49,7 +49,7 @@ int gfx_scene_rain_mask_wanted(void)
 static struct
 {
     GfxTex* shelter;
-    float world, chars, at[7]; /* (at 4, 5: what the world's lit draws keep of the ambient, of the sun's light; 6: weather.snow.relief) */
+    float world, chars, at[9]; /* (at 4, 5: what the world's lit draws keep of the ambient, of the sun's light; 6: weather.snow.relief, 7 its .scale; 8 weather.snow.brightness) */
     float ents[GFX_SNOW_ENTS][4];
     uint64_t serial;
 } g_snow_in;
@@ -89,6 +89,7 @@ int gfx_scene_snow_prints(GfxTex* prints, GfxTex* paths, const float* at)
 static void snow_coat_u(FxU* u, const GfxScene* s)
 {
     memset(u->snow, 0, sizeof u->snow), memset(u->snowp, 0, sizeof u->snowp), memset(u->snowq, 0, sizeof u->snowq);
+    u->snowb[0] = u->snowb[1] = 1.0f, u->snowb[2] = u->snowb[3] = 0.0f;
     float vinv[16];
     if (g_snow_in.serial != g_serial || !(g_snow_in.world + g_snow_in.chars > 0.0f) || !mat_inverse(vinv, s->view))
         return;
@@ -99,6 +100,7 @@ static void snow_coat_u(FxU* u, const GfxScene* s)
     for (int c = 0; c < 3; ++c) /* (lit as the ground under it: night_light's share of the game's light, d3d8_snowfall.h) */
         u->snowc[c] = s->ambient[c] * g_snow_in.at[4];
     u->snowm[2] = g_snow_in.at[5], u->snowm[3] = g_snow_in.at[6];
+    u->snowb[0] = g_snow_in.at[8], u->snowb[1] = g_snow_in.at[7];
     GfxTex* m = g_snow_in.shelter;
     if (m && m->srv >= 0 && g_snow_in.at[3] > 0.0f)
     {

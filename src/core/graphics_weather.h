@@ -47,6 +47,10 @@ static void read_weather(When when)
     // weather.snow.relief (0 an even blanket to 1, 0.7 as made): on Stone Relief's paving the snow lies on the stones and thins
     // out down the joints between them, by a pattern in the world: drifted full in one stretch, the joints bare in the next
     wx.relief = number(L"weather.snow.relief", 0.7f, 0.0f, 1.0f);
+    // weather.snow.relief.scale (0.25 to 4, 1 as made): how big those stretches are - the pattern's noise drawn this much larger
+    wx.relief_scale = number(L"weather.snow.relief.scale", 1.0f, 0.25f, 4.0f);
+    // weather.snow.brightness (0.5 to 1.5, 1 as made): the settled snow's colour, times
+    wx.bright = number(L"weather.snow.brightness", 1.0f, 0.5f, 1.5f);
     // weather.snow.in.<weather>=0|1: the weathers the snow lies in. snow (snow and blizzards) and clouds, on as made, and off
     // as made: clear, sun, fog, wind (wind and gales), light (auroras, stellar glare), dark (gloom, darkness). In one that is
     // not snow, snow falls too and settles as in a snowfall (d3d8_weather.h wx_snow_too). weather.snow.zones=1 (off as

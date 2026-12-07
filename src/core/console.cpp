@@ -427,6 +427,16 @@ bool chip(const char* label, int count, unsigned colour, bool on, float h)
     return clicked;
 }
 
+// A kind's pill clicked: with every kind shown, it shows only its own; after that a click adds its kinds or takes them
+// away, and taking away the last shows every kind again
+void pick_kinds(unsigned bits)
+{
+    constexpr unsigned kAll = (1u << kKinds) - 1;
+    g_view.kinds = g_view.kinds == kAll ? bits : g_view.kinds ^ bits;
+    if (g_view.kinds == 0)
+        g_view.kinds = kAll;
+}
+
 void source_menu()
 {
     if (!ImGui::BeginPopup("##console_sources"))
@@ -530,7 +540,7 @@ void toolbar()
             count += (c.bits & (1u << k)) != 0 ? g_view.counts[k] : 0;
         ImGui::SameLine(0.0f, gap);
         if (chip(c.label, count, look(c.colour).colour, (g_view.kinds & c.bits) != 0, h))
-            g_view.kinds ^= c.bits;
+            pick_kinds(c.bits);
     }
     // the search, Copy and Clear at the right, or on a line of their own when there's no room
     const float used = ImGui::GetItemRectMax().x - left_x;

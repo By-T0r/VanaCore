@@ -553,9 +553,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
         binds::run_pending();
         return 0;
     }
-    // /freecam's turn (right button held): the movement is the camera's before VanaCore's windows', the cursor stays hidden, and
+    // /freecam's turn (a button held): the movement is the camera's before VanaCore's windows', the cursor stays hidden, and
     // the release ends it and still goes on to them (ImGui had the press; without it, no window took the mouse again)
-    const bool fly_release = message == WM_RBUTTONUP && camera::fly_dragging() && camera::fly_mouse(message, wparam);
+    const bool fly_release =
+        (message == WM_RBUTTONUP || message == WM_LBUTTONUP) && camera::fly_dragging() && camera::fly_mouse(message, wparam);
     if (message == WM_MOUSEMOVE && camera::fly_dragging() && camera::fly_mouse(message, wparam))
         return 0;
     if (message == WM_SETCURSOR && camera::fly_dragging()) {
@@ -564,7 +565,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     }
     if ((message >= WM_MOUSEFIRST && message <= WM_MOUSELAST && mouse(window, message, wparam, lparam)) || fly_release)
         return 0;
-    // /freecam: the wheel (the camera's speed), the right button and the mouse's movement while it's held (the camera's turn) are
+    // /freecam: the wheel (the camera's speed), the buttons and the mouse's movement while one's held (the camera's turn) are
     // the free camera's; the game doesn't zoom, turn its camera or cancel with them
     if (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST && camera::fly_mouse(message, wparam))
         return 0;

@@ -2493,7 +2493,7 @@ local FLY = {
     { caps = { 'E', 'Space' }, text = 'Up' },
     { caps = { 'Q', 'C' }, text = 'Down' },
     { caps = { 'Shift' }, text = 'Four times as fast' },
-    { caps = { 'Right-drag' }, text = 'Look; the wheel sets the speed' },
+    { caps = { 'Drag' }, text = 'Look, with either mouse button; the wheel sets the speed' },
     { caps = { 'V' }, text = 'First person, the game\'s own view: it hides your character' },
 }
 

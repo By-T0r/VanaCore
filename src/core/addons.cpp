@@ -2076,7 +2076,7 @@ bool freecam_command(const std::string& command, const std::vector<std::string>&
         say_error("The free camera needs a character in the world.");
     else
         say(on ? "Free camera on (your character stands still): W A S D fly, E or Space up, Q or C down, Shift fast, wheel "
-                 "for speed, right button or arrows to look. /freecam again returns."
+                 "for speed, drag with either mouse button or the arrows to look. /freecam again returns."
                : "Free camera off.");
     return true;
 }

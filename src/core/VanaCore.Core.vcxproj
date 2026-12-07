@@ -425,6 +425,7 @@ exit /b 0</Command>
     <ClInclude Include="camera.hpp" />
     <ClInclude Include="camera_walls.h" />
     <ClInclude Include="camera_stick.h" />
+    <ClInclude Include="camera_flymouse.h" />
     <ClInclude Include="framepacing.hpp" />
     <ClInclude Include="gearload.hpp" />
     <ClInclude Include="fightwatch.hpp" />

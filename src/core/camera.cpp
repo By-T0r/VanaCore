@@ -930,10 +930,10 @@ void trace_add(TraceRow& row, const float* at, const float* eye, float distance,
 
 // /freecam: the camera detached from the character. The view the game builds each frame (shift_view() below) is replaced with one from a
 // pose of ours, taken from the game's own view in the frame the free camera comes on and moved from there: W A S D along where it looks and
-// across, E or Space up, Q or C down, Shift four times as fast, the wheel's notches the speed, the mouse (the right button held) or the
+// across, E or Space up, Q or C down, Shift four times as fast, the wheel's notches the speed, the mouse (either button held) or the
 // arrow keys turning it. The game's camera code goes on beneath, following the character as ever, so turning the free camera off is the
-// game's camera where it was. The keys it takes (takes_key(), asked by the game's DirectInput keyboard read) and the right button, the
-// mouse's movement while it's held and the wheel (fly_mouse(), asked by the game window's procedure: the game makes no DirectInput mouse)
+// game's camera where it was. The keys it takes (takes_key(), asked by the game's DirectInput keyboard read) and the buttons, the
+// mouse's movement while one's held and the wheel (fly_mouse(), asked by the game window's procedure: the game makes no DirectInput mouse)
 // are kept from the game: the character stands still, and the game's camera neither turns nor zooms. The view's axes are its columns: the
 // game builds it with D3DXMatrixLookAt (z = the way it looks, or back from it for the right-handed one, x = up cross z, y = z cross x; _41
 // to _43 the eye against them). The pose is the way it looks, the world's up (the vertical axis, signed by the game's own y, which always
@@ -966,7 +966,9 @@ constexpr int kFlyTries = 90;             // views that weren't the shape before
 
 std::atomic<bool> g_fc_on{false};         // /freecam
 std::atomic<long> g_fc_dx{0}, g_fc_dy{0}, g_fc_dz{0}; // the mouse's movement and wheel taken since the last frame
-std::atomic<bool> g_fc_drag{false};       // the right button's held, its press kept from the game
+std::atomic<bool> g_fc_drag{false};       // a button's held for the turn, its press kept from the game
+std::atomic<unsigned> g_fc_buttons{0};    // ... which: 1 the left, 2 the right (the game turns its camera with either, as its
+                                          // mouse mode says: the left alone did nothing here, reported 2026-12-07)
 POINT g_fc_cursor{};                      // where the cursor was when it went down
 bool g_fc_cursor_ok = false;              // ... and was read: put back when the button's let go
 POINT g_fc_center{};                      // where the cursor is held while it drags: where it went down (fly_drag)
@@ -1123,70 +1125,7 @@ void fly_turn(float yaw, float tilt)
     }
 }
 
-// The mouse's movement while the right button is held (counts from where the cursor is held, turned into yaw and tilt by fly_step())
-void fly_look(long dx, long dy)
-{
-    g_fc_dx += dx;
-    g_fc_dy += dy;
-}
-
-// The wheel's turn (120 a notch), the camera's speed
-void fly_wheel(long dz)
-{
-    g_fc_dz += dz;
-}
-
-// Where the cursor is held for a drag that began at `at`: there, kept kFlyHoldEdge pixels in from its monitor's edges (so the
-// mouse still turns the camera that way). Not the window's middle: a mouse movement already on its way when the cursor was
-// taken there (Windows had worked out where it ends, from where the button went down, while VanaCore's mouse hook held it)
-// landed back by `at`, and the camera turned by all of the way between: the jump on the first click (2026-11-12, seen with a
-// breakpoint on SetCursorPos: the free camera's were the only calls)
-constexpr LONG kFlyHoldEdge = 32;
-POINT fly_hold_point(POINT at)
-{
-    MONITORINFO monitor{};
-    monitor.cbSize = sizeof monitor;
-    if (!GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &monitor))
-        return at;
-    const RECT& r = monitor.rcMonitor;
-    if (r.right - r.left > kFlyHoldEdge * 2)
-        at.x = std::min(std::max(at.x, r.left + kFlyHoldEdge), r.right - 1 - kFlyHoldEdge);
-    if (r.bottom - r.top > kFlyHoldEdge * 2)
-        at.y = std::min(std::max(at.y, r.top + kFlyHoldEdge), r.bottom - 1 - kFlyHoldEdge);
-    return at;
-}
-
-// The right button down or up. Down, the cursor is hidden at once and held where it went down (fly_hold_point: it's put back
-// there after each movement, so the mouse turns the camera as far as it goes), and the window captures the mouse; up, it shows
-// again there (the move makes Windows ask the window for its cursor), unless the game's gone to the background meanwhile
-// (Alt+Tab): it's another program's cursor by then, and putting it back pulled it into the game's window
-void fly_drag(bool down)
-{
-    if (g_fc_drag.exchange(down) == down)
-        return;
-    const HWND window = window::handle();
-    if (down) {
-        g_fc_cursor_ok = GetCursorPos(&g_fc_cursor) != FALSE;
-        SetCursor(nullptr);
-        g_fc_centered = false;
-        if (window != nullptr && g_fc_cursor_ok) {
-            const POINT hold = fly_hold_point(g_fc_cursor);
-            g_fc_center = hold;
-            g_fc_centered = true;
-            SetCapture(window);
-            if (hold.x != g_fc_cursor.x || hold.y != g_fc_cursor.y)
-                SetCursorPos(hold.x, hold.y);
-            if (!GetCursorPos(&g_fc_rest))
-                g_fc_rest = hold;
-        }
-    } else {
-        if (window != nullptr && GetCapture() == window)
-            ReleaseCapture();
-        if (g_fc_cursor_ok && !window::in_background())
-            SetCursorPos(g_fc_cursor.x, g_fc_cursor.y);
-        g_fc_cursor_ok = false;
-    }
-}
+#include "camera_flymouse.h" // fly_look, fly_wheel, fly_hold_point, fly_drag, fly_held: the free camera's mouse
 
 // The keys' answer to a press of the game's: typing in the chat line or an ImGui box, or the game in the background, leaves them
 // the game's
@@ -1204,7 +1143,7 @@ void fly_step(float seconds)
 {
     // a drag whose release never came (the window lost the mouse), or the game gone to the background with the button held
     // (Alt+Tab): it ends here
-    if (g_fc_drag.load() && ((GetAsyncKeyState(VK_RBUTTON) & 0x8000) == 0 || window::in_background()))
+    if (g_fc_drag.load() && (!fly_held() || window::in_background()))
         fly_drag(false);
     const long dx = g_fc_dx.exchange(0), dy = g_fc_dy.exchange(0), dz = g_fc_dz.exchange(0);
     if (g_fc_hold.load()) { // what the mouse and keys asked meanwhile is dropped, so none of it is left to glide on after
@@ -2182,15 +2121,22 @@ bool fly_mouse(UINT message, WPARAM wparam)
     case WM_MOUSEWHEEL:
         fly_wheel(GET_WHEEL_DELTA_WPARAM(wparam));
         return true;
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
     case WM_RBUTTONDOWN:
-    case WM_RBUTTONDBLCLK:
+    case WM_RBUTTONDBLCLK: // either button turns it, as the game's own camera turns with the left too in its mouse modes
+        g_fc_buttons |= message == WM_RBUTTONDOWN || message == WM_RBUTTONDBLCLK ? 2u : 1u;
         fly_drag(true);
         return true;
-    case WM_RBUTTONUP:
-        if (!g_fc_drag.load())
+    case WM_LBUTTONUP:
+    case WM_RBUTTONUP: {
+        const unsigned bit = message == WM_RBUTTONUP ? 2u : 1u;
+        if ((g_fc_buttons.fetch_and(~bit) & bit) == 0)
             return false; // the release of a press the game had, from before the free camera came on
-        fly_drag(false);
+        if (g_fc_buttons.load() == 0) // (the other still held: the turn goes on with it)
+            fly_drag(false);
         return true;
+    }
     case WM_MOUSEMOVE: {
         if (!g_fc_drag.load())
             return false;

@@ -17,10 +17,10 @@ namespace vcapp {
 
 namespace {
 
-// the rail down the left (kRail wide), the head right of it, the tabs and their page under it, the glass bar (kBar tall)
-// across the bottom, the rail stopping on it
-constexpr float kW = 720, kH = 540, kRailW = 68, kHead = 64, kBar = 86, kPlayW = 140, kPlayH = 42;
-constexpr float kRailTop = 60, kRailRow = 44, kRailBottom = kH - kBar - 8; // the rail's servers, a row each, down to the glass
+// the rail down the left (kRail wide) to the bottom, the head right of it, the tabs and their page under it, and under that
+// the glass bar (kBar from the bottom, kGap round it): a panel floating like the page, as wide
+constexpr float kW = 720, kH = 540, kRailW = 68, kHead = 64, kBar = 86, kGap = 12, kPlayW = 140, kPlayH = 42;
+constexpr float kRailTop = 60, kRailRow = 44, kRailBottom = kH - 12; // the rail's servers, a row each
 constexpr float kCloseX = 7.5f;                                           // the close X's size (either side of its middle)
 constexpr std::uint32_t kVersionColour = 0xF3DE9C; // the head's version: a light yellow
 constexpr std::uint32_t kNewColour = 0xFFD84A;     // a tab's NEW: a bright yellow
@@ -157,15 +157,15 @@ void Home::render()
     tips_.clear();
     bars_.clear();
     canvas_.card(0);
-    const D2D1_RECT_F glass = D2D1::RectF(0, kH - kBar, kW, kH);
-    canvas_.backdrop(&glass);
+    const D2D1_RECT_F glass = D2D1::RectF(kRailW + kGap, kH - kBar, kW - kGap, kH - kGap);
+    canvas_.backdrop(&glass, 8); // (the page's corners)
     if (tab_ == kErrors && errors().empty())
         tab_ = kOverview;
     draw_rail();
     draw_head();
     // the tabs under the head, their page under them
     draw_tabs(kRailW + 16, kHead);
-    draw_page(D2D1::RectF(kRailW + 12, kHead + 36, kW - 12, kH - kBar - 12));
+    draw_page(D2D1::RectF(kRailW + kGap, kHead + 36, kW - kGap, kH - kBar - kGap));
     draw_footer();
     if (menu_)
         draw_menu();
@@ -190,15 +190,14 @@ void Home::server_tile(const Server& s, const D2D1_RECT_F& r, float radius)
                          (r.top + r.bottom) / 2, ui::rgb(s.ink));
 }
 
-// The rail, down to the glass: VanaCore's logo, each server (the picked one square-ish with a bar and a ring, the rest round),
-// and + to add one; the wheel scrolls the servers when there are more than fit
+// The rail, top to bottom: VanaCore's logo, each server (the picked one square-ish with a bar and a ring, the rest round), and
+// + to add one; the wheel scrolls the servers when there are more than fit
 void Home::draw_rail()
 {
-    const float foot = kH - kBar;
-    canvas_.clip(D2D1::RectF(0, 0, kRailW, foot)); // (a round rectangle cut at the rail's edge and the glass: the card's corner kept)
-    canvas_.fill(0, 0, kRailW + 20, foot + 20, ui::kRadius, ui::rgb(0x060810, 0.55f));
+    canvas_.clip(D2D1::RectF(0, 0, kRailW, kH)); // (a round rectangle cut at the rail's edge: the card's corners kept)
+    canvas_.fill(0, 0, kRailW + 20, kH, ui::kRadius, ui::rgb(0x04050A, 0.68f));
     canvas_.unclip();
-    canvas_.line(kRailW - 0.5f, 0, kRailW - 0.5f, foot, ui::rgb(ui::pal::white, 0.06f));
+    canvas_.line(kRailW - 0.5f, 0, kRailW - 0.5f, kH, ui::rgb(ui::pal::white, 0.06f));
     const float mx = kRailW / 2;
     canvas_.logo(mx - 17, 12, 34);
     canvas_.line(mx - 15, 54.5f, mx + 15, 54.5f, ui::rgb(ui::pal::white, 0.1f));
@@ -302,11 +301,12 @@ void Home::draw_head()
     tip(kRailApp, L"VanaCore settings and logs");
 }
 
-// The glass bar across the bottom: the server's account (Retail's profile) and START side by side in its middle
+// The glass bar under the page: the server's account (Retail's profile) and START side by side in its middle
 void Home::draw_footer()
 {
-    const float mid = kH - kBar / 2, left = 0, w = kW;
-    if (draw_update(left, w, kH, mid)) // (VanaCore being updated: its line and bar in their place, home_update.cpp)
+    const float top = kH - kBar, bottom = kH - kGap, left = kRailW + kGap, w = kW - kRailW - 2 * kGap;
+    float mid = (top + bottom) / 2;
+    if (draw_update(left, w, bottom, mid)) // (VanaCore being updated: its line and bar in their place, home_update.cpp)
         return;
     const Server& s = current();
     const float gap = 10;
@@ -688,7 +688,7 @@ void Home::wheel(WPARAM wparam, LPARAM lparam)
     ScreenToClient(window_, &p);
     const D2D1_POINT_2F at = canvas_.to_card(p.x, p.y);
     const int dir = GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -1 : 1;
-    if (at.x < kRailW && at.y < kH - kBar) // (the rail stops at the glass)
+    if (at.x < kRailW)
         rail_scroll_ = std::max(0, rail_scroll_ + dir);
     else if (drop_ >= 0)
         drop_scroll_ = std::max(0, drop_scroll_ + dir * 2);

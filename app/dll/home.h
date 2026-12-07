@@ -2,7 +2,7 @@
 // The app's first view: VanaCore's card over the background picture. Down its left, the server rail: VanaCore's logo, Retail
 // and each private server the player added (its icon, else its initials), and + to add one. Right of it, the server picked:
 // its name and line (VanaCore's own settings, the gear, beside the close X), its tabs (Overview, Accounts, Addons, Pivot,
-// Graphics; Errors, red, when something's wrong) and their page. Across the bottom under them all, a glass bar: the account
+// Graphics; Errors, red, when something's wrong) and their page, and under the page a glass bar floating like it: the account
 // (a private server's) and START.
 // The pages: home_pages.cpp (Overview, Graphics, Pivot), home_servers.cpp (the servers, Accounts, Add a server: Directory,
 // From an install, By hand), home_addons.cpp, home_settings.cpp and home_profiles.cpp (VanaCore's Settings and Logs; Errors),
@@ -268,7 +268,7 @@ private:
     std::wstring bundled_line(float& share, bool& failed) const;
     void draw_bundled(int index, float right, float cy);
     bool press_bundled(int hit);
-    bool draw_update(float x, float w, float h, float mid);
+    bool draw_update(float x, float w, float bottom, float& mid);
     bool updating() const;
     bool up_to_date() const;
     void updated();

@@ -82,8 +82,9 @@ public:
     // The card: its shadow, its page, the head's tint `head` tall (0: none) and the hairline round it
     void card(float head);
     // The background picture (the RCDATA resource BACKDROP; none: nothing) covering the card, under a dark tint, deeper at the
-    // top and the bottom; and `glass` (none: no glass) frosted, the picture blurred under it. After card().
-    void backdrop(const D2D1_RECT_F* glass = nullptr);
+    // top and the bottom; and `glass` (none: no glass) frosted, the picture blurred under it, its corners `glass_radius`. After
+    // card().
+    void backdrop(const D2D1_RECT_F* glass = nullptr, float glass_radius = 0);
     // An icon (ui::icon's), its middle at (cx, cy)
     void glyph(wchar_t code, Font font, float cx, float cy, D2D1_COLOR_F colour);
     // A progress bar `w` wide from (x, y), `t` 0..1 of it filled

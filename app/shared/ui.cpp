@@ -542,7 +542,7 @@ void Canvas::shade(float y0, float y1, float a0, float a1)
     release(collection);
 }
 
-void Canvas::backdrop(const D2D1_RECT_F* glass)
+void Canvas::backdrop(const D2D1_RECT_F* glass, float glass_radius)
 {
     ID2D1Bitmap* bitmap = bitmap_of(backdrop_img_);
     ID2D1Bitmap* frosted = glass != nullptr ? bitmap_of(frosted_img_) : nullptr;
@@ -566,16 +566,24 @@ void Canvas::backdrop(const D2D1_RECT_F* glass)
         shade(0, h * 0.38f, 0.7f, 0.0f);
         shade(h * 0.36f, h, 0.0f, 0.75f);
         if (glass != nullptr) {
-            // the glass: the same picture blurred where it is (the frosted one, stretched the same), darkened, a hairline on top
-            rt_->PushAxisAlignedClip(*glass, D2D1_ANTIALIAS_MODE_ALIASED);
-            if (frosted != nullptr)
-                rt_->DrawBitmap(frosted, cover, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-            brush_->SetColor(rgb(pal::ink, 0.5f));
-            rt_->FillRectangle(*glass, brush_);
-            brush_->SetColor(rgb(pal::white, 0.035f));
-            rt_->FillRectangle(*glass, brush_);
-            rt_->PopAxisAlignedClip();
-            line(glass->left, glass->top + 0.5f, glass->right, glass->top + 0.5f, rgb(pal::white, 0.12f));
+            // the glass, its corners rounded: the same picture blurred where it is (the frosted one, stretched the same),
+            // darkened, a hairline round it
+            ID2D1RoundedRectangleGeometry* pane = nullptr;
+            ID2D1Layer* inner = nullptr;
+            if (SUCCEEDED(d2d_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(*glass, glass_radius, glass_radius), &pane)) &&
+                SUCCEEDED(rt_->CreateLayer(&inner))) {
+                rt_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), pane), inner);
+                if (frosted != nullptr)
+                    rt_->DrawBitmap(frosted, cover, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+                brush_->SetColor(rgb(pal::ink, 0.5f));
+                rt_->FillRectangle(*glass, brush_);
+                brush_->SetColor(rgb(pal::white, 0.035f));
+                rt_->FillRectangle(*glass, brush_);
+                rt_->PopLayer();
+            }
+            release(inner);
+            release(pane);
+            outline(glass->left, glass->top, glass->right - glass->left, glass->bottom - glass->top, glass_radius, rgb(pal::white, 0.12f));
         }
         rt_->PopLayer();
     }

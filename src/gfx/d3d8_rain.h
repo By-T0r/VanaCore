@@ -159,6 +159,7 @@ static int rain_game_skip(const GfxDraw* d, uint32_t tex0)
 #define COVER_ROWS 6 /* rows laid a frame (12 before the zone's own meshes made each cell's cast dearer) */
 #define COVER_MOST 400000u /* triangles kept, at most */
 #define COVER_SKY 1e9f
+#define COVER_NONE 2e9f /* (while a map is laid) nothing at all over or under the cell's middle: inside a wall (cover_fill) */
 #define COVER_FMT 21u /* D3DFMT_A8R8G8B8: the roof's height about the map's reference, 8.8 fixed point in R (whole) and G (fraction), 0xFFFF the sky; the leaves' in B and A (d3d8_canopy.h) */
 #define COVER_RANGE 128.0f
 static struct
@@ -302,8 +303,12 @@ static void cover_src_clear(int k)
 void d3d8_set_cover(const GrassFloors* f)
 {
     cover_src_clear(0);
-    if (g_cover_src[1].zone && (!f || f->zone != g_cover_src[1].zone))
-        cover_src_clear(1); /* the meshes of a zone left */
+    /* the meshes of a zone left, once another zone's collision comes (a zone change hands its own none first, zone_casters.cpp).
+     * Not at a collision let go (none, zone 0): the collision is read again mid-zone when something else wants it (Weather
+     * Effects or the rain switched on, the collision view, the ray-traced reflections), and that dropped the zone's drawn roofs
+     * till the next zone - the snow fell and lay in Lower Jeuno's halls and under its arcades */
+    if (g_cover_src[1].zone && f && f->zone && f->zone != g_cover_src[1].zone)
+        cover_src_clear(1);
     if (!f || !f->zone || !f->npairs || !f->nmesh || !f->ntris || !f->tris || !f->mesh_first || !f->matrices || !f->pairs)
     {
         cover_build();
@@ -372,8 +377,9 @@ void d3d8_set_cover_mesh(int zone, const float* pos, uint32_t npos)
  * surface over the reference height `ref` is a roof whose floor the collision lacks (a pillar with no top face).
  *   Only the collision's surfaces can be the lid (COVER_LID): one the game draws (source 1, the zone's own meshes) is seen, so
  * it shelters however far over the floor it is. Lower Jeuno's halls under the streets are deeper than the lid's 35 yalms, and
- * the rain fell in them as if the street over them were the zone's lid */
-static float cover_roof(float x, float z, float ref)
+ * the rain fell in them as if the street over them were the zone's lid. COVER_NONE with nothing cast at all (cover_roof's
+ * the sky) */
+static float cover_cast(float x, float z, float ref)
 {
     float ys[32];
     unsigned char seen[32];
@@ -406,7 +412,7 @@ static float cover_roof(float x, float z, float ref)
         ys[at] = y, seen[at] = s;
     }
     if (ny == 0)
-        return COVER_SKY;
+        return COVER_NONE;
     if (ny == 1)
         return ys[0] < ref - 1.0f && (seen[0] || ref - ys[0] <= COVER_LID) ? ys[0] : COVER_SKY;
     for (int i = 1; i < ny; ++i) /* highest in space first: the smallest y */
@@ -430,6 +436,12 @@ static float cover_roof(float x, float z, float ref)
     return COVER_SKY;
 }
 
+static float cover_roof(float x, float z, float ref)
+{
+    const float y = cover_cast(x, z, ref);
+    return y < COVER_NONE ? y : COVER_SKY;
+}
+
 #include "d3d8_rain_ground.h" /* the far drops' ground and roofs */
 
 /* the roof over (x, z) from the map in use, at once (the drops' and the characters' shelter, every frame); off the map, the
@@ -449,7 +461,9 @@ static float cover_at(float x, float z, float ref, int exact)
 /* the laid map (next) into the one in use, each roof kept only where the four cells round it are under a roof too: a cell's
  * roof is its middle's, so a roof's edge reached out up to a cell past its wall (dry steps along a building's front, dry
  * squares round a plinth); drawn in by a cell, it never does, and things under some 1.5 yalms across (a statue's arm, a
- * lamp's cap) shelter nothing. The shader's soft read (emit_rain_fs) fades over the cells left */
+ * lamp's cap) shelter nothing. The shader's soft read (emit_rain_fs) fades over the cells left. A wall's cell (cover_fill)
+ * is kept whole */
+static unsigned char g_cover_fill[COVER_N * COVER_N]; /* the pass of cover_fill that gave the cell its roof, 0 none */
 static void cover_erode(void)
 {
     for (int j = 0; j < COVER_N; ++j)
@@ -457,10 +471,38 @@ static void cover_erode(void)
         {
             const float* n = g_cover.next;
             const int c = j * COVER_N + i;
-            const int all = n[c] < COVER_SKY && (i == 0 || n[c - 1] < COVER_SKY) && (i == COVER_N - 1 || n[c + 1] < COVER_SKY) &&
-                            (j == 0 || n[c - COVER_N] < COVER_SKY) && (j == COVER_N - 1 || n[c + COVER_N] < COVER_SKY);
+            const int all = n[c] < COVER_SKY && (g_cover_fill[c] || ((i == 0 || n[c - 1] < COVER_SKY) && (i == COVER_N - 1 || n[c + 1] < COVER_SKY) &&
+                                                                     (j == 0 || n[c - COVER_N] < COVER_SKY) && (j == COVER_N - 1 || n[c + COVER_N] < COVER_SKY)));
             g_cover.map[c] = all ? n[c] : COVER_SKY;
         }
+}
+
+/* a cell inside a wall: nothing over or under its middle (COVER_NONE). As the sky it opened the cells beside it (cover_erode,
+ * then the shaders' soft reads): in Lower Jeuno's halls, whose ceilings end at each wall's face, the snow lay along every wall
+ * and fell beside them. It takes the highest roof of the four cells round it, up to three cells into a thick wall (each pass
+ * from the cells the last ones gave, so a solid isn't filled across from one side); with none, a solid out in the open, the sky */
+static void cover_fill(void)
+{
+    float* n = g_cover.next;
+    memset(g_cover_fill, 0, sizeof g_cover_fill);
+    for (unsigned char pass = 1; pass <= 3; ++pass)
+        for (int j = 0; j < COVER_N; ++j)
+            for (int i = 0; i < COVER_N; ++i)
+            {
+                const int c = j * COVER_N + i;
+                if (n[c] < COVER_NONE)
+                    continue;
+                const int k[4] = { i > 0 ? c - 1 : -1, i < COVER_N - 1 ? c + 1 : -1, j > 0 ? c - COVER_N : -1, j < COVER_N - 1 ? c + COVER_N : -1 };
+                float y = COVER_NONE;
+                for (int e = 0; e < 4; ++e)
+                    if (k[e] >= 0 && n[k[e]] < COVER_SKY && g_cover_fill[k[e]] < pass)
+                        y = fminf(y, n[k[e]]);
+                if (y < COVER_NONE)
+                    n[c] = y, g_cover_fill[c] = pass;
+            }
+    for (int c = 0; c < COVER_N * COVER_N; ++c)
+        if (n[c] >= COVER_NONE)
+            n[c] = COVER_SKY;
 }
 
 /* the map laid round (x, z) a few rows a frame; the texture made and filled once it's whole */
@@ -482,9 +524,10 @@ static void cover_update(float x, float y, float z)
     {
         for (int r = 0; r < COVER_ROWS && g_cover.row < COVER_N; ++r, ++g_cover.row)
             for (int i = 0; i < COVER_N; ++i)
-                g_cover.next[g_cover.row * COVER_N + i] = cover_roof(g_cover.nx + ((float)i + 0.5f) * COVER_CELL, g_cover.nz + ((float)g_cover.row + 0.5f) * COVER_CELL, g_cover.ny);
+                g_cover.next[g_cover.row * COVER_N + i] = cover_cast(g_cover.nx + ((float)i + 0.5f) * COVER_CELL, g_cover.nz + ((float)g_cover.row + 0.5f) * COVER_CELL, g_cover.ny);
         if (g_cover.row >= COVER_N)
         {
+            cover_fill();
             cover_erode();
             g_cover.ox = g_cover.nx, g_cover.oz = g_cover.nz, g_cover.oy = g_cover.ny;
             g_cover.dirty = 1;

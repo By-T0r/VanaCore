@@ -343,6 +343,42 @@ function M.measure(str, font, size)
 end
 local measure = M.measure
 
+-- An icon's ink: the middle of its glyph as drawn, from where its text is placed. The icon font's glyphs have 4 px of
+-- spacing after them (gui.cpp add_fonts, as Ashita's) and sit a little high in their line, so an icon centred by its text
+-- box was drawn 2 px left and high of the middle it's centred on, and the box that takes its click looked to reach further
+-- right and down than up and left. Kept as measure's are; the text box's middle when the glyph can't be read.
+local inked, inked_scale = {}, nil
+function M.ink(str, font, size)
+    if inked_scale ~= M.scale then
+        inked, inked_scale = {}, M.scale
+    end
+    local key = tostring(font) .. '|' .. tostring(size) .. '|' .. str
+    local entry = inked[key]
+    if entry == nil then
+        local b1, b2, b3 = str:byte(1, 3)
+        local glyph
+        if #str == 3 and b1 >= 0xE0 then -- a code point of three bytes, as Font Awesome's are (utf8 above)
+            push(font, size)
+            local ok, found = pcall(function ()
+                return imgui.GetFontBaked():FindGlyph((b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80))
+            end)
+            pop()
+            if ok and found ~= nil and found.X1 > found.X0 and found.Y1 > found.Y0 then
+                glyph = found
+            end
+        end
+        if glyph ~= nil then
+            entry = { (glyph.X0 + glyph.X1) / 2, (glyph.Y0 + glyph.Y1) / 2 }
+        else
+            local w, h = measure(str, font, size)
+            entry = { w / 2, h / 2 }
+        end
+        inked[key] = entry
+    end
+    return entry[1], entry[2]
+end
+local ink = M.ink
+
 function M.text(dl, x, y, str, color, font, size, alpha)
     push(font, size)
     dl:AddText({ x, y }, u32(color, alpha), str)
@@ -525,9 +561,9 @@ end
 -- to top-right (across the arrow, which points up-left)
 function DRAWN.pointer_off(dl, cx, cy, size, c)
     local str = fa('pointer')
-    local w, h = measure(str, fonts.icons, size)
+    local mx, my = ink(str, fonts.icons, size)
     push(fonts.icons, size)
-    dl:AddText({ cx - w / 2, cy - h / 2 }, c, str)
+    dl:AddText({ math.floor(cx - mx + 0.5), math.floor(cy - my + 0.5) }, c, str)
     pop()
     local r = size * M.scale * 0.6
     dl:AddLine({ cx - r, cy + r }, { cx + r, cy - r }, c, math.max(1, size * M.scale * 0.14))
@@ -539,8 +575,8 @@ function M.icon_centred(dl, cx, cy, name, color, size, alpha)
         return
     end
     local str = fa(name)
-    local w, h = measure(str, fonts.icons, size)
-    text(dl, cx - w / 2, cy - h / 2, str, color, fonts.icons, size, alpha)
+    local mx, my = ink(str, fonts.icons, size) -- by its ink, not its text box (M.ink)
+    text(dl, math.floor(cx - mx + 0.5), math.floor(cy - my + 0.5), str, color, fonts.icons, size, alpha)
 end
 local icon_centred = M.icon_centred
 
@@ -1561,8 +1597,7 @@ function M.button(id, x, cy, label, icon_name, kind, enabled, alpha_scale, heigh
         return clicked and enabled ~= false, w
     end
     if icon_name then
-        -- a glyph a pixel lower: centred on its line it sits above the label's letters (a drawn icon is centred on cy)
-        icon_centred(dl, at + S(4), DRAWN[icon_name] and cy or cy + S(1), icon_name, fg, 10, alpha)
+        icon_centred(dl, at + S(4), cy, icon_name, fg, 10, alpha)
         at = at + S(14)
     end
     text_mid(dl, at, cy, label, fg, font, size, alpha)

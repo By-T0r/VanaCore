@@ -1,6 +1,6 @@
 #include "vanaui.hpp"
 
-#include <imgui_internal.h> // GetWindowResizeCornerID: whether ImGui's resize grip is under the mouse or held
+#include <imgui_internal.h> // GetWindowResizeCornerID: whether ImGui's resize grip is under the mouse or held; ImTextCharFromUtf8
 #include <windows.h>
 
 #include <algorithm>
@@ -148,8 +148,20 @@ void text_right_mid(ImDrawList* dl, float right, float cy, const char* text, uns
 void icon(ImDrawList* dl, float cx, float cy, const char* glyph, unsigned rgb, float size, float alpha)
 {
     push_icons(size);
-    const ImVec2 sz = ImGui::CalcTextSize(glyph);
-    dl->AddText(ImVec2(std::floor(cx - sz.x * 0.5f), std::floor(cy - sz.y * 0.5f)), u32(rgb, alpha), glyph);
+    // Centred by its ink, not its text box: the icon font's glyphs have 4 px of spacing after them (gui.cpp add_fonts, as
+    // Ashita's) and sit a little high in their line, so one centred by its box was drawn 2 px left and high of the middle of
+    // its button (the close X in the corner of the box that takes its click)
+    unsigned int c = 0;
+    ImTextCharFromUtf8(&c, glyph, nullptr);
+    const ImFontGlyph* g = c != 0 ? ImGui::GetFontBaked()->FindGlyph(static_cast<ImWchar>(c)) : nullptr;
+    ImVec2 mid;
+    if (g != nullptr && g->X1 > g->X0 && g->Y1 > g->Y0) {
+        mid = ImVec2((g->X0 + g->X1) * 0.5f, (g->Y0 + g->Y1) * 0.5f);
+    } else {
+        const ImVec2 sz = ImGui::CalcTextSize(glyph);
+        mid = ImVec2(sz.x * 0.5f, sz.y * 0.5f);
+    }
+    dl->AddText(ImVec2(std::floor(cx - mid.x + 0.5f), std::floor(cy - mid.y + 0.5f)), u32(rgb, alpha), glyph);
     ImGui::PopFont();
 }
 

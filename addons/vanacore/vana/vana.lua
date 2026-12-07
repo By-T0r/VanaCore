@@ -2675,8 +2675,7 @@ local function draw_pad(row, lx, right, y)
     -- in use: the tile and its icon green
     M.fill(dl, lx, cy - tile / 2, tile, tile, in_use and M.mix(P.well, P.teal, 0.18) or P.well, S(7))
     M.outline(dl, lx, cy - tile / 2, tile, tile, in_use and M.mix(P.well_edge, P.teal, 0.7) or P.well_edge, S(7))
-    -- (the icon font's glyph sits a little left and high of its box: nudged to the tile's middle)
-    M.icon_centred(dl, lx + tile / 2 + S(1.2), cy + S(1.2), 'gamepad', in_use and P.teal or (dead and P.faint or P.dim), 11)
+    M.icon_centred(dl, lx + tile / 2, cy, 'gamepad', in_use and P.teal or (dead and P.faint or P.dim), 11)
     local text_x = lx + tile + S(10)
     local state_text = PAD_STATES[state] or 'Available'
     local state_colour = in_use and P.teal or (dead and P.rose or P.dim)

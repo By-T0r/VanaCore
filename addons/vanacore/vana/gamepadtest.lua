@@ -1598,7 +1598,7 @@ function M.draw_gamepadtest(now)
             local active = s.last_input ~= nil and now - s.last_input < 1
             M.fill(dl, lx, hcy - S(15), S(30), S(30), active and P.accent_bg or P.well, S(7))
             M.outline(dl, lx, hcy - S(15), S(30), S(30), active and P.accent_lo or P.well_edge, S(7))
-            M.icon_centred(dl, lx + S(15) + S(1.2), hcy + S(1.2), 'gamepad', active and P.accent or P.faint, 12) -- (nudged: the glyph sits left and high)
+            M.icon_centred(dl, lx + S(15), hcy, 'gamepad', active and P.accent or P.faint, 12)
             local state_text = active and 'Active' or (s.last_input ~= nil and ('Idle · ' .. ago(now, s.last_input)) or 'Waiting for input')
             local state_w = M.measure(state_text, fonts.text, SMALL + 0.5)
             M.text_right_mid(dl, lx + w, hcy, state_text, active and P.teal or P.dim, fonts.text, SMALL + 0.5)

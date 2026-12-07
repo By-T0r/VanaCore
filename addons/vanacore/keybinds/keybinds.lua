@@ -17,7 +17,7 @@ Changes apply at once and are saved to scripts\keybinds.txt: its /bind and /unbi
 start, so a bind boot.txt makes can be changed here too. Remove takes a bind's line out of the file and writes nothing
 else; a bind boot.txt or an addon makes comes back at the next start, and its Unbind at start button (in the editor) saves
 an /unbind line to keep it away. (/bind and /unbind in the chat work as ever; the window shows them, but only what it
-changes is saved.)
+changes is saved.) While no key takes screenshots, a Screenshot key button binds Print Screen to /screenshot again.
 --]]
 
 addon.name    = 'keybinds'
@@ -517,6 +517,73 @@ local function unbind_at_start(entry)
         write_saved()
         refresh()
         toast('Brought back ' .. label_of(entry))
+    end)
+end
+
+-- The screenshot key: Print Screen running /screenshot, as VanaCore binds it at start (and Ashita's boot.txt, SYSRQ)
+local PRINT_SCREEN = 0x2C -- VK_SNAPSHOT
+local PRINT_SCREEN_NAMES = { 'printscreen', 'prtsc', 'sysrq', 'snapshot' } -- /bind's names for it (binds.cpp)
+
+local function is_screenshot(command)
+    return trim(command):lower():match('^/*(%S+)') == 'screenshot'
+end
+
+-- whether any bind takes screenshots (on Print Screen or not): the window offers the button only while none does
+local function has_screenshot_bind()
+    for _, entry in ipairs(state.entries) do
+        if is_screenshot(entry.command) then
+            return true
+        end
+    end
+    return false
+end
+
+-- the bind on Print Screen alone, pressed, at any time, in binds.list() or binds.base()
+local function print_screen_bind(list)
+    for _, entry in ipairs(list or {}) do
+        if entry.vk == PRINT_SCREEN and mask_of(entry) == 0 and not entry.up and entry.when == 'always' then
+            return entry
+        end
+    end
+    return nil
+end
+
+-- Bind Print Screen to take screenshots again. Where the start binds it so (VanaCore does, boot.txt may), the bind is made
+-- now and scripts\keybinds.txt's lines for the key go, so the start's is back for good; else a /bind line is saved.
+local function make_screenshot_bind()
+    local was = print_screen_bind(binds.list())
+    local before = {}
+    for i, item in ipairs(saved) do
+        before[i] = item
+    end
+    local start = print_screen_bind(binds.base ~= nil and binds.base() or nil)
+    local from_start = start ~= nil and is_screenshot(start.command)
+    local spec = from_start and start.spec or 'printscreen'
+    local command = from_start and start.command or '/screenshot'
+    local ok, why = binds.add(spec, command, false)
+    if not ok then
+        toast("Couldn't bind Print Screen: " .. tostring(why), 'bad')
+        return
+    end
+    for _, name in ipairs(PRINT_SCREEN_NAMES) do
+        drop(id_of(name, false))
+    end
+    if not from_start then
+        record('bind', spec, false, command)
+    end
+    local written = write_saved()
+    refresh()
+    local text = 'Print Screen takes screenshots' .. (was ~= nil and (' (it ran ' .. was.command .. ')') or '')
+    toast(written and text or ("Bound, but scripts\\keybinds.txt couldn't be written"), written and 'ok' or 'bad', function()
+        saved = before
+        if was ~= nil then
+            binds.add(was.spec, was.command, false)
+        else
+            binds.remove({ vk = PRINT_SCREEN, up = false, when = 'always' })
+        end
+        write_saved()
+        refresh()
+        toast('Print Screen is as it was')
     end)
 end
 
@@ -1054,6 +1121,17 @@ local function draw_contents()
     imgui.AlignTextToFramePadding()
     imgui.TextColored(rgba(P.dim), string.format('%d bind%s%s', #state.entries, #state.entries == 1 and '' or 's',
         state.view.shown ~= #state.entries and (', ' .. state.view.shown .. ' shown') or ''))
+    if not has_screenshot_bind() then
+        imgui.SameLine((imgui.GetWindowWidth()) - S(16) - S(120) - S(8) - S(150))
+        if plain_button('+  Screenshot key', S(150)) then
+            make_screenshot_bind()
+        end
+        if imgui.IsItemHovered() then
+            local was = print_screen_bind(state.entries)
+            imgui.SetTooltip('No key takes screenshots: this binds Print Screen to /screenshot again'
+                .. (was ~= nil and ('\n(in place of ' .. plain(was.command) .. ')') or ''))
+        end
+    end
     imgui.SameLine((imgui.GetWindowWidth()) - S(16) - S(120))
     if accent_button('+  New bind', S(120)) then
         new_editor(nil, true)

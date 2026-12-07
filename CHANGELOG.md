@@ -1,6 +1,14 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.41
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.42
+
+### Changed
+- Camera: the mouse wheel zooms in every one of the game's mouse options (Config > Misc. 2: 0, 1 and 2), not just 0 and 2 (1d539e0). wheel_mode() answers true for any option once the game has its options, so the window procedure always hands the wheel to its reader (the menu under the pointer, else the camera) and both zooms read it (camera_wheelmode.h)
+
+### Fixed
+- VanaCore App: Settings > About > VanaCore version picks which VanaCore the App keeps installed: Auto (the newest), or any published release with an installer (0.9.10 on, from the Updates tab's list of GitHub's releases, now 100 long). A pick is kept as [app] vanacore.version in the App's vanacore.ini and its release's installer is run at once and at every start while the installed VanaCore isn't that version; the head says VERSION PICKED in place of UP TO DATE, and with the game running the App asks for it to be closed first. The App keeps its own two files when they're newer than the installer's, on Auto updates too. A zip install's drop-down is greyed out (home_update.cpp, home_settings.cpp, home_news.cpp, home_pages.cpp, home.cpp, README.md)
+
+## 0.9.41
 
 ### Changed
 - Camera: the mouse wheel zooms in the game's first mouse option (Config > Misc. 2, mode 0, which the keyboard size there also sets) as in its third (mode 2), with true zoom and the game's own zoom. The game checks the option ([[0x1062DACC]+0x44] == 2, FUN_1025C600) in two places on the wheel's way: the window procedure hands a WM_MOUSEWHEEL to the wheel's reader (the menu under the pointer, else the camera) only in mode 2, and to the mouse as a move otherwise (menus only), and the zoom reads the wheel only in mode 2. Both checks now call wheel_mode(), true for 0 and 2, and read_zoom asks the same; the option's other checks (which button walks, the left button's camera drag, the edge turn) stay the game's (camera_wheelmode.h)

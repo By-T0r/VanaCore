@@ -56,11 +56,11 @@ bool g_faulted = false;
 std::uintptr_t g_chunks = 0; // the slot whose trees are listed
 int g_count = 0;
 struct Tree {
-    std::uintptr_t place, trunk, twigs; // where it stands (its trunk or its branches'), the trunk mesh drawn, its branches (0: none)
-    const Rule* rule;
-    float start, wide; // its first piece's bottom (the mesh's own y) and width
-    int pieces;        // its trunk's own height, in pieces
-    float turn;        // its branches' first copy's turn (radians), each next one turned on
+    std::uintptr_t place = 0, trunk = 0, twigs = 0; // where it stands (its trunk or its branches'), the trunk mesh drawn, its branches (0: none)
+    const Rule* rule = nullptr;
+    float start = 0.0f, wide = 0.0f; // its first piece's bottom (the mesh's own y) and width
+    int pieces = 0;                  // its trunk's own height, in pieces
+    float turn = 0.0f;               // its branches' first copy's turn (radians), each next one turned on
     bool boxed = false; // lo/hi hold the box round all it draws (its first full draw)
     float lo[3] = {}, hi[3] = {};
 };

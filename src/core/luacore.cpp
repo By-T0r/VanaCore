@@ -68,6 +68,6 @@ void ensure()
         return;
     }
     log::write(L"Addons: LuaCore.dll loaded, for Windower addons' own DLLs");
-}
+} // cppcheck-suppress resourceLeak ; kept loaded for the game's life: Windower addons' own DLLs find Lua in it
 
 } // namespace vanacore::luacore

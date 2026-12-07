@@ -955,7 +955,7 @@ function M.range_slider(id, x, cy, lo, hi, min, max, step, enabled, opts)
 end
 
 M.SEG_SIZE = BODY - 1 -- the segments' text
-M.SEG_PAD = 10        -- either side of each word
+M.SEG_PAD = 6         -- either side of each word (10 until 2026-12-07: Josh, tighter all round)
 
 function M.segments_width(labels, size)
     size = size or M.SEG_SIZE

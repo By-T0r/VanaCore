@@ -75,7 +75,7 @@ static inline int gfx_pom_refl_on(const GfxFsKey* fs, float refl, float pom, flo
     "  return 1.0 - smoothstep(top, top + 0.15, 2.0 * (1.0 - sqrt(l2)));\n"                                            \
     "}\n"
 
-/* The composite's (gfx_d3d12.c FX_HLSL_2): a normal-mapped draw lit its bumps by the sun as it drew (gfx_hlsl.c
+/* The composite's (gfx_d3d12.c FX_HLSL_3): a normal-mapped draw lit its bumps by the sun as it drew (gfx_hlsl.c
  * emit_normal_relight's nm_gain: the side of a stone facing the sun up to 1.8 times, the far side down to 0.3) before anything
  * knew where the shadows fall: in a building's shadow each stone still had a lit face and a dark one, the shadow broken up
  * stone by stone (Upper Jeuno, 2026-11-26). Where the maps (and the contact shadow) have the sun blocked, that gain is taken

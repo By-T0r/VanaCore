@@ -25,8 +25,9 @@
  * go, else they were laid on as a colour, red seams along the ledges' and pillars' edges. */
 #pragma once
 
-/* targets read by a heap slot + 1 in the uniforms (0: none): the zone's curved surfaces (LIFT_AT, u.aoc2.w) and the rain's wet
- * ground's mask (RAIN_AT, u.rain.w; d3d8_rain.h rain_mask_draw). Behind a real branch, never `?:`, which reads both its sides:
+/* targets read by a heap slot + 1 in the uniforms (0: none): the zone's curved surfaces (LIFT_AT, u.aoc2.w), the rain's wet
+ * ground's mask (RAIN_AT, u.rain.w; d3d8_rain.h rain_mask_draw) and the sun maps' still layers (LAYER_AT, u.smapl: sun_look tells
+ * the characters' casters by them; gfx_sun_layers.h sun_tell_layers). Behind a real branch, never `?:`, which reads both its sides:
  * with no mask that read heap slot 0 - 1, outside the heap, at every pixel of fx_refl in 0.9.14; the likely cause of an
  * RX 7900 XTX hanging on Direct3D 12 with reflections on, 2026-11-29 */
 #define SLOT_READS_HLSL \
@@ -40,6 +41,11 @@
     "  return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "}\n" \
     "#define RAIN_AT(px) rain_at(int2(px))\n" \
+    "float layer_z(float h, int2 px) {\n" \
+    "  [branch] if (h > 0.5) return tx2[(uint)h - 1].Load(int3(px, 0)).r;\n" \
+    "  return 0.0;\n" \
+    "}\n" \
+    "#define LAYER_AT(h, px) layer_z(h, int2(px))\n" \
     SNOW_SLOT_HLSL /* (gfx_d3d12_snow_hlsl.h: the shelter map for the settling snow, SNOW_MAP) */
 
 /* fx_ssr, after the character test (chr, flat_ the occlusion's openness): a wall wet in the rain (wz: the rain's mask is on,

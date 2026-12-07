@@ -274,3 +274,30 @@ static void blur_moving(FxU* u, const int32_t* ao_in, int32_t* in)
         in[m[i].at] = m[i].map, in[m[i].at + 1] = m[i].layer->srv;
     }
 }
+
+/* fx_ao's still layers, by their heap slot + 1 (u->smapl: the sharp map's, the middle one's, the far one's; 0 none), for sun_look
+ * to tell a character's caster from the zone's (LAYER_AT: nearer the light than the layer holds there), so the shadows characters
+ * cast take their own softness (sun_soft_movers: u->smapc, their penumbra over the zone's, sun_fit's k->soft, and 1 for hard
+ * edges, as u->aoq.y is the zone's). Each where its map was made from its layer this frame (smapn3[3], smapm3[3], smap3[3]) and
+ * is fx_ao's (ao_in: 2 the sharp map, 7 the middle one, 1 the far one); none at all while the two softnesses are the same, which
+ * spends no taps on it. Where none is told, a character's shadow is as soft as the zone's (the holds at 0: sun_near_hold,
+ * sun_far_hold) */
+static void sun_tell_layers(FxU* u, const int32_t* ao_in)
+{
+    SunMap* const layer[3] = { &g_fx.smapns, &g_fx.smapms, &g_fx.smaps };
+    const float made[3] = { u->smapn3[3], u->smapm3[3], u->smap3[3] };
+    const int32_t map[3] = { ao_in[2], ao_in[7], ao_in[1] };
+    const int differ = g_fxs.sun_soft_movers != g_fxs.sun_soft;
+    u->smapc[0] = fmaxf(g_fxs.sun_soft_movers, SUN_SIZE) / fmaxf(g_fxs.sun_soft, SUN_SIZE);
+    u->smapc[1] = g_fxs.sun_soft_movers <= 0.0f ? 1.0f : 0.0f;
+    u->smapc[2] = u->smapc[3] = 0.0f;
+    for (int i = 0; i < 4; ++i)
+        u->smapl[i] = 0.0f;
+    for (int i = 0; differ && i < 3; ++i)
+    {
+        if (made[i] <= 0.0f || map[i] < 0 || !layer[i]->res || layer[i]->srv < 0)
+            continue;
+        sun_state(layer[i], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        u->smapl[i] = (float)(layer[i]->srv + 1);
+    }
+}

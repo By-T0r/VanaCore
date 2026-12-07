@@ -95,6 +95,8 @@ end
 local function dropdown(label, section, key, default, options, restart) local row = choice(label, section, key, default, options, restart); row.dropdown = true; return row end
 -- A choice row drawn as a dropdown however few its options (the aspect ratios: no < and > either side, 12 November)
 local function as_dropdown(row) row.dropdown = true; return row end
+-- A choice row of five options drawn as buttons, when they fit beside its label (four is where a dropdown starts otherwise)
+local function as_buttons(row) row.segments = true; return row end
 -- The aspect-ratio dropdowns' options: `first` (the non-shape ones), then the shapes, narrowest first, under the kind of
 -- screen each is
 local function aspects(first)
@@ -2272,8 +2274,11 @@ TIPS.rows = {
     ['graphics.effects.sun_rings'] = 'Takes fewer samples for shadows farther from the camera, where they cover less of the screen. Saves frames.\n'
         .. 'Past each ring fewer are kept (all 16, then 12, 8, 6). Off takes them all everywhere.',
     ['graphics.effects.sun_ring_spacing'] = 'How far apart the shadow rings are, out from the camera. Wider is smoother in the distance and slower.',
-    ['graphics.effects.sun_soft'] = 'Softer shadow edges the farther a shadow falls. Sharp (0) is hard-edged; Low is 0.05, Medium 0.1 and High 0.2.\n'
+    ['graphics.effects.sun_soft'] = 'Softer edges the farther a shadow falls, on the shadows of rock, ground, buildings and trees. '
+        .. 'Sharp (0) is hard-edged; Low is 0.025, Medium 0.08 and High 0.16.\n'
         .. 'For a value in between, set sun_soft in vanacore.ini.',
+    ['graphics.effects.sun_soft_movers'] = 'The same for the shadows characters cast, and anything else that moves: doors, lifts, effects.\n'
+        .. 'For a value in between, set sun_soft_movers in vanacore.ini.',
     ['graphics.effects.sun_soft_zone'] = 'Blurs the shadows on rock, ground and characters, this far across them, so the hard edges of low-polygon shapes come out smooth. 0 leaves them as sharp as the map draws them.',
     ['graphics.effects.sun_min'] = 'Ignores things this close to a surface, which stops rocks shading themselves.',
     ['graphics.effects.sun_face'] = 'Shades the sides of things that face away from the sun: the underside of a roof or a ledge, the far side of a rock or a wall. 1 shades them fully, 0 leaves them lit.',
@@ -4671,20 +4676,25 @@ local TABS = {
                      .. "Turning these off leaves the game's off: Config > Shadows puts them back."),
                 -- day and night alike, at the top of the panel under its heading (what was the Day and night sub-panel)
                 slider('Distance', FX, 'sun_distance', 150, 10, 300, 5, '%d'),
+                -- the sharp map's size, under Distance (Josh, 2026-12-07; 8192 is an ini edit: the box shows the number for a
+                -- value it doesn't list)
+                choice('Shadow Quality', FX, 'sun_detail', '4096', { { '512', 'Low' }, { '1024', 'Medium' }, { '2048', 'High' }, { '4096', 'Max' } }),
                 -- how far the sharp close-up map reaches round the player (gfx_d3d12.c sun_map), and the middle map between it
                 -- and the far one (gfx_sun_mid.h): out of Advanced Settings and sliders no more on 2026-12-07 (Josh). The sharp
                 -- one's Low is its least on Direct3D 12 (round the player, sun_centre, it reaches 10 whatever's less) and its Max
                 -- still finer than the middle map's texels; the middle one's all wider than that Max and under 0.7 of Reach 150
-                -- (gfx_sun_mid.h turns it off from there); its Off (0) gives back its 128 MB, five options and so a dropdown
-                -- (Josh, 2026-12-07). Other values are ini edits: the box lights none
-                choice('Sharp shadow range', FX, 'sun_near', '10', { { '10', 'Low' }, { '15', 'Medium' }, { '20', 'High' }, { '30', 'Max' } }),
-                needs_dx12(choice('Middle shadow range', FX, 'sun_mid', '60',
-                    { { '0', 'Off' }, { '40', 'Low' }, { '50', 'Medium' }, { '60', 'High' }, { '80', 'Max' } })),
-                -- (8192 is an ini edit: the box shows the number for a value it doesn't list)
-                choice('Shadow Quality', FX, 'sun_detail', '4096', { { '512', 'Low' }, { '1024', 'Medium' }, { '2048', 'High' }, { '4096', 'Max' } }),
-                -- (a value between these, or past them, is an ini edit: the box lights none)
-                choice('Softness', FX, 'sun_soft', '0', { { '0', 'Sharp' }, { '0.05', 'Low' }, { '0.1', 'Medium' }, { '0.2', 'High' } }),
-                slider('Underside Shadows', FX, 'sun_face', 1, 0, 1, 0.05),
+                -- (gfx_sun_mid.h turns it off from there); its Off (0) gives back its 128 MB: five options, buttons all the same
+                -- (Josh, 2026-12-07; named Range: Sharpness and Range: Sharp Blend, were Sharp and Middle shadow range). Other
+                -- values are ini edits: the box lights none
+                choice('Range: Sharpness', FX, 'sun_near', '10', { { '10', 'Low' }, { '15', 'Medium' }, { '20', 'High' }, { '30', 'Max' } }),
+                needs_dx12(as_buttons(choice('Range: Sharp Blend', FX, 'sun_mid', '60',
+                    { { '0', 'Off' }, { '40', 'Low' }, { '50', 'Medium' }, { '60', 'High' }, { '80', 'Max' } }))),
+                -- (a value between these, or past them, is an ini edit: the box lights none). The zone's and the characters' apart
+                -- (Josh, 2026-12-07): sun_soft_movers, told by the maps' still layers (sun_look), Direct3D 12's alone. Low,
+                -- Medium and High are 0.025, 0.08 and 0.16 since 2026-12-07 (were 0.05, 0.1 and 0.2; Josh)
+                choice('Softness: Environment', FX, 'sun_soft', '0', { { '0', 'Sharp' }, { '0.025', 'Low' }, { '0.08', 'Medium' }, { '0.16', 'High' } }),
+                needs_dx12(choice('Softness: Characters', FX, 'sun_soft_movers', '0',
+                    { { '0', 'Sharp' }, { '0.025', 'Low' }, { '0.08', 'Medium' }, { '0.16', 'High' } })),
                 -- what most players set (2026-11-05: "shadows is getting mad complicated"); the rest under Advanced Settings.
                 -- By day and by night apart (a player, 2026-11-06): the night's pair go to the renderer in the day's place from
                 -- 18:00 to 06:00 outdoors (gfx_dispatch.c gfx_sun_hours); the day's Strength at 0 is no shadows at night either
@@ -4716,6 +4726,8 @@ local TABS = {
                 -- across it as you walk instead of popping
                 slider('Sharp shadow fade', FX, 'sun_handoff', 0.5, 0.05, 0.9, 0.05, '%.2f'),
                 needs_dx12(toggle('Shadows from things off screen', FX, 'sun_seek', true)),
+                -- (out of the rows most players set on 2026-12-07: Josh)
+                slider('Underside Shadows', FX, 'sun_face', 1, 0, 1, 0.05),
                 -- on characters too: their own narrower blur (sun_soft_chars, ini alone, 0 by default) let a rocky monster's
                 -- shading flicker from frame to frame
                 slider('Edge smoothing', FX, 'sun_soft_zone', 0.5, 0, 2, 0.05, '%.2f'),

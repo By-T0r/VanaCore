@@ -2508,7 +2508,8 @@ typedef struct FxU
         slc[4], slight[GFX_SPELL_LIGHTS][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's spell lights (elight_spell): 0 here
         llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's lamp lights (elight_lamp): 0 here
         snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4], // cppcheck-suppress unusedStructMember ; Direct3D 12's settling snow (gfx_d3d12_snow_hlsl.h): 0 here
-        smap3[4], smapn3[4], smapm3[4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's maps' squares in their still layers (sun_square): 0 here, the maps drawn whole
+        smap3[4], smapn3[4], smapm3[4], // cppcheck-suppress unusedStructMember ; Direct3D 12's maps' squares in their still layers (sun_square): 0 here, the maps drawn whole
+        smapc[4], smapl[4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's characters' shadows' own softness (sun_soft_movers): 0 here, no layers to tell them by
 } FxU;
 
 /* the sun's shadow map: 32-bit depth, read through its view */
@@ -2870,6 +2871,7 @@ static char* fx_source(void)
         "#define SNOW_MAP(c) float4(1.0, 1.0, 1.0, 1.0)\n" /* (the settling snow's shelter map: Direct3D 12's, u.snow 0) */
         "#define SNOWP_AT(c) float4(0.5, 0.0, 0.0, 0.0)\n" /* (... and the map of the prints in it) */
         "#define SNOWQ_AT(c) float4(0.0, 0.0, 0.0, 0.0)\n" /* (... and of the paths worn in it) */
+        "#define LAYER_AT(h, px) 0.0\n" /* (the sun maps' still layers, sun_look's: Direct3D 12's, u.smapl 0: no caster told a character's) */
         "SamplerState fsmp : register(s0);\n"
         "SamplerComparisonState fcmp : register(s1);\n";
     /* k is a literal wherever these are used: each folds to the one texture */
@@ -3750,7 +3752,9 @@ typedef struct SunCascade
     float ox, oy;   /* the world's texel at the map's pixel (x, y) is (x + ox, oy - y): a fading caster's pattern (sun_f) */
 } SunCascade;
 
-static void sun_fit(const GfxScene* s, const float* invV, const float* L, float t0, float t1, uint32_t size, SunCascade* k)
+/* kf: the far map's cascade, fitting the sharp one (NULL: fitting the far one) */
+static void sun_fit(const GfxScene* s, const float* invV, const float* L, float t0, float t1, uint32_t size, const SunCascade* kf,
+    SunCascade* k)
 {
     float hand = s->proj[11] < 0.0f ? -1.0f : 1.0f, p[8][3], c[3] = { 0, 0, 0 };
     for (int i = 0; i < 8; ++i)
@@ -3779,8 +3783,12 @@ static void sun_fit(const GfxScene* s, const float* invV, const float* L, float 
     float cx = nx * tx, cy = ny * tx;
     k->ox = nx - 0.5f * (float)size, k->oy = ny + 0.5f * (float)size;
     float cz = c[0] * f[0] + c[1] * f[1] + c[2] * f[2];
-    /* casters stand up to 200 units sunward of the sphere (a cliff over the camera) */
-    float back = 200.0f, range = 2.0f * R + back, z0 = cz - R - back;
+    /* casters stand up to 200 units sunward of the sphere (a cliff over the camera); the sharp map's as far sunward as the far
+     * map's, so it never lacks one the far map has (Delkfutt's Tower on Qufim Island, 2026-12-07: gfx_d3d12.c's sun_fit) */
+    float back = 200.0f, z0 = cz - R - back;
+    if (kf)
+        z0 = fminf(z0, -kf->S[14] * kf->range), back = cz - R - z0;
+    float range = 2.0f * R + back;
     float S[16] = {
         r[0] / R, u[0] / R, f[0] / range, 0,
         r[1] / R, u[1] / R, f[1] / range, 0,
@@ -5385,7 +5393,7 @@ static int sun_map(const GfxScene* s, const float* L, FxU* u)
     }
     float dnear = fminf(reach, dfar);
     SunCascade cfar, cnear;
-    sun_fit(s, invV, L, 0.5f, dfar, SUN_MAP, &cfar);
+    sun_fit(s, invV, L, 0.5f, dfar, SUN_MAP, NULL, &cfar);
     if (!sun_target(&g_fx.smap, SUN_MAP))
         return 0;
     uint32_t drawn = sun_draw(&g_fx.smap, s, invP, invV, &cfar, 1, 0);
@@ -5397,7 +5405,7 @@ static int sun_map(const GfxScene* s, const float* L, FxU* u)
     const uint32_t nsize = sun_size(g_fxs.sun_detail);
     if (dnear >= 2.0f && sun_target(&g_fx.smapn, nsize))
     {
-        sun_fit(s, invV, L, 0.5f, dnear, nsize, &cnear);
+        sun_fit(s, invV, L, 0.5f, dnear, nsize, &cfar, &cnear);
         sun_draw(&g_fx.smapn, s, invP, invV, &cnear, 1, 0);
         memcpy(u->lmatn, cnear.lmat, 64);
         u->smapn[0] = cnear.texel, u->smapn[1] = cnear.bias, u->smapn[2] = cnear.soft, u->smapn[3] = cnear.slope;

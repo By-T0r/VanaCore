@@ -1832,7 +1832,8 @@ local function open_number(row, id, y)
     st.number_focus = true
 end
 
--- a choice's options as the segments' words and the dropdown's list; segments when they're few and short. A dropdown alone
+-- a choice's options as the segments' words and the dropdown's list; segments when they're few and short (4, or 5 for a row
+-- marked `segments`: data.lua's as_buttons) and fit. A dropdown alone
 -- on its row is one width whatever its options, its reset where a slider's is (a slider and its reset are M.SLIDER_W)
 local function choice_shape(row)
     local labels = {}
@@ -1842,7 +1843,7 @@ local function choice_shape(row)
         end
     end
     local total = M.segments_width(labels)
-    local as_segments = not row.dropdown and #labels <= 4 and total <= S(290)
+    local as_segments = not row.dropdown and #labels <= (row.segments and 5 or 4) and total <= S(290)
     return labels, as_segments, total, S(M.SLIDER_W - M.RESET_W)
 end
 

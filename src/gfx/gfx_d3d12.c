@@ -458,6 +458,8 @@ typedef struct FxSettings
     float sun_soft_chars; /* the shadows on characters (sun_map_view) blurred this far across them, world units (fx_blur); 0 (the
                            * default): the zone's smoothing (sun_soft_zone) on them as on the rest - their own, narrower, let a
                            * Rock Golem's rocky shading flicker from frame to frame (Sanctuary of Zi'Tah, 2026-11-02) */
+    float sun_soft_movers; /* the softness of the shadows characters cast (and all else drawn as moving: SUN_MOVING), as sun_soft is
+                            * the zone's: sun_look tells their casters by the maps' still layers (sun_tell_layers); 0 hard */
     float normalmap;  /* texture packs' normal maps: 0 off (the panel's toggle) */
     float normalmap_strength; /* ... how far they bend the normal: 1 as made, 0 flat, up to 4 */
     float normalmap_view;     /* ... 0 lit, 1 the bent normal as the colour, 2 lit with the maps' Y turned over */
@@ -5010,6 +5012,8 @@ static const char FX_HLSL_1[] =
     "  float4 smap3;  // where each sun map's own square this frame (round the player) lies in the still layer it's drawn through\n"
     "  float4 smapn3; // (sun_far_hold, sun_near_hold): xy its centre in the layer map's -1..1, z its half-width over the layer's;\n"
     "  float4 smapm3; // sun_look's fading edge goes by it. z 0: the map's own square (Direct3D 11's, a map drawn whole)\n"
+    "  float4 smapc;  // characters' shadows (sun_soft_movers): x their penumbra over the zone's, y 1 for hard edges\n"
+    "  float4 smapl;  // ... told by the sharp, middle and far maps' still layers: heap slot + 1, 0 none (sun_look)\n"
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -5174,22 +5178,26 @@ static const char FX_HLSL_1[] =
     "  if ((gate & 64) != 0) return tx2[slot(km)].SampleCmpLevelZero(smpc[fsi[0].w], uv, lc.z - p.y);\n"
     "  float z = lc.z - p.y, sz = size_of(km).x, tx = 1.0 / sz;\n"
     "  float a = k * 6.2831853, ca = cos(a), sa = sin(a);\n"
-    "  float bs = 0.0, bn = 0.0;\n"
+    /* bc: of the casters found, those a character's (sun_soft_movers): nearer the light than the map's still layer holds there (hl:
+     * its heap slot + 1, u.smapl; 0 none, Direct3D 11 and the two softnesses alike: none told, all the zone's) */
+    "  float bs = 0.0, bn = 0.0, bc = 0.0, hl = km == 2u ? u.smapl.x : km == 7u ? u.smapl.y : u.smapl.z;\n"
     /* the casters looked for with no fewer than 8 (sun_taps): they aren't turned with the pattern, and with too few a shadow's
      * soft edge, where only some of them find one, could find none and come out lit */
     "  int n = sun_taps(dist, k), nb = max(n, 8);\n"
     "  [loop] for (int s = 0; s < nb; ++s) {\n"
     "    float2 q = clamp((uv + DISK[s] * (reach * tx)) * sz, 0.0, sz - 1.0);\n"
     "    float d = texel(km, int2(q)).r;\n"
-    "    if (d < z) { bs += d; bn += 1.0; }\n"
+    "    if (d < z) { bs += d; bn += 1.0; bc += LAYER_AT(hl, q) - 0.05 / du > d ? 1.0 : 0.0; }\n"
     "  }\n"
     "  if (bn == 0.0) return 1.0;\n"
     "  bd = (z - bs / bn) * du;\n"
     /* the penumbra: wider the farther the caster, never narrower than 2 cm (no hard pixel edge); with no
-     * softness (sun_soft 0) half a texel, as sharp as the map has it */
-    "  float least = u.aoq.y > 0.0 ? 0.5 * tx : max(1.5 * tx, 0.02 / (p.x * sz));\n"
+     * softness (sun_soft 0) half a texel, as sharp as the map has it. Each by the zone's softness and the characters' (smapc), as
+     * the casters found are theirs (fc) */
+    "  float fc = bc / bn, lh = 0.5 * tx, ls = max(1.5 * tx, 0.02 / (p.x * sz));\n"
+    "  float least = lerp(u.aoq.y > 0.0 ? lh : ls, u.smapc.y > 0.0 ? lh : ls, fc);\n"
     /* wide: a filter of at least this many texels' reach (sun_map's walls turned edge-on, whose stripes it averages out) */
-    "  float pen = clamp((z - bs / bn) * p.z, max(least, wide * tx), reach * tx);\n"
+    "  float pen = clamp((z - bs / bn) * p.z * lerp(1.0, u.smapc.x, fc), max(least, wide * tx), reach * tx);\n"
     /* casters nearer the surface than sun_min are its own neighbouring faces (a ledge of the same
      * rock): no shadow from them. sun_min 0 keeps them all (smoothstep with equal edges is undefined: from XI on Anything,
      * rubymatrix/xi-on-anything ef145a0) */
@@ -6283,8 +6291,8 @@ static const char FX_HLSL_1[] =
     "float gm_r(float3 d, float3 X, float3 Z, float sq) {\n"
     "  float2 q = float2(dot(d, X), dot(d, Z));\n"
     "  return sq > 0.5 ? max(abs(q.x), abs(q.y)) : length(q);\n"
-    "}\n"
-    "float3 ground_marks(float2 px, float z) {\n"
+    "}\n";
+static const char FX_HLSL_2[] = "float3 ground_marks(float2 px, float z) {\n"
     "  float3 X = u.gmx.xyz, Y = u.up.xyz, Z = u.gmz.xyz, sum = float3(0.0, 0.0, 0.0);\n"
     "  float3 D = view_pos(px, u.hand.x);\n"
     "  float len = length(D), tmax = z != 0.0 ? z * u.hand.x : 1e9, tm = u.gmc.y;\n"
@@ -6380,11 +6388,11 @@ static const char FX_HLSL_1[] =
     "    sum += lerp(cs.rgb, hi, 0.5) * acc * 0.8 * cs.w * bfade;\n"
     "  }\n"
     "  return sum;\n"
-    "}\n";
+    "}\n"
     /* the zone lines laid over the finished scene, after the game's late world draws (the effects' compose runs at the
      * first of its unfogged blended draws, and what it draws after - a lit overlay on a bridge's deck - went over them):
      * the pass's colour is premultiplied (blended ONE, 1 - alpha: the fill's lerp, and the light added) */
-static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Target {\n" RT_FX_COARSE_HLSL /* (the effects' trace: gfx_d3d12_rt_hlsl.h) */
+    RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Target {\n" RT_FX_COARSE_HLSL /* (the effects' trace: gfx_d3d12_rt_hlsl.h) */
     "  int2 px = int2(i.pos.xy);\n"
     "  float z = view_z(texel(2, px).r);\n"
     "  if (int(u.grade.w) == 10) {\n"
@@ -7251,9 +7259,9 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  float e = abs(frac(t + 0.5) - 0.5);\n"
     "  if (t > 0.5 && t < 3.5) o *= lerp(0.25, 1.0, smoothstep(0.0, 1.5 * fwidth(t), e));\n"
     "  return o;\n"
-    "}\n"
+    "}\n";
     /* the characters' mask (cmask_pass): white where the stencil test passes, the characters' bit set by their draws */
-    "float4 fx_cmask(FO i) : SV_Target { return float4(1.0, 1.0, 1.0, 1.0); }\n"
+static const char FX_HLSL_3[] = "float4 fx_cmask(FO i) : SV_Target { return float4(1.0, 1.0, 1.0, 1.0); }\n"
     "float4 fx_comp(FO i) : SV_Target {\n"
     "  int2 px = int2(i.pos.xy);\n"
     "  float4 c = texel(6, px);\n"
@@ -7403,8 +7411,8 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  float4 c = u.post2.w > 0.5 ? texel(0, int2(i.pos.xy)) : tap(0, i.uv);\n"
     "  c.rgb = moon_grade(post_grade(c.rgb));\n"
     "  return c;\n"
-    "}\n";
-static const char FX_HLSL_3[] = SNOW_FUNCS_HLSL FX_LAMP_HLSL /* (gfx_d3d12_lamp_hlsl.h: the lamps' and the spells' light, fx_lamp and fx_lampb) */
+    "}\n"
+    SNOW_FUNCS_HLSL FX_LAMP_HLSL /* (gfx_d3d12_lamp_hlsl.h: the lamps' and the spells' light, fx_lamp and fx_lampb) */
     /* VanaCore's DLSS inputs, at (0, 0) of targets the size of the scene's viewport (input 0 the scene's depth):
      * the depth as it is, and each pixel's motion, in render pixels to where it was the frame before - the
      * camera's alone, through its view and projection then (u.reproj); the sky's as if far off. With dlss_motion
@@ -7931,7 +7939,8 @@ typedef struct FxU
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
         llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; the lamp lights (the same; lsm: LAMP_TILES / 4)
         snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4], /* the settling snow (snow_coat_u, gfx_d3d12_snow_hlsl.h) */
-        smap3[4], smapn3[4], smapm3[4]; /* the far, sharp and middle maps' own squares in their still layers (sun_square) */
+        smap3[4], smapn3[4], smapm3[4], /* the far, sharp and middle maps' own squares in their still layers (sun_square) */
+        smapc[4], smapl[4]; /* the characters' shadows' softness (sun_soft_movers), the layers that tell them (sun_tell_layers) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -8200,6 +8209,7 @@ static const struct
     { "sun", offsetof(FxSettings, sun), 0.6f },
     { "sun_distance", offsetof(FxSettings, sun_distance), 150.0f },
     { "sun_soft", offsetof(FxSettings, sun_soft), 0.0f },
+    { "sun_soft_movers", offsetof(FxSettings, sun_soft_movers), 0.0f }, /* the characters' (Softness: Characters, 2026-12-07) */
     { "sun_face", offsetof(FxSettings, sun_face), 1.0f },
     { "sun_min", offsetof(FxSettings, sun_min), 0.0f },
     { "sun_direct", offsetof(FxSettings, sun_direct), 0.5f },
@@ -9598,6 +9608,7 @@ typedef struct SunCascade
     float S[16];    /* the world to the map */
     float lmat[16]; /* view space to the map: x, y -1..1, z 0..1 */
     float texel, bias, soft, slope, range, across;
+    float back;     /* how far sunward of its sphere it takes casters (SUN_BACK, or to the far map's end: sun_fit) */
     float ox, oy;   /* the world's texel at the map's pixel (x, y) is (x + ox, oy - y): a fading caster's pattern (sun_f) */
     float c[3];     /* the sphere's centre in the world, before the snap (near_stale) */
 } SunCascade;
@@ -9606,6 +9617,13 @@ typedef struct SunCascade
 #define SUN_BACK 200.0f
 
 #include "gfx_sun_record.h" /* gfx_sun_record: every frame's shadow state while a /vana stats recording runs (srec_*) */
+
+/* The far map's cascade while the sharp and middle maps are fitted and drawn (sun_map; NULL: none), so neither lacks a caster
+ * the far map has. Their casters are culled against its footprint (beyond_map): the sharp map is the only one looked at where
+ * it reaches, and zoomed out it reaches the whole plaza: a building culled from it alone by its first vertex (96 units past a
+ * map 174 across) left the plaza lit while the far map held its shadow unused (Port Jeuno, 2026-11-01 22:57, the sharp layer
+ * drawn again through a smaller sphere). And they take casters as far sunward as it does (sun_fit). */
+static const SunCascade* g_sun_cull;
 
 /* grow: the sphere's radius times this (1: the slice's own; the near map's still layer takes a margin round it) */
 static void sun_fit(const GfxScene* s, const float* invV, const float* L, float t0, float t1, uint32_t size, float grow,
@@ -9646,7 +9664,14 @@ static void sun_fit(const GfxScene* s, const float* invV, const float* L, float 
     float nx = floorf((c[0] * r[0] + c[1] * r[1] + c[2] * r[2]) / tx), ny = floorf((c[0] * u[0] + c[1] * u[1] + c[2] * u[2]) / tx);
     float cx = nx * tx, cy = ny * tx;
     float cz = c[0] * f[0] + c[1] * f[1] + c[2] * f[2];
-    float back = SUN_BACK, range = 2.0f * R + back, z0 = cz - R - back;
+    /* the sharp and middle maps take casters as far sunward as the far map (g_sun_cull) does, SUN_BACK past its sphere (the near
+     * layer a margin more, grow): past their own, a caster 200 to 350 units sunward was the far map's alone, a lit square cut round
+     * the player in a tall caster's shadow on Qufim Island, coming and going walking to and from the sun (Sharp range Max, 12-07) */
+    const SunCascade* w = g_sun_cull != k ? g_sun_cull : NULL;
+    /* (wz: the far map's sphere's sunward side, along this sun) */
+    const float wz = w ? w->c[0] * f[0] + w->c[1] * f[1] + w->c[2] * f[2] - 0.5f * w->across : 0.0f;
+    float back = SUN_BACK + (w ? fmaxf(cz - wz - R / grow, 0.0f) : 0.0f), range = 2.0f * R + back, z0 = cz - R - back;
+    k->back = back;
     memcpy(k->c, c, sizeof k->c);
     float S[16] = {
         r[0] / R, u[0] / R, f[0] / range, 0,
@@ -9741,12 +9766,6 @@ static void sun_state(SunMap* m, D3D12_RESOURCE_STATES want)
 /* True when a caster standing at `at` can't reach the cascade's map (SUN_REACH or more past its sides). The
  * cache keeps what was seen for 10 seconds (30 before), far past the maps with a long draw distance: thousands of
  * casters, each drawn into both maps every frame, until a relog cleared them. */
-/* The cascade the casters are culled against (beyond_map) while a map is drawn: the far map's for the sharp map too (sun_map),
- * so the sharp map never lacks a caster the far map has. The sharp map is the only one looked at where it reaches, and zoomed
- * out it reaches the whole plaza: a building culled from it alone by its first vertex (96 units past a map 174 across) left
- * the plaza lit while the far map held its shadow unused (Port Jeuno, 2026-11-01 22:57, the sharp layer drawn again through a
- * smaller sphere). NULL: the map's own. */
-static const SunCascade* g_sun_cull;
 static const SunCascade* sun_cull(const SunCascade* k) { return g_sun_cull ? g_sun_cull : k; }
 
 static int beyond_map(const SunCascade* k, const float at[3])
@@ -10226,11 +10245,11 @@ static int still_stale(const SunStill* st, const SunCascade* cf, const float* L,
             why |= WHY_RADIUS;
         else
         {
-            /* the centres along the map's x and y (S[12], S[13]: minus the centre over R), and the near end along the light (S[14]:
-             * minus it over the range) */
+            /* the centres along the map's x and y (S[12], S[13]: minus the centre over R), and its near and far ends along the light
+             * (S[14]: minus the near one over the range; the middle map's near end goes by the far map's, sun_fit) */
             const float dx = cf->S[12] * Rn - k->S[12] * R, dy = cf->S[13] * Rn - k->S[13] * R;
-            const float dz = cf->S[14] * cf->range - k->S[14] * k->range;
-            if (dx * dx + dy * dy > 0.0025f * R * R || fabsf(dz) > 0.05f * R)
+            const float dz = cf->S[14] * cf->range - k->S[14] * k->range, dzf = dz + k->range - cf->range;
+            if (dx * dx + dy * dy > 0.0025f * R * R || fabsf(dz) > 0.05f * R || fabsf(dzf) > 0.05f * R)
                 why |= WHY_MOVED;
         }
     }
@@ -10256,8 +10275,8 @@ static struct
 
 /* the near layer is to be drawn again: hold frames since it was, a frame without the sharp map since, another size or other
  * settings, the sun turned (as still_stale), or this frame's slice (cn) no longer inside the layer's cascade - its sphere, where
- * the layer's map puts its centre, past the layer's square (a couple of texels kept spare), its casters' reach (SUN_BACK
- * sunward of it) past the layer's depth - or under 0.6 of the layer's size (the camera came in close: sharper drawn again) */
+ * the layer's map puts its centre, past the layer's square (a couple of texels kept spare), its casters' reach (back, sunward
+ * of it) past the layer's depth - or under 0.6 of the layer's size (the camera came in close: sharper drawn again) */
 static int near_stale(const SunCascade* cn, const float* L, uint32_t size, uint32_t hold)
 {
     const SunCascade* k = &g_still_near.k;
@@ -10282,7 +10301,7 @@ static int near_stale(const SunCascade* cn, const float* L, uint32_t size, uint3
             const float y = c[0] * k->S[1] + c[1] * k->S[5] + c[2] * k->S[9] + k->S[13];
             const float z = (c[0] * k->S[2] + c[1] * k->S[6] + c[2] * k->S[10] + k->S[14]) * k->range; /* from the layer's sunward end */
             const float side = (R - Rn - 2.0f * k->texel) / R; /* how far off the layer's centre the slice's may stand, over R */
-            if (fabsf(x) > side || fabsf(y) > side || z - Rn - SUN_BACK < 0.0f || z + Rn > k->range)
+            if (fabsf(x) > side || fabsf(y) > side || z - Rn - cn->back < 0.0f || z + Rn > k->range)
                 why |= WHY_MOVED;
         }
     }
@@ -10569,17 +10588,17 @@ static void sun_setup_note(const GfxTex* color)
 {
     const float v[] = { g_fxs.sun, g_fxs.sun_distance, g_fxs.sun_near, g_fxs.sun_detail, g_fxs.sun_soft, g_fxs.sun_soft_zone,
         g_fxs.sun_soft_chars, g_fxs.sun_min, g_fxs.sun_face, g_fxs.sun_rings, g_fxs.sun_far_hold, g_fxs.sun_near_hold, g_fxs.sun_fade,
-        g_fxs.sun_plants, g_fxs.sun_casters, g_fxs.sun_direct, g_fxs.sun_dusk, g_fxs.temporal, g_fxs.sun_mid };
+        g_fxs.sun_plants, g_fxs.sun_casters, g_fxs.sun_direct, g_fxs.sun_dusk, g_fxs.temporal, g_fxs.sun_mid, g_fxs.sun_soft_movers };
     static float last[sizeof v / sizeof v[0]];
     static int told;
     if (told && !memcmp(last, v, sizeof v))
         return;
     told = 1, memcpy(last, v, sizeof v);
     fprintf(stderr, "[recomp] gfx: shadows: setup (d3d12): sun %.2f, reach %.0f, middle map %.0f, sharp past the player %.0f at %.0f "
-                    "texels, softness %.3f "
+                    "texels, softness %.3f, characters' shadows %.3f "
                     "(zone %.2f, characters %.3f), ignore casters under %.1f, shade faces turned away %.2f, rings %s, holds far %.0f sharp %.0f, "
                     "fade %.0f s, plants %s, casters %.0f, fade under cloud %.2f, dusk %s, temporal %.2f, a scene of %ux%u\n", v[0], v[1], v[18],
-        v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] != 0.0f ? "on" : "off", v[10], v[11], v[12], v[13] != 0.0f ? "on" : "off", v[14], v[15],
+        v[2], v[3], v[4], v[19], v[5], v[6], v[7], v[8], v[9] != 0.0f ? "on" : "off", v[10], v[11], v[12], v[13] != 0.0f ? "on" : "off", v[14], v[15],
         v[16] != 0.0f ? "on" : "off", v[17], color->w, color->h);
 }
 
@@ -16319,7 +16338,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
             u.hist[1] = g_fxs.temporal > 0.0f ? (float)fmod((double)g_serial * 0.6180339887, 1.0) : 0.0f;
             u.hist[2] = fminf(fmaxf(g_fxs.temporal, 0.0f), 0.99f);
             u.aoq[0] = AO_TAPS[fx_level(g_fxs.ao_quality)];
-            u.aoq[1] = g_fxs.sun_soft <= 0.0f ? 1.0f : 0.0f;
+            u.aoq[1] = g_fxs.sun_soft <= 0.0f ? 1.0f : 0.0f; /* (the characters' shadows' own: sun_tell_layers, u.smapc) */
             /* the depth buffer's step (fx_ao: the normal and the taps keep clear of what a step is) */
             u.aoq[2] = depth->fmt == F_D16 ? 1.0f / 65535.0f : 1.0f / 16777215.0f;
             /* the occlusion's pattern held still (fx_ao): DLSS or FSR gathers the frames, or the temporal pass too few to even
@@ -16461,6 +16480,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
                     tex_state(g_snap_depth, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                     ao_in[9] = g_snap_depth->srv, u.aoc2[2] = (float)((uint32_t)u.aoc2[2] | 512u);
                 }
+                sun_tell_layers(&u, ao_in); /* (the characters' shadows' own softness, sun_soft_movers) */
                 gpu_part(GP_AO);
                 fx_pass(&g_fx.ao0, FX_AO, &u, ao_in, 12, 0, 0);
                 gpu_part(GP_AO_BLUR);

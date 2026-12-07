@@ -370,10 +370,10 @@ void read_damage_colours(damagetext::Settings& damage)
     damage.outline_colour = or_default(colour(L"damage.outline.color"), defaults.outline_colour);
 }
 
-// [graphics.effects] <key>.enabled: 0 turns that effect off, keeping <key>'s value.
+// [graphics.effects] <key>.enabled: 0 turns that effect off, keeping <key>'s value; not /vana debug's picks, no switch of theirs (ini::session_only)
 bool effect_enabled(const wchar_t* key)
 {
-    return read_int(L"graphics.effects", (std::wstring(key) + L".enabled").c_str(), 1) != 0;
+    return ini::session_only(L"graphics.effects", key) || read_int(L"graphics.effects", (std::wstring(key) + L".enabled").c_str(), 1) != 0;
 }
 
 // [graphics.effects] indoor_lighting (0): the switch over the indoor light and the lamps ("Adjust Indoor & Dungeon Lighting"); off,

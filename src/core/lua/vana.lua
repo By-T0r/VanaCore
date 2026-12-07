@@ -141,7 +141,8 @@ local SLEEP = {}
 -- search, which one a frame made an 8-second wait.
 local yield_budget = nil
 
--- A task waiting to run (again): at `at` seconds, or at frame `frame`.
+-- A task waiting to run (again): at `at` seconds, or at frame `frame`. Windower's compat (coroutine.schedule) hands
+-- addons `co` and may swap in a coroutine of the addon's own before it starts.
 local function schedule(fn, args, seconds, frames)
     local task = {
         co = coroutine.create(function () return fn(unpack(args, 1, args.n)) end),

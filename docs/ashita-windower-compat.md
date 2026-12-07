@@ -634,7 +634,7 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
   builds every packet Windower's `packets` library knows (204) with a value in each field and
   parses it back.
 - **Other**: `get_windower_settings` (the game's frame's size: the pixels Windower addons work in), files, `wc_match`, Shift-JIS,
-  `coroutine.schedule` and `coroutine.close`.
+  `coroutine.schedule` (returns the coroutine, as Windower's does) and `coroutine.close`.
 
 **LuaJIT had to be patched** (`third_party/luajit-vanacore.patch`), because Windower's Lua (a
 modified 5.1) accepts syntax that standard Lua rejects:

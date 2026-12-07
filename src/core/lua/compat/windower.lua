@@ -3071,17 +3071,25 @@ function windower.get_mouse_position()
     return 0, 0
 end
 
--- coroutine.schedule(fn, seconds): runs fn later; coroutine.close(handle) cancels it.
+-- coroutine.schedule(fn, seconds), as LuaCore's: runs fn (a function, or a coroutine to resume) `seconds` from now and
+-- returns the coroutine itself, which addons hand to coroutine.status ('suspended' while it waits: Skillchains, Balloon)
+-- and coroutine.close. close takes it off the schedule and leaves it be (its status stays what it was); anything but a
+-- coroutine it ignores.
+local scheduled = setmetatable({}, { __mode = 'kv' }) -- coroutine -> its task, while the task is queued or running
 function coroutine.schedule(fn, delay)
-    return vana.tasks.once(tonumber(delay) or 0, fn)
+    local task = vana.tasks.once(tonumber(delay) or 0, fn)
+    if type(fn) == 'thread' then
+        task.co = fn -- not yet started: resume the addon's own coroutine in place of one calling it
+    end
+    scheduled[task.co] = task
+    return task.co
 end
 
-local close = coroutine.close
-function coroutine.close(handle)
-    if type(handle) == 'table' then
-        vana.tasks.cancel(handle)
-    elseif close ~= nil then
-        return close(handle)
+function coroutine.close(co)
+    local task = scheduled[co]
+    if task ~= nil then
+        scheduled[co] = nil
+        vana.tasks.cancel(task)
     end
 end
 

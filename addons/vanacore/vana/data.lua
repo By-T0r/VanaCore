@@ -7354,6 +7354,10 @@ local function merge_tabs(name, first, second)
         end
     end
     local first_rows, second_rows = into.rows, from.rows
+    -- each tab's own rows still, by its old name (layers.rows: the Options tab's, for the Mods page's chips)
+    into.parts = into.parts or {}
+    into.parts[first] = into.parts[first] or first_rows
+    into.parts[second] = second_rows
     into.name, into.aliases = name, aliases
     into.rows = function ()
         local rows = first_rows()
@@ -7867,6 +7871,21 @@ local layers = {
         { 'Mass Birds', 'graphics', 'birds' },
         { 'Giant Trees', 'graphics', 'trees.extend' },
         { 'Water', 'graphics', 'water' },
+        -- the rest of the Mods page (vana.lua MOVED_PANELS, MOVED_OPTIONS): each panel's switch, and some of their parts on
+        -- their own (the rain's, under Water Shader; Settling snow, Weather Effects'). `why`: what else keeps it from
+        -- being turned on (Stone Relief's textures not downloaded)
+        { 'Rain', 'graphics', 'rain' },
+        { 'Wet ground', 'graphics', 'rain.ground' },
+        { 'Wet characters', 'graphics', 'rain.wet' },
+        { 'Lens drops', 'graphics', 'rain.lens.on' },
+        { 'Weather', 'graphics', 'weather' },
+        { 'Settling snow', 'graphics', 'weather.snow.settle' },
+        { 'True Sky', 'graphics', 'sky' },
+        { 'Stone Relief', 'graphics', 'relief', why = function () return M.relief_why ~= nil and M.relief_why() or nil end },
+        { 'Sparkles', 'graphics', 'sparkles' },
+        { 'Zone lines', 'graphics', 'zonelines' },
+        { 'Zone name', 'client', 'zonename' },
+        { 'Loading screen', 'loadscreen', 'enabled' },
         { 'Less shimmer', FX, 'filter' },
         { 'Bump mapping', 'graphics', 'bump' },
         { 'Ink lines', FX, 'outline' },
@@ -7913,6 +7932,10 @@ function layers.item(spec, row)
     elseif row.switch ~= nil then
         item.get = function () local ok, on = pcall(row.switch.get) return ok and on == true end
         item.set = function (on) pcall(row.switch.set, on) end
+    elseif row.kind == 'toggle' and row.set ~= nil then
+        -- a toggle kept its own way (the Loading Screen's: its addon loaded and its boot.txt line)
+        item.get = function () return read(row) == true end
+        item.set = function (on) pcall(row.set, on) end
     elseif row.kind == 'toggle' then
         item.get = function () return read(row) == true end
         item.set = function (on) vana.config.set(row.section, row.key, format_value(row, on)) end
@@ -7941,18 +7964,24 @@ function layers.item(spec, row)
             local why = info[spec.card .. '_why']
             return 'Not available here' .. (why ~= nil and why ~= '' and ': ' .. why or '') .. '.'
         end
+        if spec.why ~= nil and not item.get() then
+            return spec.why()
+        end
         return nil
     end
     return item
 end
 
 -- The Toggles section: its heading (a bullet in yellow, as Presets) and the chips' row. Each layer's row is found by its
--- key in the Graphics and Effects pages' rows (`own`) and the Client page's (anti-aliasing), the first of the key that
+-- key in the Graphics and Effects pages' rows (`own`), the Client page's (anti-aliasing) and the Options tab's (the Mods
+-- page's Zones, Loading Screen and Sparkles: that tab's own rows, not all of Game Options'), the first of the key that
 -- isn't a slider (an effect's heading comes before its Strength); one this VanaCore hasn't got is left out.
 function layers.rows(own)
     local ok, items = pcall(function ()
         local found, sliders = {}, {}
-        for _, rows in ipairs({ own, tab_named('client').rows() }) do
+        local options = tab_named('game options')
+        local options_rows = options ~= nil and options.parts ~= nil and options.parts.Options
+        for _, rows in ipairs({ own, tab_named('client').rows(), options_rows and options_rows() or {} }) do
             for _, row in ipairs(rows) do
                 if row.section ~= nil and row.key ~= nil then
                     local id = row.section .. '.' .. row.key

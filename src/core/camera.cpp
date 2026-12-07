@@ -591,12 +591,31 @@ float __cdecl locked_scrz()
     return g_game.scrz() * (g_now / kGameDistance) * g_settings.battle_distance;
 }
 
+// The game's own footprints in sand, snow and shallow water (its fmrk effect) come from an actor's feet, which FFXiMain reads only for
+// an actor within 30 yalms of the camera (FUN_100d4910, each actor walking or running: call camera; mov edx,[esi]; add eax,44h, its
+// eye; push eax; ...; the distance squared against 900). The game's own zoom keeps the eye a few yalms from the character; ours goes
+// out to distance.max, and past 30 the character's own prints stopped (Eastern Altepa, 2026-12-07). The distance is taken from the
+// point the camera looks at (kAt, the character's head) instead: the actors the game's camera makes prints for, at any distance.
+constexpr char kPrintReach[] = "E8 ?? ?? ?? ?? 8B 16 83 C0 44 50 8B CE FF 92 BC 01 00 00 50 8D 44 24 78 50 E8";
+constexpr std::ptrdiff_t kPrintEye = 9; // the 44h
+
+void reach_prints(HMODULE module)
+{
+    const std::uintptr_t site = scan::find(module, kPrintReach);
+    const auto* getter = site != 0 ? reinterpret_cast<const std::uint8_t*>(call_target(site)) : nullptr;
+    const auto at = static_cast<std::uint8_t>(kAt);
+    if (getter == nullptr || getter[0] != kCameraGetter[0] ||
+        std::memcmp(getter + 5, kCameraGetter + 5, sizeof kCameraGetter - 5) != 0 || !write_code(site + kPrintEye, &at, 1))
+        log::write(L"Camera: the game's footprints' reach wasn't found; zoomed out past 30 yalms, your own footprints stop");
+}
+
 bool find()
 {
     const HMODULE module = GetModuleHandleW(L"FFXiMain.dll");
     if (module == nullptr)
         return false;
     g_searched = true;
+    reach_prints(module); // (whatever the zoom: with the game's, the eye and the point it looks at are a few yalms apart)
     const std::uintptr_t zoom = scan::find(module, kZoom);
     const auto* code = reinterpret_cast<const std::uint8_t*>(zoom);
     bool ok = zoom != 0;

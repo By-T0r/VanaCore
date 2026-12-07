@@ -293,6 +293,7 @@ struct Settings {
     float turn = 1.0f;          // turn: the camera's turning speed, times the game's
     float turn_vertical = 1.0f; // turn.vertical: up and down, times the game's (which also follows the distance)
     float stick_ramp = 0.0f;    // stick.ramp: seconds the controller's camera stick takes to turn at its full speed (0: at once)
+    float stick_stop = 0.0f;    // stick.stop: seconds the camera takes to stop once the stick's let go (0: at once)
     float battle_distance = 1.0f; // battle.distance: the locked-on camera's distance, times the zoom's
     float battle_range = 4.0f;  // battle.range: how far the target can get round before the locked-on camera turns
     bool home_reset = false;    // home.reset: Home turns the camera behind the character, as the game has it
@@ -1304,7 +1305,7 @@ void fly_frame(bool world)
 }
 
 #include "camera_walls.h" // wall_ray, keep_out, drawn_eye, find_walls, patch_walls: walls, and the game's checks on its camera with an offset
-#include "camera_stick.h" // stick_turn, find_stick, stick_frame: [camera] stick.ramp
+#include "camera_stick.h" // stick_turn, find_stick, stick_frame: [camera] stick.ramp, stick.stop
 
 // The camera's view as the game built it, before its copy into the camera (`field`, the camera's +4): the camera moved along its
 // own right and up by the offset, eased toward it, then kept out of walls; the free camera's pose instead, if it's on
@@ -1907,6 +1908,7 @@ void read_settings(bool first)
     next.turn = number(L"turn", 1.0f, kTurn[0], kTurn[1]);
     next.turn_vertical = number(L"turn.vertical", 1.0f, kTurn[0], kTurn[1]);
     next.stick_ramp = number(L"stick.ramp", 0.0f, kStickRamp[0], kStickRamp[1]);
+    next.stick_stop = number(L"stick.stop", 0.0f, kStickStop[0], kStickStop[1]);
     next.battle_distance = number(L"battle.distance", 1.0f, kBattleDistance[0], kBattleDistance[1]);
     next.battle_range = number(L"battle.range", 4.0f, 0.0f, 100.0f);
     const std::wstring home = read(L"home.reset", L"0");

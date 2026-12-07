@@ -2580,6 +2580,7 @@ TIPS.rows = {
     ['camera.turn'] = 'How fast the camera turns left and right.',
     ['camera.turn.vertical'] = 'How fast the camera turns up and down.',
     ['camera.stick.ramp'] = 'How long a controller camera stick takes to reach full turning speed. 0 is full speed at once.',
+    ['camera.stick.stop'] = 'How long the camera takes to slow to a stop after you let go of a controller camera stick. 0 stops it at once.',
     ['camera.battle.distance'] = 'How far back the camera sits when locked on.',
     ['camera.battle.range'] = 'How far round the target can get before the locked-on camera turns.',
     ['input.mouse.noleftwalk'] = 'Holding the left mouse button and dragging no longer walks your character.\n'
@@ -5456,6 +5457,8 @@ local TABS = {
                 zoomed(free(slider('Vertical turn speed', 'camera', 'turn.vertical', 1, 0.1, 3, 0.1, '%.1fx'), 0.1, 5)),
                 -- the controller's camera stick: slow as it leaves its rest, full speed this long after (camera_stick.h)
                 free(slider('Stick ramp-up time', 'camera', 'stick.ramp', 0, 0, 1.5, 0.1, '%.1f s'), 0, 3),
+                -- ... and once it's let go, the camera slows to a stop over this long (camera_stick.h stick_glide)
+                free(slider('Stick slow-down time', 'camera', 'stick.stop', 0, 0, 1.5, 0.1, '%.1f s'), 0, 3),
                 toggle('Turn at screen edge', 'camera', 'mouse.edgeturn', true),
                 toggle('Disable left-click camera move', 'camera', 'mouse.noleftdrag', true),
                 toggle('Hide the cursor while turning the camera', 'camera', 'mouse.hidecursor', false),

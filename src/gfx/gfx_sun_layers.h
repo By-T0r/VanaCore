@@ -236,3 +236,41 @@ static void near_layer(const SunCtx* x, const SunCascade* cnear, uint32_t size, 
     else if (roll_slice(&g_fx.smapnsb, x, &r->k, r))
         near_commit(x, r, 1);
 }
+
+/* where this frame's cascade (slice) lies in the one a map was drawn through (layer: a still layer's, sun_far_hold,
+ * sun_near_hold), for sun_look's fading edge (u.smap3, smapn3, smapm3): x, y its centre in the layer's -1..1, z its half-width
+ * over the layer's; (0, 0, 1) when the map was drawn through the slice itself. Both are along the same sun's axes (a layer is
+ * drawn again when the sun turns): only the centre and the radius differ. A map drawn through its layer faded by the layer's
+ * square, which stays put until the layer is drawn again: the sharp map's hand-over to the far one moved a unit or more at a
+ * time, and the shadows along it popped as the player walked (Selbina, 2026-12-07) */
+static void sun_square(const SunCascade* layer, const SunCascade* slice, float out[4])
+{
+    const float q = slice->across / layer->across;
+    out[0] = layer->S[12] - slice->S[12] * q, out[1] = layer->S[13] - slice->S[13] * q, out[2] = q, out[3] = 0.0f;
+}
+
+/* fx_blur's inputs 2 to 7 (SUN_MOVERS_HLSL): the sharp, middle and far maps, each with the still layer it was made from this
+ * frame, ready to read; a map's flag (u->smapn3[3], smapm3[3], smap3[3]: 1 when made from its layer) taken off where it, its
+ * layer or the zone's smoothing (sun_soft_zone, aoc.z) isn't there. ao_in: fx_ao's inputs (1 the far map, 2 the sharp one, 7
+ * the middle one) */
+static void blur_moving(FxU* u, const int32_t* ao_in, int32_t* in)
+{
+    struct
+    {
+        float* on;
+        int32_t map;
+        SunMap* layer;
+        int at;
+    } m[3] = { { &u->smapn3[3], ao_in[2], &g_fx.smapns, 2 }, { &u->smapm3[3], ao_in[7], &g_fx.smapms, 4 },
+        { &u->smap3[3], ao_in[1], &g_fx.smaps, 6 } };
+    for (int i = 0; i < 3; ++i)
+    {
+        if (*m[i].on <= 0.0f || u->aoc[2] <= 0.0f || m[i].map < 0 || !m[i].layer->res || m[i].layer->srv < 0)
+        {
+            *m[i].on = 0.0f;
+            continue;
+        }
+        sun_state(m[i].layer, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        in[m[i].at] = m[i].map, in[m[i].at + 1] = m[i].layer->srv;
+    }
+}

@@ -55,6 +55,7 @@
 #include "gfx_d3d12_rays_hlsl.h" /* the god rays' (FX_RAYS_HLSL) */
 #include "gfx_d3d12_slight_hlsl.h" /* the spell lights' (FX_SLIGHT_HLSL) */
 #include "gfx_d3d12_lamp_hlsl.h" /* the light they and the lamps give (FX_LAMP_HLSL) */
+#include "gfx_sun_movers_hlsl.h" /* SUN_MOVERS_HLSL: fx_blur's zone smoothing leaves the moving casters' shadows sharp */
 #include "gfx_d3d12_snow_hlsl.h" /* the settling snow in the composite (FX_HLSL: SNOW_U_HLSL, SNOW_PROTO_HLSL, SNOW_COAT_HLSL, SNOW_REFL_HLSL, and SNOW_FUNCS_HLSL in its last part) */
 #include "gfx_d3d12_wet_hlsl.h" /* the rain's wet gloss (FX_HLSL: WET_FACTORS_HLSL, FLOOR_NORMAL_HLSL, WET_LAYER_HLSL, WET_GLOSS_HLSL) */
 #ifdef VANACORE
@@ -5160,7 +5161,7 @@ static const char FX_HLSL_1[] =
     "  float reach = lerp(32.0, 8.0, g_snug);\n"
     "  float4 lc = mul(lm, float4(Q, 1.0));\n"
     "  float2 uv = float2(lc.x * 0.5 + 0.5, 0.5 - lc.y * 0.5);\n"
-    /* the fading edge goes by the map's own square this frame (sl: sun_slice, round the player), not by the still layer's it is
+    /* the fading edge goes by the map's own square this frame (sl: sun_square, round the player), not by the still layer's it is
      * drawn through: that stays put until the layer is drawn again (every sun_near_hold frames, or the player past its margin),
      * and the sharp map's hand-over to the far one moved by a unit or more at a time - the shadows along it (a cliff's on
      * Selbina's right, some 8 units off) popped sharp and coarse as the player walked back and forth (2026-12-07). Nothing past
@@ -5627,6 +5628,7 @@ static const char FX_HLSL_1[] =
     "  }\n"
     "  return wt > 0.0 ? ws / wt : c.x;\n"
     "}\n"
+    SUN_MOVERS_HLSL
     "float4 fx_blur(FO i) : SV_Target {\n"
     "  int2 p = int2(i.pos.xy), hi = int2(u.size.zw) - 1, dir = fdir();\n"
     "  float4 c = texel(0, p);\n"
@@ -5674,6 +5676,9 @@ static const char FX_HLSL_1[] =
     "      if (l2 > 1e-12) lvl = smoothstep(0.85, 0.97, abs(dot(nn * rsqrt(l2), u.up.xyz)));\n"
     "    }\n"
     "    lvl = max(lvl, max(smoothstep(30.0, 45.0, c.y), smoothstep(0.8, 0.95, dot(u.sunsh.xyz, u.up.xyz))));\n"
+    /* ... nor where a character's shadow falls, on any ground: sloped, with the light low, it was smeared half a unit each way, a
+     * blob past the feet (Selbina's beach under the moon, 2026-12-07). Only the zone's own shadows are smoothed (movers) */
+    "    if (lvl < 0.99) lvl = max(lvl, movers(view_pos(sp, c.y * u.hand.x), u.aoc.z));\n"
     "    if (lvl < 0.99) {\n"
     "      float st = max(u.aoc.z * u.proj.y * 0.5 * u.size.w / c.y / 6.0, 0.5);\n"
     "      float2 zs = 0.0;\n"
@@ -7926,7 +7931,7 @@ typedef struct FxU
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
         llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; the lamp lights (the same; lsm: LAMP_TILES / 4)
         snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4], /* the settling snow (snow_coat_u, gfx_d3d12_snow_hlsl.h) */
-        smap3[4], smapn3[4], smapm3[4]; /* the far, sharp and middle maps' own squares in their still layers (sun_slice) */
+        smap3[4], smapn3[4], smapm3[4]; /* the far, sharp and middle maps' own squares in their still layers (sun_square) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -9657,16 +9662,6 @@ static void sun_fit(const GfxScene* s, const float* invV, const float* L, float 
     k->slope = 2.0f * R / range;
 }
 
-/* where this frame's cascade (slice) lies in the one a map was drawn through (layer: a still layer's, sun_far_hold,
- * sun_near_hold), for sun_look's fading edge (u.smap3, smapn3, smapm3): x, y its centre in the layer's -1..1, z its half-width
- * over the layer's; (0, 0, 1) when the map was drawn through the slice itself. Both are along the same sun's axes (a layer is
- * drawn again when the sun turns): only the centre and the radius differ */
-static void sun_slice(const SunCascade* layer, const SunCascade* slice, float out[4])
-{
-    const float q = slice->across / layer->across;
-    out[0] = layer->S[12] - slice->S[12] * q, out[1] = layer->S[13] - slice->S[13] * q, out[2] = q, out[3] = 0.0f;
-}
-
 /* a shadow map let go (after the frames that draw with it) */
 static void sun_release(SunMap* m)
 {
@@ -10464,7 +10459,9 @@ static int sun_map(const GfxScene* s, const float* L, FxU* u)
     srec_map(0, kf, kf != &cfar);
     u->smap[1] = kf->texel, u->smap[2] = kf->bias, u->smap[3] = kf->soft;
     u->smap2[0] = kf->slope, u->smap2[3] = kf->range;
-    sun_slice(kf, &cfar, u->smap3);
+    sun_square(kf, &cfar, u->smap3);
+    u->smap3[3] = kf != &cfar ? 1.0f : 0.0f; /* made from its layer: fx_blur tells the movers' shadows from it (movers) */
+    u->smapn3[3] = 0.0f;
     u->smapn2[1] = 0.0f;
     g_fx.st_near_r = 0.0f;
     const uint32_t nsize = sun_size(g_fxs.sun_detail);
@@ -10500,7 +10497,8 @@ static int sun_map(const GfxScene* s, const float* L, FxU* u)
         mat_mul(u->lmatn, invV, kn->S); /* this frame's view space to the map (sun_fit's lmat, for the cascade drawn) */
         srec_map(1, kn, kn != &cnear);
         u->smapn[0] = kn->texel, u->smapn[1] = kn->bias, u->smapn[2] = kn->soft, u->smapn[3] = kn->slope;
-        sun_slice(kn, &cnear, u->smapn3);
+        sun_square(kn, &cnear, u->smapn3);
+        u->smapn3[3] = kn != &cnear ? 1.0f : 0.0f;
         u->smapn2[0] = kn->range, u->smapn2[1] = 1.0f, u->smapm2[2] = 0.95f - fminf(fmaxf(g_fxs.sun_handoff, 0.05f), 0.9f);
         g_fx.st_near_r = 0.5f * kn->across;
     }
@@ -16437,7 +16435,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
                 /* input 10: the characters' depth from the camera (sun_map_view), with sun_soft_chars */
                 /* input 11: the characters' mask from the stencil (cmask_pass), for ao_chars' share; input 7: the middle map (sun_mid) */
                 if (!sunm)
-                    u.smapn2[2] = 0.0f, u.smapm2[1] = 0.0f;
+                    u.smapn2[2] = 0.0f, u.smapm2[1] = 0.0f, u.smap3[3] = u.smapn3[3] = u.smapm3[3] = 0.0f;
                 int32_t ao_in[12] = { world->srv, sunm ? g_fx.smap.srv : -1, sunm && u.smapn2[1] > 0.0f ? g_fx.smapn.srv : -1,
                     -1, -1, -1, -1, u.smapm2[1] > 0.0f ? g_fx.smapm.srv : -1, depth->srv, -1,
                     u.smapn2[2] > 0.0f ? g_fx.smapv.srv : -1, use_cm ? g_fx.cmask.srv : -1 };
@@ -16462,8 +16460,11 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
                 gpu_part(GP_AO);
                 fx_pass(&g_fx.ao0, FX_AO, &u, ao_in, 12, 0, 0);
                 gpu_part(GP_AO_BLUR);
-                /* input 10 the characters' depth (sun_soft_chars: fx_blur blurs the shadows on them), 11 their mask (ao_soft_chars) */
+                /* input 10 the characters' depth (sun_soft_chars: fx_blur blurs the shadows on them), 11 their mask (ao_soft_chars);
+                 * 2 to 7 the sharp, middle and far maps each with the still layer it was made from, where it was (movers: the
+                 * zone's smoothing, sun_soft_zone, leaves the moving casters' shadows sharp) */
                 int32_t blur_in[12] = { g_fx.ao0.srv, -1, -1, -1, -1, -1, -1, -1, -1, -1, ao_in[10], ao_in[11] };
+                blur_moving(&u, ao_in, blur_in);
                 fx_pass(&g_fx.ao1, FX_BLUR, &u, blur_in, 12, 1, 0);
                 blur_in[0] = g_fx.ao1.srv;
                 fx_pass(&g_fx.ao0, FX_BLUR, &u, blur_in, 12, 0, 1);

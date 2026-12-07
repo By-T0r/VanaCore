@@ -33,7 +33,7 @@ static void sun_mid_release(void)
  * place. gate: sun_gate's bits (SG_HOLD draws it whole every frame, as the far map) */
 static void sun_mid_map(const SunCtx* x, float dfar, uint32_t gate, FxU* u)
 {
-    u->smapm2[1] = 0.0f;
+    u->smapm2[1] = 0.0f, u->smapm3[3] = 0.0f;
     const float dmid = g_fxs.sun_mid;
     const int sharp = g_fxs.sun_sharp != 0.0f && !(gate & SG_NEAR);
     if (dmid <= 0.0f || dmid >= 0.9f * dfar || (sharp && dmid <= x->reach))
@@ -69,5 +69,6 @@ static void sun_mid_map(const SunCtx* x, float dfar, uint32_t gate, FxU* u)
     mat_mul(u->lmatm, x->invV, km->S); /* this frame's view space to the map (for the cascade drawn) */
     u->smapm[0] = km->texel, u->smapm[1] = km->bias, u->smapm[2] = km->soft, u->smapm[3] = km->slope;
     u->smapm2[0] = km->range, u->smapm2[1] = 1.0f;
-    sun_slice(km, &cmid, u->smapm3);
+    sun_square(km, &cmid, u->smapm3);
+    u->smapm3[3] = km != &cmid ? 1.0f : 0.0f;
 }

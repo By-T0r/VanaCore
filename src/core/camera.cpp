@@ -475,7 +475,7 @@ void scale_rules(float scale)
         g_probe = probe;
 }
 
-#include "camera_wheelmode.h" // wheel_mode, wheel_zooms, patch_wheel_mode: the wheel zooms in the first mouse option too
+#include "camera_wheelmode.h" // wheel_mode, wheel_zooms, patch_wheel_mode: the wheel zooms in every mouse option
 
 // The wheel and the zoom keys, as the game reads them for its zoom: the distance they ask for
 void read_zoom(float ticks)

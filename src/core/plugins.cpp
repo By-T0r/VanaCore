@@ -15,6 +15,7 @@
 #include "chat.hpp"
 #include "compat/ashita/host.hpp"
 #include "compat/windower/host.hpp"
+#include "console.hpp"
 #include "framepacing.hpp"
 #include "framerate.hpp"
 #include "log.hpp"
@@ -280,6 +281,8 @@ bool load(const std::string& name_in, const std::string& kind, const std::string
         framepacing::step_aside();
         framerate::step_aside();
     }
+    console::source(display, display, is_windower ? console::Origin::WindowerPlugin : console::Origin::AshitaPlugin);
+    const console::As as(display); // /console: what's said of it is its
     std::string error;
     if (is_windower ? !windower::load(display, path, error) : !ashita::load(display, path, args, error)) {
         log::write(L"Plugins: %hs wasn't loaded: %hs", display.c_str(), error.c_str());
@@ -303,6 +306,7 @@ bool unload(const std::string& name_in)
         say(name_in + " isn't loaded");
         return false;
     }
+    const console::As as(details.display);
     if (details.source == &kSources[1])
         windower::unload(name);
     else

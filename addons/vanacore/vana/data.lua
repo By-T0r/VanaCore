@@ -3405,6 +3405,11 @@ local COMMANDS = {
     { 'abtest', "Compare two settings' FPS", '/abtest <setting>=<a>,<b>: flips a graphics setting back and forth and compares the frame rate of each.\n'
                                             .. '/vana abtest does the same and stays on.' },
     { 'camtrace', 'Camera trace to the log', "Writes the camera's recent walls and lock to vanacore.log, for camera bug reports." },
+    { 'console', 'The console window', '/console opens or closes the console: what addons and plugins print and their errors, '
+                                       .. 'colour coded, with a line to type commands in.\n/console <addon> shows only its lines; '
+                                       .. '/console clear empties it.' },
+    { 'lua', "Windower's //lua", "//lua load, unload, reload or list (l, u, r) runs /addon's, as Windower's console command does.\n"
+                                  .."lua invoke and lua command stay the Windower addons' own." },
     { sub = 'The /vana window' },
     { 'hud', 'Open the HUD Manager', "/hud [element] opens or closes the HUD Manager, at that window's settings.\n"
                                      .. "/vana hud manager stays, and the game's Config > HUD runs it." },

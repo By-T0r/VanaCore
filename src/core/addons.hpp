@@ -31,8 +31,8 @@ bool required(std::string_view name, bool plugin);
 
 // A bind's commands (binds.cpp), in order, as Ashita runs a bind: "/wait <seconds>" among them ("/sleep", "/pause"; a
 // second with no number) holds up the ones after it. Those before any wait run at the next frame, the rest at their
-// time, without waiting for a script's lines. On the game's thread.
-void run_commands(const std::vector<std::string>& lines);
+// time, without waiting for a script's lines. On the game's thread. `typed`: those run as typed, not injected (/console's).
+void run_commands(const std::vector<std::string>& lines, bool typed = false);
 
 // Ashita's IChatManager::ExecuteScriptString, which /execstr runs: `script` split at each ';' (each part trimmed; empty
 // ones and ones starting with '#' skipped), "%1%" in a part the first word of `args`, then run as run_commands runs a

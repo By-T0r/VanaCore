@@ -29,6 +29,7 @@
 #include "buttons.hpp"
 #include "buttonspace.hpp"
 #include "castbar.hpp"
+#include "console.hpp"
 #include "chatfont.hpp"
 #include "chatpages.hpp"
 #include "hudwin.hpp"
@@ -2701,7 +2702,9 @@ void set_text_handler(TextHandler handler)
 
 void write(int mode, std::string_view text, std::string_view source)
 {
-    log::write(L"%hs: %hs", std::string(source).c_str(), plain(text).c_str());
+    const std::string flat = plain(text);
+    log::write(L"%hs: %hs", std::string(source).c_str(), flat.c_str());
+    console::from_chat(mode, text, flat, source); // the /console window's line
     size_t start = 0;
     while (start <= text.size()) {
         size_t end = text.find('\n', start);
@@ -2837,8 +2840,8 @@ void on_frame()
             log::write(L"Chat: can't run \"%hs\": FFXI's command line isn't hooked", plain(line).c_str());
             continue;
         }
-        g_injecting = true;
-        parse_input(line.c_str(), mode);
+        g_injecting = (mode & kTyped) == 0;
+        parse_input(line.c_str(), mode & ~kTyped);
         g_injecting = false;
     }
 }

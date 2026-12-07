@@ -267,6 +267,7 @@ exit /b 0</Command>
     <ClCompile Include="logclean.cpp" />
     <ClCompile Include="debugrec.cpp" />
     <ClCompile Include="perf.cpp" />
+    <ClCompile Include="console.cpp" />
     <ClCompile Include="phraselist.cpp" />
     <ClCompile Include="raise.cpp" />
     <ClCompile Include="hwmon.cpp" />
@@ -374,6 +375,7 @@ exit /b 0</Command>
     <ClInclude Include="logclean.hpp" />
     <ClInclude Include="debugrec.hpp" />
     <ClInclude Include="perf.hpp" />
+    <ClInclude Include="console.hpp" />
     <ClInclude Include="phraselist.hpp" />
     <ClInclude Include="raise.hpp" />
     <ClInclude Include="hwmon.hpp" />

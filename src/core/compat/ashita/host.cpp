@@ -15,6 +15,7 @@
 #include <string>
 
 #include "../../chat.hpp"
+#include "../../console.hpp"
 #include "../../crash.hpp"
 #include "../../d3d8.hpp"
 #include "../../addons.hpp"
@@ -121,6 +122,7 @@ bool call_plugin(Plugin& plugin, const char* what, Call call)
         // Thrown and not caught: its frames were unwound, as a catch in Ashita would; it carries on.
         const std::string reason = fault.message[0] != '\0' ? fault.message : "a C++ exception";
         log::write(L"Ashita plugins: %hs failed in %hs: %hs (it carries on)", plugin.display.c_str(), what, reason.c_str());
+        const console::As as(plugin.display, console::Origin::AshitaPlugin);
         say_error("(Ashita Plugin) " + plugin.display + " failed in " + what + ": " + reason);
         return false;
     }
@@ -130,6 +132,7 @@ bool call_plugin(Plugin& plugin, const char* what, Call call)
         const std::string details = describe(fault);
         log::write(L"Ashita plugins: %hs crashed in %hs: %hs; it's disabled (its DLL stays loaded)", plugin.display.c_str(),
                    what, details.c_str());
+        const console::As as(plugin.display, console::Origin::AshitaPlugin, static_cast<int>(console::Kind::Crash));
         say_error("(Ashita Plugin) " + plugin.display + " crashed (" + details + "): disabled until the game restarts");
     }
     return ok;

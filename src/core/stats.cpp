@@ -1925,28 +1925,6 @@ void controls()
         ImGui::SetTooltip("Each look at the numbers is the average of five seconds, instead of half a second:\nsteadier to read, slower to follow a change");
 }
 
-// The search box, as the /vana window's: darker than the page with a lighter edge (the accent's while it's typed in),
-// the magnifier in it
-void search_box(char* buffer, size_t size)
-{
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x, h = S(32);
-    const ImVec2 end(at.x + w, at.y + h);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(at, end, u32(P::search), S(4));
-    icon(dl, at.x + S(15), at.y + h * 0.5f, kIconSearch, P::dim, 12.0f);
-    ImGui::SetCursorScreenPos(ImVec2(at.x + S(28), at.y));
-    ImGui::SetNextItemWidth(w - S(32));
-    for (const ImGuiCol frame : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive})
-        ImGui::PushStyleColor(frame, vec4(P::search, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(2), std::floor((h - ImGui::GetFontSize()) * 0.5f)));
-    ImGui::InputTextWithHint("##stats_search", "Search: an addon, a texture, a pass, a function...", buffer, size);
-    const bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(3);
-    dl->AddRect(at, end, u32(active ? P::accent_lo : hovered ? mix(P::search_edge, P::accent_lo, 0.5f) : P::search_edge), S(4));
-}
-
 } // namespace
 
 void install(const wchar_t* install_dir)
@@ -2144,7 +2122,7 @@ void draw()
     ImGui::Spacing();
     {
         static char buffer[64] = "";
-        search_box(buffer, sizeof buffer);
+        search_box("##stats_search", "Search: an addon, a texture, a pass, a function...", buffer, sizeof buffer);
         g_filter = buffer;
         for (char& c : g_filter)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

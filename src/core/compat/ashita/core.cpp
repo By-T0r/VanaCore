@@ -20,6 +20,7 @@
 #include "../../aliases.hpp"
 #include "../../binds.hpp"
 #include "../../chat.hpp"
+#include "../../console.hpp"
 #include "../../gamepad.hpp"
 #include "../../graphics.hpp"
 #include "../../ini.hpp"
@@ -764,6 +765,10 @@ struct LogImpl {
         static constexpr const char* kLevels[] = {"", "critical", "error", "warning", "info", "debug"};
         log::write(L"[%hs] %hs: %hs", source != nullptr ? source : "?", level < 6 ? kLevels[level] : "?",
                    message != nullptr ? message : "");
+        // /console: as the plugin (or addon) calling, its critical and error lines errors, warnings warnings
+        const std::string from = calling().empty() ? std::string(source != nullptr ? source : "Plugin") : std::string(calling());
+        console::add(level <= 2 ? console::Kind::Error : level == 3 ? console::Kind::Warning : console::Kind::Print, from,
+                     message != nullptr ? message : "");
         return true;
     }
     static bool LogfV(void* c, uint32_t level, const char* source, const char* text, va_list args)

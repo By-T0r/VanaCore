@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../chat.hpp"
+#include "../../console.hpp"
 #include "../../dats.hpp"
 #include "../../image.hpp"
 #include "../../log.hpp"
@@ -518,6 +519,7 @@ public:
     void __stdcall SetPosition(float, float) override {}
     void __stdcall Write(const char* text) override
     {
+        const console::As as({}, console::Origin::WindowerPlugin, static_cast<int>(console::Kind::Print)); // /console: a print
         if (text != nullptr)
             say(calling(), console_text(text));
     }

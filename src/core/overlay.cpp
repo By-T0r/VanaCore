@@ -38,6 +38,7 @@
 #include "chatfont.hpp"
 #include "chattabs.hpp"
 #include "commands.hpp"
+#include "console.hpp"
 #include "clients.hpp"
 #include "configmenu.hpp"
 #include "gamesettings.hpp"
@@ -1071,6 +1072,7 @@ HRESULT __stdcall present(void* device, const RECT* source, const RECT* dest, HW
         const stats::Scope timing(stats::kImGui);
         perf::draw();  // /vana graph's window: ImGui, in the frame the plugins and addons draw in
         stats::draw(); // and /vana stats'
+        console::draw(); // and /console's
         gui::end_frame();
     }
     {
@@ -1276,6 +1278,7 @@ void check_settings()
     binds::reload(g_ini.c_str());
     commands::reload(g_ini.c_str());
     addons::reload(g_ini.c_str());
+    console::reload(g_ini.c_str()); // [client] console
     plugins::reload(g_ini.c_str());
     if (g_style == style && g_show_fps == show_fps && g_fps_corner == corner && g_fps_padding == padding)
         return;

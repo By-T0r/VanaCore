@@ -24,6 +24,8 @@ const char* const kIconSave = "\xEF\x83\x87";   // floppy-disk U+F0C7
 const char* const kIconTrash = "\xEF\x87\xB8";  // trash U+F1F8
 const char* const kIconPause = "\xEF\x81\x8C";  // pause U+F04C
 const char* const kIconPlay = "\xEF\x81\x8B";   // play U+F04B
+const char* const kIconTerminal = "\xEF\x84\xA0"; // terminal U+F120
+const char* const kIconCopy = "\xEF\x83\x85";   // copy U+F0C5
 const char* const kIconDot = "";
 
 float g_scale = 1.0f;
@@ -355,6 +357,27 @@ bool button(const char* id, const char* label, const char* glyph, Kind kind, flo
     text_mid(dl, x, cy, label, fg, g_fonts.text, kSmall + 0.5f);
     ImGui::PopID();
     return clicked;
+}
+
+bool search_box(const char* id, const char* hint, char* buffer, size_t size, float width)
+{
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float w = width > 0.0f ? width : ImGui::GetContentRegionAvail().x, h = S(32);
+    const ImVec2 end(at.x + w, at.y + h);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, end, u32(P::search), S(4));
+    icon(dl, at.x + S(15), at.y + h * 0.5f, kIconSearch, P::dim, 12.0f);
+    ImGui::SetCursorScreenPos(ImVec2(at.x + S(28), at.y));
+    ImGui::SetNextItemWidth(w - S(32));
+    for (const ImGuiCol frame : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive})
+        ImGui::PushStyleColor(frame, vec4(P::search, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(2), std::floor((h - ImGui::GetFontSize()) * 0.5f)));
+    ImGui::InputTextWithHint(id, hint, buffer, size);
+    const bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+    dl->AddRect(at, end, u32(active ? P::accent_lo : hovered ? mix(P::search_edge, P::accent_lo, 0.5f) : P::search_edge), S(4));
+    return active;
 }
 
 void headers_row()

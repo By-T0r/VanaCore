@@ -43,6 +43,7 @@
 #include "chat.hpp"
 #include "clipboard.hpp"
 #include "commands.hpp"
+#include "console.hpp"
 #include "craftlog.hpp"
 #include "ini.hpp"
 #include "log.hpp"
@@ -246,19 +247,6 @@ Addon* owner(lua_State* L)
     return nullptr;
 }
 
-// The first line of an error, for the chat log, with a script's path cut back to the addons folder:
-// "...\build\Debug\addons\x\x.lua:3: ..." becomes "addons\x\x.lua:3: ...".
-std::string chat_line(std::string_view message)
-{
-    std::string line(message.substr(0, message.find('\n')));
-    const bool path = line.starts_with("...") || (line.size() > 2 && line[1] == ':' && line[2] == '\\');
-    const size_t script = line.find(".lua:");
-    const size_t folder = script == std::string::npos ? std::string::npos : line.rfind("addons\\", script);
-    if (path && folder != std::string::npos)
-        line.erase(0, folder);
-    return line;
-}
-
 // The count of an addon's errors held back (addon_errlog.h), in the log, once their window is over or `closing`.
 void write_held_errors(Addon& addon, ULONGLONG now, bool closing = false)
 {
@@ -289,13 +277,15 @@ void report(Addon& addon, std::string_view what, std::string_view message, std::
             addon.recent.push_back({time, std::string(what), text, 1});
         }
     }
-    const std::string first_line = chat_line(message);
+    const std::string first_line = console::error_text(message); // its lines to the traceback: GearSwap's is the third
+    console::error(addon.context.name, addon.crashed, message, details); // every error, whole, in /console
     const ULONGLONG now = GetTickCount64();
     write_held_errors(addon, now); // a window that's over, before this error opens the next
     const ErrorWrite write = note_error(addon.error_log, first_line, now);
     if (write != ErrorWrite::Held)
         log::write(L"Addon %hs: error in %hs: %hs", addon.context.name.c_str(), std::string(what).c_str(),
                    std::string(details).c_str());
+    const console::Mute mute; // (the console has it already)
     if (write == ErrorWrite::Full && !addon.error_log.quiet_said) // once it's said to keep erroring, the log only
         say_error(addon.display + ": " + first_line);
     else if (write == ErrorWrite::HeldFirst)
@@ -880,6 +870,8 @@ bool load(const std::string& name, const Source* only = nullptr)
     g_addons.push_back(std::move(created));
     // free to change the game's interface (vana.gameui) from its first line; remove() puts back what it changed
     gameui::attach(gameui::key(source->word, name), display);
+    console::addon(name, display, static_cast<int>(addon.context.flavour)); // /console: its lines are its
+    const console::As as(name); // and VanaCore's about it (Loaded, Couldn't load)
     const std::string label = std::string("(") + kind(addon.context.flavour) + " Addon) ";
     log::write(L"Addons: loading %hs (%hs addon)", file.c_str(), kind(addon.context.flavour));
 
@@ -893,7 +885,7 @@ bool load(const std::string& name, const Source* only = nullptr)
         loaded = addon.errors == 0 || addon.context.flavour == Flavour::Windower;
     } else {
         log::write(L"Addons: %hs failed to start: %hs", display.c_str(), error.c_str());
-        say_error(label + "Couldn't load " + display + ": " + chat_line(error));
+        say_error(label + "Couldn't load " + display + ": " + console::error_text(error));
     }
     if (!loaded) {
         addon.state = 0;
@@ -929,6 +921,8 @@ bool load(const std::string& name, const Source* only = nullptr)
     }
     if (!g_silent)
         say(label + chat::colour(chat::kSuccess, "Loaded: ") + display + details);
+    else // the console has it still
+        console::add(console::Kind::Info, name, label + "Loaded: " + display + details);
     tell_notice(addon);
     if (g_login_line && addon.context.flavour == Flavour::Ashita)
         replay_zone_in(addon);
@@ -956,6 +950,7 @@ void unload(Addon& addon, bool quiet = false, std::string reason = {})
 {
     const std::string display = addon.display;
     const std::string label = std::string("(") + kind(addon.context.flavour) + " Addon) ";
+    const console::As as(addon.context.name);
     addon.state = reason == "reloading" ? 5 : 4;
     if (!addon.crashed && !addon.unload_raised)
         raise(addon, "unload");
@@ -966,8 +961,11 @@ void unload(Addon& addon, bool quiet = false, std::string reason = {})
     remove(addon);
     log::write(L"Addons: unloaded %hs%hs%hs", display.c_str(), reason.empty() ? "" : ": ", reason.c_str());
     addon_trace::unloaded(traced_name, reason);
+    const std::string why = reason.empty() ? "" : " (" + reason + ")";
     if (!quiet && !g_silent)
-        say(label + chat::colour(chat::kSuccess, "Unloaded: ") + display + (reason.empty() ? "" : " (" + reason + ")"));
+        say(label + chat::colour(chat::kSuccess, "Unloaded: ") + display + why);
+    else if (!quiet) // the console has it still
+        console::add(console::Kind::Info, traced_name, label + "Unloaded: " + display + why);
 }
 
 void remove(Addon& addon)
@@ -1075,7 +1073,7 @@ void exec(Addon& addon, const std::string& code)
         error.clear();
     }
     if (!error.empty())
-        say_error(addon.display + ": " + chat_line(error));
+        say_error(addon.display + ": " + console::error_text(error));
     process_requests();
 }
 
@@ -1736,7 +1734,7 @@ void queue_at(ULONGLONG at, std::string line)
 // Commands in order, as Ashita runs a bind's or a script string's: "/wait <seconds>" among them ("/sleep", "/pause"; a
 // second with no number) holds up the ones after it. Those before any wait run now (at the next frame when `queued`), the
 // rest at their time, without waiting for a script's lines.
-void run_lines(const std::vector<std::string>& lines, bool queued)
+void run_lines(const std::vector<std::string>& lines, bool queued, bool typed = false)
 {
     const ULONGLONG now = GetTickCount64();
     ULONGLONG at = now;
@@ -1746,7 +1744,7 @@ void run_lines(const std::vector<std::string>& lines, bool queued)
         else if (at > now)
             queue_at(at, line);
         else if (queued)
-            chat::run(1, line);
+            chat::run(typed ? 1 | chat::kTyped : 1, line); // typed: the console's line, as the player's own
         else
             chat::execute(1, line);
     }
@@ -2091,6 +2089,8 @@ bool vanacore_command(std::string_view line)
     if (parts.empty() || !commands::on(parts[0])) // switched off in Client > Commands: the addons', plugins' and game's
         return false;
     const std::string command = lower(parts[0]);
+    if (console::command(parts, !g_command_injected)) // /console, and Windower's //lua load|unload|reload|list
+        return true;
     if (command == "//addon" || command == "/addon") {
         addon_command(parts, !g_command_injected);
         return true;
@@ -2640,10 +2640,10 @@ bool required(std::string_view name, bool plugin)
     return is_required(name, plugin);
 }
 
-void run_commands(const std::vector<std::string>& lines)
+void run_commands(const std::vector<std::string>& lines, bool typed)
 {
     const std::lock_guard lock(g_lock);
-    run_lines(lines, true);
+    run_lines(lines, true, typed);
 }
 
 void execute_script_string(const std::string& script, const std::string& args, bool queued)
@@ -2663,6 +2663,7 @@ void install(const wchar_t* install_dir, const wchar_t* settings_ini)
     g_install = ansi(install_dir) + "\\";
     g_settings_ini = settings_ini != nullptr ? settings_ini : L"";
     addon_trace::install(install_dir, g_settings_ini.c_str());
+    console::install(g_settings_ini.c_str()); // /console, open at the start if it was left open
     chat::set_command_handler(&on_command);
     chat::set_text_handler(&on_text);
     log::write(L"Addons: from %ls\\addons (vanacore, ashita, windower), with %hs; scripts\\boot.txt runs at start",

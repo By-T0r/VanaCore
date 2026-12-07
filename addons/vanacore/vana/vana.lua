@@ -4521,12 +4521,13 @@ function M.hy.nav(x, top, w, bottom, searching)
                     end
                 end
             end
-            -- the tools: Stats, Graphs and Debug (/vana stats, /vana graph, /vana debug)
+            -- the tools: Stats, Graphs, Debug and Console (/vana stats, /vana graph, /vana debug, /console)
             line()
             local tools = {
                 { 'Stats', 'stats', '/vana stats', 'Where a frame goes (/vana stats)' },
                 { 'Graphs', 'chart', '/vana graph', 'FPS and more, 1 minute (/vana graph)' },
                 { 'Debug', 'bug', '/vana debug', 'DLSS crash tests, frame recording (/vana debug)' },
+                { 'Console', 'terminal', '/console', "Addons' and plugins' output and errors, and a command line (/console)" },
             }
             for i, tool in ipairs(tools) do
                 local hov, clicked = M.hit('##hy.tool.' .. i, x, ny, w, ih)

@@ -57,7 +57,9 @@ void write(int mode, std::string_view text, std::string_view source = "Chat");
 // sees it either. What VanaCore tells the player itself (/vana debug, /vana abtest) goes through this, never /say.
 void echo(std::string_view text, std::string_view source = "VanaCore");
 
-// Runs `line` as if it were typed (mode 1), on the next frame.
+// Runs `line` as if it were typed (mode 1), on the next frame. As injected (a script's, an addon's), unless `mode` has
+// kTyped: then as typed into the chat line (the console's command line, a typed //lua), as the player's own.
+inline constexpr int kTyped = 0x40000000;
 void run(int mode, std::string line);
 
 // Runs `line` now, as injected (see set_command_handler), or on the next frame when a command is

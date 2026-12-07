@@ -44,6 +44,7 @@
 #include "clipboard.hpp"
 #include "compat/ashita/host.hpp"
 #include "compat/windower/objects.hpp"
+#include "console.hpp"
 #include "dats.hpp"
 #include "equipstats.hpp"
 #include "font_folder.hpp"
@@ -856,6 +857,7 @@ int log_line(lua_State* L)
     {
         const std::string line = lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "";
         log::write(L"%hs: %hs", context(L).name.c_str(), line.c_str());
+        console::print(context(L).name, line); // /console: Windower's print and windower.console.write come here
     }
     return 0;
 }

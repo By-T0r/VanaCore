@@ -2507,7 +2507,8 @@ typedef struct FxU
         rtx[4], rbf[4], // cppcheck-suppress unusedStructMember ; Direct3D 12's ray-traced reflections' blur and relief fade: 0 here
         slc[4], slight[GFX_SPELL_LIGHTS][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's spell lights (elight_spell): 0 here
         llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's lamp lights (elight_lamp): 0 here
-        snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's settling snow (gfx_d3d12_snow_hlsl.h): 0 here
+        snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4], // cppcheck-suppress unusedStructMember ; Direct3D 12's settling snow (gfx_d3d12_snow_hlsl.h): 0 here
+        smap3[4], smapn3[4], smapm3[4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's maps' squares in their still layers (sun_slice): 0 here, the maps drawn whole
 } FxU;
 
 /* the sun's shadow map: 32-bit depth, read through its view */

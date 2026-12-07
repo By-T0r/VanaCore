@@ -69,4 +69,5 @@ static void sun_mid_map(const SunCtx* x, float dfar, uint32_t gate, FxU* u)
     mat_mul(u->lmatm, x->invV, km->S); /* this frame's view space to the map (for the cascade drawn) */
     u->smapm[0] = km->texel, u->smapm[1] = km->bias, u->smapm[2] = km->soft, u->smapm[3] = km->slope;
     u->smapm2[0] = km->range, u->smapm2[1] = 1.0f;
+    sun_slice(km, &cmid, u->smapm3);
 }

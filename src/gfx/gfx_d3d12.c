@@ -5004,6 +5004,9 @@ static const char FX_HLSL_1[] =
     "  float4 lcol[24];  // ... the zone's own lights' colours, w how far each reaches\n"
     "  float4 lsm[10];   // ... the characters' shadow map's squares (input 11, lamp_maps): its light * 16 + its character + 1, 0 none; the fraction its strength\n"
     SNOW_U_HLSL
+    "  float4 smap3;  // where each sun map's own square this frame (round the player) lies in the still layer it's drawn through\n"
+    "  float4 smapn3; // (sun_far_hold, sun_near_hold): xy its centre in the layer map's -1..1, z its half-width over the layer's;\n"
+    "  float4 smapm3; // sun_look's fading edge goes by it. z 0: the map's own square (Direct3D 11's, a map drawn whole)\n"
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -5155,9 +5158,15 @@ static const char FX_HLSL_1[] =
     "  float reach = lerp(32.0, 8.0, g_snug);\n"
     "  float4 lc = mul(lm, float4(Q, 1.0));\n"
     "  float2 uv = float2(lc.x * 0.5 + 0.5, 0.5 - lc.y * 0.5);\n"
-    "  float2 e = abs(lc.xy);\n"
+    /* the fading edge goes by the map's own square this frame (sl: sun_slice, round the player), not by the still layer's it is
+     * drawn through: that stays put until the layer is drawn again (every sun_near_hold frames, or the player past its margin),
+     * and the sharp map's hand-over to the far one moved by a unit or more at a time - the shadows along it (a cliff's on
+     * Selbina's right, some 8 units off) popped sharp and coarse as the player walked back and forth (2026-12-07). Nothing past
+     * the layer's own square, which the slice's 0.95 never reaches but for a sliver while the layer catches up */
+    "  float4 sl = km == 2u ? u.smapn3 : km == 7u ? u.smapm3 : u.smap3;\n"
+    "  float2 e = abs(lc.xy), es = sl.z > 0.0 ? abs(lc.xy - sl.xy) / sl.z : e;\n"
     /* sun_gate 16: no fading edge, in the map or out */
-    "  edge = lc.z >= 1.0 ? 0.0 : (gate & 80) != 0 ? (max(e.x, e.y) < 1.0 ? 1.0 : 0.0) : 1.0 - smoothstep(km == 2u && u.smapm2.z > 0.0 ? u.smapm2.z : 0.8, 0.95, max(e.x, e.y));\n"
+    "  edge = lc.z >= 1.0 || max(e.x, e.y) >= 1.0 ? 0.0 : (gate & 80) != 0 ? 1.0 : 1.0 - smoothstep(km == 2u && u.smapm2.z > 0.0 ? u.smapm2.z : 0.8, 0.95, max(es.x, es.y));\n"
     "  if (edge <= 0.0) return 1.0;\n"
     "  if ((gate & 64) != 0) return tx2[slot(km)].SampleCmpLevelZero(smpc[fsi[0].w], uv, lc.z - p.y);\n"
     "  float z = lc.z - p.y, sz = size_of(km).x, tx = 1.0 / sz;\n"
@@ -7914,7 +7923,8 @@ typedef struct FxU
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
         llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4], // cppcheck-suppress unusedStructMember ; the lamp lights (the same; lsm: LAMP_TILES / 4)
-        snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4]; /* the settling snow (snow_coat_u, gfx_d3d12_snow_hlsl.h) */
+        snow[4], snowx[4], snowy[4], snowz[4], snowc[4], snowm[4], snowe[GFX_SNOW_ENTS][4], snowp[4], snowq[4], snowb[4], /* the settling snow (snow_coat_u, gfx_d3d12_snow_hlsl.h) */
+        smap3[4], smapn3[4], smapm3[4]; /* the far, sharp and middle maps' own squares in their still layers (sun_slice) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -9645,6 +9655,16 @@ static void sun_fit(const GfxScene* s, const float* invV, const float* L, float 
     k->slope = 2.0f * R / range;
 }
 
+/* where this frame's cascade (slice) lies in the one a map was drawn through (layer: a still layer's, sun_far_hold,
+ * sun_near_hold), for sun_look's fading edge (u.smap3, smapn3, smapm3): x, y its centre in the layer's -1..1, z its half-width
+ * over the layer's; (0, 0, 1) when the map was drawn through the slice itself. Both are along the same sun's axes (a layer is
+ * drawn again when the sun turns): only the centre and the radius differ */
+static void sun_slice(const SunCascade* layer, const SunCascade* slice, float out[4])
+{
+    const float q = slice->across / layer->across;
+    out[0] = layer->S[12] - slice->S[12] * q, out[1] = layer->S[13] - slice->S[13] * q, out[2] = q, out[3] = 0.0f;
+}
+
 /* a shadow map let go (after the frames that draw with it) */
 static void sun_release(SunMap* m)
 {
@@ -10440,6 +10460,7 @@ static int sun_map(const GfxScene* s, const float* L, FxU* u)
     srec_map(0, kf, kf != &cfar);
     u->smap[1] = kf->texel, u->smap[2] = kf->bias, u->smap[3] = kf->soft;
     u->smap2[0] = kf->slope, u->smap2[3] = kf->range;
+    sun_slice(kf, &cfar, u->smap3);
     u->smapn2[1] = 0.0f;
     g_fx.st_near_r = 0.0f;
     const uint32_t nsize = sun_size(g_fxs.sun_detail);
@@ -10475,6 +10496,7 @@ static int sun_map(const GfxScene* s, const float* L, FxU* u)
         mat_mul(u->lmatn, invV, kn->S); /* this frame's view space to the map (sun_fit's lmat, for the cascade drawn) */
         srec_map(1, kn, kn != &cnear);
         u->smapn[0] = kn->texel, u->smapn[1] = kn->bias, u->smapn[2] = kn->soft, u->smapn[3] = kn->slope;
+        sun_slice(kn, &cnear, u->smapn3);
         u->smapn2[0] = kn->range, u->smapn2[1] = 1.0f, u->smapm2[2] = 0.95f - fminf(fmaxf(g_fxs.sun_handoff, 0.05f), 0.9f);
         g_fx.st_near_r = 0.5f * kn->across;
     }

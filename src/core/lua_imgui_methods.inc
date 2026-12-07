@@ -125,6 +125,24 @@ int dl_add_ellipse_filled(lua_State* L)
     return 0;
 }
 // AddText(pos, col, text), or AddText(font, size, pos, col, text, wrap_width, cpu_fine_clip_rect)
+// A text size an addon gives with a font (AddText, the font's GetFontBaked, CalcTextSizeA, RenderText...), held to what
+// ImGui::PushFont allows: 1 to IMGUI_FONT_SIZE_MAX px (0 stays: "the current size"; no number or NaN, the font's own).
+// ImGui doesn't hold these itself, and a size far past it is a glyph wider than the atlas can grow to: partyfinder-vanacore
+// 2.2.1 timed its bell's bounce with two clocks (imgui.GetTime() less vana.time.clock()), asked a size in the hundreds of
+// thousands every frame after a join request, and its "Out of texture memory" was followed by the game crashing under
+// Wine. Noted once a game, in logs\ only.
+float text_size(lua_State* L, int index, const ImFont* font)
+{
+    const float size = opt_float(L, index, font->LegacySize);
+    if (size == 0.0f || (size >= 1.0f && size <= IMGUI_FONT_SIZE_MAX))
+        return size;
+    static std::atomic<bool> said{false};
+    if (!said.exchange(true))
+        log::write(L"ImGui: %hs gave text a size of %g px: held to 1 to %g px (later ones not noted)",
+                   lua_api::context(L).name.c_str(), static_cast<double>(size), static_cast<double>(IMGUI_FONT_SIZE_MAX));
+    return size != size ? font->LegacySize : ImClamp(size, 1.0f, IMGUI_FONT_SIZE_MAX);
+}
+
 int dl_add_text(lua_State* L)
 {
     ImDrawList* list = dl(L);
@@ -132,7 +150,7 @@ int dl_add_text(lua_State* L)
         float clip[4];
         const bool clipped = read_vec(L, 8, clip, 4);
         const ImVec4 rect(clip[0], clip[1], clip[2], clip[3]);
-        list->AddText(font, opt_float(L, 3, font->LegacySize), opt_vec2(L, 4, {}), opt_u32(L, 5, 0), opt_string(L, 6, ""), nullptr,
+        list->AddText(font, text_size(L, 3, font), opt_vec2(L, 4, {}), opt_u32(L, 5, 0), opt_string(L, 6, ""), nullptr,
                       opt_float(L, 7, 0.0f), clipped ? &rect : nullptr);
     } else {
         list->AddText(opt_vec2(L, 2, {}), opt_u32(L, 3, 0), opt_string(L, 4, ""));
@@ -352,7 +370,7 @@ int font_get_font_baked(lua_State* L)
     ImFont* font = font_self(L);
     if (!gui::in_frame() && ImGui::GetCurrentContext() == nullptr)
         return 0;
-    push_object(L, font->GetFontBaked(opt_float(L, 2, font->LegacySize), opt_float(L, 3, -1.0f)), &view_ImFontBaked());
+    push_object(L, font->GetFontBaked(text_size(L, 2, font), opt_float(L, 3, -1.0f)), &view_ImFontBaked());
     return 1;
 }
 // CalcTextSizeA(size, max_width, wrap_width, text): its size, and what's left of the text past max_width
@@ -362,7 +380,7 @@ int font_calc_text_size_a(lua_State* L)
     std::size_t length = 0;
     const char* text = lua_type(L, 5) == LUA_TSTRING ? lua_tolstring(L, 5, &length) : "";
     const char* remaining = nullptr;
-    const ImVec2 size = font->CalcTextSizeA(opt_float(L, 2, font->LegacySize), opt_float(L, 3, FLT_MAX), opt_float(L, 4, 0.0f), text,
+    const ImVec2 size = font->CalcTextSizeA(text_size(L, 2, font), opt_float(L, 3, FLT_MAX), opt_float(L, 4, 0.0f), text,
                                             text + length, &remaining);
     push_vec2(L, size);
     if (remaining != nullptr && remaining < text + length)
@@ -378,7 +396,7 @@ int font_calc_word_wrap_position(lua_State* L)
     std::size_t length = 0;
     const char* text = lua_type(L, 3) == LUA_TSTRING ? lua_tolstring(L, 3, &length) : "";
     const float wrap = lua_isnumber(L, 5) ? opt_float(L, 5, 0) : opt_float(L, 4, 0);
-    const char* at = font->CalcWordWrapPosition(opt_float(L, 2, font->LegacySize), text, text + length, wrap);
+    const char* at = font->CalcWordWrapPosition(text_size(L, 2, font), text, text + length, wrap);
     lua_pushstring(L, at != nullptr ? at : "");
     return 1;
 }
@@ -391,7 +409,7 @@ int font_render_char(lua_State* L)
     float clip[4];
     const bool clipped = read_vec(L, 7, clip, 4);
     const ImVec4 rect(clip[0], clip[1], clip[2], clip[3]);
-    font->RenderChar(list, opt_float(L, 3, font->LegacySize), opt_vec2(L, 4, {}), opt_u32(L, 5, 0), static_cast<ImWchar>(opt_int(L, 6, 0)),
+    font->RenderChar(list, text_size(L, 3, font), opt_vec2(L, 4, {}), opt_u32(L, 5, 0), static_cast<ImWchar>(opt_int(L, 6, 0)),
                      clipped ? &rect : nullptr);
     return 0;
 }
@@ -403,7 +421,7 @@ int font_render_text(lua_State* L)
         return 0;
     std::size_t length = 0;
     const char* text = lua_type(L, 7) == LUA_TSTRING ? lua_tolstring(L, 7, &length) : "";
-    font->RenderText(list, opt_float(L, 3, font->LegacySize), opt_vec2(L, 4, {}), opt_u32(L, 5, 0), opt_vec4(L, 6, ImVec4(0, 0, FLT_MAX, FLT_MAX)),
+    font->RenderText(list, text_size(L, 3, font), opt_vec2(L, 4, {}), opt_u32(L, 5, 0), opt_vec4(L, 6, ImVec4(0, 0, FLT_MAX, FLT_MAX)),
                      text, text + length, opt_float(L, 9, 0.0f), opt_bool(L, 10, false));
     return 0;
 }

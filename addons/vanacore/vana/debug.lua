@@ -211,6 +211,13 @@ local function renderer_ready(now)
     return renderer.active
 end
 
+-- a debug pick written (the view, Shadow Layers, Normals, the rings' Show buttons), its switch on with it: [graphics.effects]
+-- <key>.enabled taken out. A debug.enabled=0 left in vanacore.ini kept every view off whatever was picked (2026-12-07)
+local function debug_pick(row, value)
+    vana.config.set(row.section, row.key .. '.enabled', nil)
+    M.write(row, value, true)
+end
+
 local function views_draw(dl, x, y, w, now)
     local row = M.DEBUG_VIEW
     local ry = y + S(ROW_H) / 2
@@ -225,7 +232,7 @@ local function views_draw(dl, x, y, w, now)
     local view, moved = M.dropdown('##debug.view', x + label_w, ry, half - label_w, row.options, current, M.effects_available(), nil,
                                    true, true)
     if moved then
-        M.write(row, view, true)
+        debug_pick(row, view)
     end
     local gx = x + half + S(16)
     local gate_label = 'Shadow Layers'
@@ -237,7 +244,7 @@ local function views_draw(dl, x, y, w, now)
     local gate, gate_moved = M.dropdown('##debug.sungate', gx + gate_w, ry, x + w - gx - gate_w, M.SUN_GATE.options,
                                         M.read(M.SUN_GATE), M.effects_available(), nil, true, true)
     if gate_moved then
-        M.write(M.SUN_GATE, gate, true)
+        debug_pick(M.SUN_GATE, gate)
     end
 
     -- texture packs' normal maps as they're drawn (M.NMAP_VIEW), under them: the Effects page's Normals row till
@@ -253,7 +260,7 @@ local function views_draw(dl, x, y, w, now)
     local nmap, nmap_moved = M.dropdown('##debug.normalmap', x + nm_w, ry, half - nm_w, M.NMAP_VIEW.options,
                                         M.read(M.NMAP_VIEW), M.effects_available(), nil, true, true)
     if nmap_moved then
-        M.write(M.NMAP_VIEW, nmap, true)
+        debug_pick(M.NMAP_VIEW, nmap)
     end
 
     -- the rain held still, under them
@@ -357,7 +364,7 @@ local function rings_draw(dl, x, y, w, now)
             M.tooltip('Tints the picture by ring, as the colours below (Debug views). DirectX 11 or 12, effects on')
         end
         if clicked then
-            M.write(M.DEBUG_VIEW, showing and '0' or r.view, true)
+            debug_pick(M.DEBUG_VIEW, showing and '0' or r.view)
         end
         bx = bx + bw + S(8)
     end
@@ -369,7 +376,7 @@ local function rings_draw(dl, x, y, w, now)
                   .. 'While it rains, or with Preview rain')
     end
     if rclicked then
-        M.write(M.DEBUG_VIEW, rain_showing and '0' or '32', true)
+        debug_pick(M.DEBUG_VIEW, rain_showing and '0' or '32')
     end
     y = y + S(ROW_H)
 

@@ -1056,6 +1056,8 @@ void vanacore_gfx_record(int on);
 /* The last frame the profile saw, in ms: the game's Direct3D calls (encode: drawing them), Present (waiting for the
  * GPU, the swap chain), waits on the DLSS helper; GPU time (a frame or two behind: its timestamps are read back);
  * its draws, upload KB and pipelines made. 0 when there's none (the profile off, Direct3D 11). */
+#define VANA_GFX_WORKS 10 /* (VanaGfxFrame.work_ms's) */
+#define VANA_GFX_WORK_GRASS 1 /* ... Mass Grass's (grass_ms is of it) */
 typedef struct VanaGfxFrame
 {
     float d3d_ms, encode_ms, present_ms, gpu_wait_ms, swap_ms, helper_wait_ms, gpu_ms;
@@ -1063,8 +1065,10 @@ typedef struct VanaGfxFrame
     float grass_ms;       /* of d3d_ms: making squares of grass tufts (grass.c, in the scene's end) */
     uint32_t grass_tufts; /* ... the tufts and flowers it made */
     uint32_t redrawn;     /* the moving things drawn again for DLSS's or FSR's motion and masks: their GPU time is the game's draws' */
+    float work_ms[VANA_GFX_WORKS]; /* of d3d_ms: VanaCore's world (True Sky, Mass Grass, water, the weather...), each named by vanacore_gfx_work_name */
 } VanaGfxFrame;
 int vanacore_gfx_frame_stats(VanaGfxFrame* out);
+const char* vanacore_gfx_work_name(int work);
 
 /* The GPU's time by what it was doing (VanaCore's /vana stats; Direct3D 12's profile), in ms a frame, named by
  * vanacore_gfx_scope_name: the game's scene, the sun's shadow maps, each scene effect, DLSS, and the interface drawn
@@ -1075,14 +1079,16 @@ int vanacore_gfx_frame_stats(VanaGfxFrame* out);
 #define VANA_GPU_SCOPE_COMPOSITE 6
 /* Each scope by part (vanacore_gfx_part_name(scope, part)): its passes, the GPU idle between command lists, and part 0
  * the rest of it (what isn't one of its passes) */
-#define VANA_GPU_PARTS 45
+#define VANA_GPU_PARTS 54
+#define VANA_GPU_PART_WORLD 44 /* the parts from this one on are VanaCore's world, its own draws (True Sky, Mass Grass, the weather...),
+                                * in the order of vanacore_gfx_work_name's */
 #define VANA_GPU_PART_WAIT_DLSS 34 /* DLSS's: waiting on the helper's DLSS (the helper's own timing is in that) */
 #define VANA_GPU_PART_COMP 19      /* the composite's shader, which vanacore_gfx_measure breaks down by feature */
 /* The composite's shader by feature (vanacore_gfx_measure): what each costs, its draw with everything less its draw with
  * that one off, ms a frame, < 0 till it's been measured (feature_off: it's off, so it costs nothing). Feature 0 is the
  * whole draw as measured, VANA_GPU_FEATURES - 1 the draw with all of them off (reading the scene and depth, writing it).
  * Named by vanacore_gfx_feature_name, whose parent is the feature it's a part of (-1: none). */
-#define VANA_GPU_FEATURES 10
+#define VANA_GPU_FEATURES 11
 typedef struct VanaGfxScopes
 {
     float ms[VANA_GPU_SCOPES];

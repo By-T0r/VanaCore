@@ -309,8 +309,19 @@ enum
      * before it as theirs, and a crowd's ran out the frame's timestamps, the rest of the scene going to whichever was last.
      * They're the game's draws' (GP_REST), counted in Prof.redraws) */
     GP_FG_NAMES,    /* the names over heads drawn onto frame generation's frames (fgn_frame) */
-    GP_TRUESKY,     /* VanaCore's sky, in place of the game's dome (gfx_sky) */
     GP_OCCL,        /* the occlusion test: the zone's pieces against the scene's depth (gfx_d3d12_occl.h) */
+    /* VanaCore's world, from here on (VANA_GPU_PART_WORLD: /vana stats puts them together): True Sky, and gfx.h's GFX_WORK_* in
+     * their order from GP_GRASS (gfx_work_part) */
+    GP_TRUESKY,     /* VanaCore's sky, in place of the game's dome (gfx_sky) */
+    GP_GRASS,
+    GP_WATER,
+    GP_RAIN,
+    GP_WEATHER,
+    GP_SETTLE,
+    GP_TRAILS,
+    GP_BIRDS,
+    GP_FLOORS,
+    GP_ZONEMESH,
     GP_N
 };
 #define GPU_QS 1024 /* scope timestamps a frame: more are dropped */
@@ -668,6 +679,7 @@ enum
     CF_ZONE,  /* VanaCore's zone lines */
     CF_BLOOM,
     CF_RAYS,
+    CF_SNOW,  /* the settling snow's coat (SNOW_COAT_HLSL) */
     CF_NONE,
     CF_N
 };
@@ -1059,9 +1071,12 @@ static void prof_frame(uint64_t present_start)
             skipped += a->skips[i] - b->skips[i];
         o->skipped = (uint32_t)skipped;
         {
-            uint64_t grass_ns;
+            uint64_t grass_ns, work_ns[GFX_WORK_N];
             grass_made_take(&grass_ns, &o->grass_tufts);
             o->grass_ms = (float)((double)grass_ns * 1e-6);
+            gfx_work_take(work_ns); /* (VanaCore's world: gfx_work) */
+            for (int w = 0; w < GFX_WORK_N; ++w)
+                o->work_ms[w] = (float)((double)work_ns[w] * 1e-6);
         }
         g_frame_stats_ok = 1;
         g_prof_prev = g_prof;
@@ -1843,64 +1858,6 @@ int vanacore_gfx_scopes(VanaGfxScopes* out)
             out->feature_ms[v] = ms >= 0.0 && whole >= 0.0 ? (float)fmax(whole - ms, 0.0) : -1.0f;
     }
     return 1;
-}
-
-const char* vanacore_gfx_scope_name(int i)
-{
-    static const char* const NAMES[GS_N] = { "The game's scene (world, characters, particles)", "Sun shadow maps",
-        "Effects setup (the scene copied)", "Ambient occlusion", "Bloom", "God rays",
-        "Composite (fog, shadows, colour grade, outlines)", "Reflections, bounce light and clarity", "Depth of field", "FXAA", "DLSS",
-        "The interface drawn over the scene, and the rest", "The profile measuring the composite (an extra draw a frame, while it's open)" };
-    return i >= 0 && i < GS_N ? NAMES[i] : "";
-}
-
-const char* vanacore_gfx_part_name(int scope, int part)
-{
-    static const char* const NAMES[GP_N] = { "The rest (state changes between its passes)",
-        "The GPU idle between command lists (waiting for the CPU to hand it more)",
-        "VanaCore's glow (a character's picture blurred, laid over)", "Mip chains for textures drawn smaller (the scene filter)",
-        "The far map (sun_distance)", "The near, sharp map (sun_near)", "The characters' own map (sun_soft_chars)",
-        "The scene copied (for the passes to read)", "Depth for it (linear, and three smaller levels)",
-        "The lookups (occlusion, the sun's maps)", "Blurred (across, then down)",
-        "Blended with the frame before (temporal)", "The bright parts, at a quarter size", "Blurred at a quarter size",
-        "At an eighth, blurred", "The bright sky (the mask)", "The rays (64 steps toward the sun)", "Blurred",
-        "Smoothing (the cel look's filter, smooth)", "The composite shader (all its features in one pass)",
-        "The sky's colour (fog_color=sky)", "Clarity: its blur (at a quarter size)", "Clarity: laid over",
-        "Reflections (a layer at the occlusion's size)", "Bounce light (a layer at the occlusion's size)",
-        "Bounce light blended with the frame before (temporal)", "Reflections and bounce light laid over the scene",
-        "The focus (one texel)", "The scene at half size", "The blur (40 taps)",
-        "Laid over the scene", "FXAA", "Its inputs (colour, depth, motion)", "Its output onto the frame (and the colour grade, laid last)",
-        "Waiting on the helper's DLSS (its own queue)", "The interface held for DLSS, drawn over its output",
-        "Frame generation: the frame handed over (copied)", "Waiting on the helper's frame generation (its own queue)",
-        "The frame onto the window (and sharpen)", "VanaCore's interface (ImGui) laid over", "The FPS overlay",
-        "Light from the effects (what flames and spells added, blurred, laid over)",
-        "Frame generation: the names over heads drawn onto its frames (nameplates.framegen)",
-        "VanaCore's sky (sky), in place of the game's dome",
-        "The occlusion test (the zone's pieces against the scene's depth: occl)" };
-    if (scope < 0 || scope >= GS_N || part < 0 || part >= GP_N)
-        return "";
-    if (part == GP_REST && scope == GS_SCENE)
-        return "The game's draws";
-    if (part == GP_REST && scope == GS_SUN)
-        return "The rest (the cache, clears, state changes)";
-    if (part == GP_REST && scope == GS_UI)
-        return "The game's interface draws, and the rest";
-    if (part == GP_REST && scope == GS_MEASURE)
-        return "The composite shader, drawn again";
-    if (part == GP_GAP && scope == GS_SCENE)
-        return "The GPU idle between command lists (waiting for the game's draws)";
-    return NAMES[part];
-}
-
-const char* vanacore_gfx_feature_name(int feature, int* parent)
-{
-    static const char* const NAMES[CF_N] = { "The whole draw, as measured", "Ambient occlusion and shadows laid on",
-        "Ink lines (outline)", "Creases (outline_crease)", "Cel bands (bands)", "Height fog (fog)", "Zone lines",
-        "Bloom laid on", "God rays laid on",
-        "Every feature off (reading the scene and depth, writing it)" };
-    if (parent)
-        *parent = feature == CF_CREASE ? CF_LINES : -1;
-    return feature >= 0 && feature < CF_N ? NAMES[feature] : "";
 }
 
 void vanacore_gfx_measure(void)
@@ -10824,6 +10781,7 @@ void gfx_glow(GfxTex* src, const float tint[4])
 }
 
 #include "gfx_d3d12_sky.h" /* gfx_sky, sky_hlsl: VanaCore's sky in place of the game's dome */
+#include "gfx_d3d12_parts.h" /* gfx_work_part, and the profile's scopes, parts and features named (vanacore_gfx_part_name) */
 #include "gfx_d3d12_occl.h" /* occl_scene: the zone's pieces tested against the scene's depth ([graphics] occl) */
 
 #ifdef VANACORE

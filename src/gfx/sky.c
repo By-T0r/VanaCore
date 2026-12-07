@@ -405,8 +405,10 @@ void sky_flush(void)
     g.sky.behind = g.before, g.before = 0;
     if (g.nring >= 2)
     {
+        gfx_work(GFX_WORK_SKY); /* (for /vana stats; gfx_sky gives its GPU time the same part) */
         sky_build();
         drawn = gfx_sky(&g.sky);
+        gfx_work(-1);
     }
     say(drawn ? 1 : 3);
     g.clouds_drawn = drawn && g.set.clouds;

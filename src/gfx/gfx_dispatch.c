@@ -398,6 +398,38 @@ int gfx_sky(const GfxSky* s)
     return g_backend->sky(s);
 }
 GfxTex* gfx_sky_copy(int want) { return g_backend->sky_copy(want); }
+int gfx_work_part(int work, int was) { return g_backend->work_part(work, was); }
+
+/* gfx.h: VanaCore's world timed for the frame profile: the work going on (-1 none), when it started, and the part the GPU was in
+ * before the first of a run of them */
+static int g_work = -1, g_work_was;
+static uint64_t g_work_at, g_work_ns[GFX_WORK_N];
+
+void gfx_work(int work)
+{
+    if (g_work < 0 && (work < 0 || work >= GFX_WORK_N || !gfx_profiling))
+        return;
+    quads_flush(); /* (the draws kept so far are the work before's) */
+    const uint64_t now = gfx_now_ns();
+    if (g_work >= 0)
+        g_work_ns[g_work] += now - g_work_at;
+    if (work >= 0 && work < GFX_WORK_N && gfx_profiling)
+    {
+        const int was = gfx_work_part(work, 0);
+        if (g_work < 0)
+            g_work_was = was;
+        g_work = work, g_work_at = now;
+        return;
+    }
+    gfx_work_part(-1, g_work_was);
+    g_work = -1;
+}
+
+void gfx_work_take(uint64_t ns[GFX_WORK_N])
+{
+    memcpy(ns, g_work_ns, sizeof g_work_ns);
+    memset(g_work_ns, 0, sizeof g_work_ns);
+}
 void gfx_dlss_set(int quality, const wchar_t* helper, const wchar_t* log)
 {
     quads_flush();

@@ -26,6 +26,8 @@ const char* const kIconPause = "\xEF\x81\x8C";  // pause U+F04C
 const char* const kIconPlay = "\xEF\x81\x8B";   // play U+F04B
 const char* const kIconTerminal = "\xEF\x84\xA0"; // terminal U+F120
 const char* const kIconCopy = "\xEF\x83\x85";   // copy U+F0C5
+const char* const kIconFold = "\xEF\x84\x82";   // angles-up U+F102
+const char* const kIconUnfold = "\xEF\x84\x83"; // angles-down U+F103
 const char* const kIconDot = "";
 
 float g_scale = 1.0f;
@@ -247,21 +249,31 @@ bool begin_window(const char* name, ImGuiWindowFlags flags)
     return shown;
 }
 
-void title_bar(const char* glyph, const char* title, const char* command, bool& open)
+void title_bar(const char* glyph, const char* title, const char* command, bool& open, TitleButton* extra)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 pos = ImGui::GetWindowPos();
     const float w = ImGui::GetWindowWidth(), pad = S(kPad), cy = pos.y + S(kTitleH) * 0.5f;
-    const float close_x = pos.x + w - pad;
+    const float close_x = pos.x + w - pad, extra_x = close_x - S(30);
+    const float command_right = (extra != nullptr ? extra_x : close_x) - S(22);
     icon(dl, pos.x + pad + S(6), cy, glyph, P::accent, 13.0f);
     text_mid(dl, pos.x + pad + S(20), cy, title, P::white, g_fonts.semi, kBody + 2.0f);
-    if (command != nullptr && close_x - S(22) - text_width(command, g_fonts.text, kSmall) > pos.x + pad + S(20) + text_width(title, g_fonts.semi, kBody + 2.0f) + S(16))
-        text_right_mid(dl, close_x - S(22), cy + S(1), command, P::faint, g_fonts.text, kSmall);
+    if (command != nullptr && command_right - text_width(command, g_fonts.text, kSmall) > pos.x + pad + S(20) + text_width(title, g_fonts.semi, kBody + 2.0f) + S(16))
+        text_right_mid(dl, command_right, cy + S(1), command, P::faint, g_fonts.text, kSmall);
     ImGui::SetCursorScreenPos(ImVec2(close_x - S(11), cy - S(11)));
     if (ImGui::InvisibleButton("##close", ImVec2(S(22), S(22))))
         open = false;
     const float lit = ease("##close.lit", ImGui::IsItemHovered() ? 1.0f : 0.0f, 22.0f);
     icon(dl, close_x, cy, kIconClose, mix(P::dim, P::rose, lit), 13.0f);
+    if (extra != nullptr) {
+        ImGui::SetCursorScreenPos(ImVec2(extra_x - S(11), cy - S(11)));
+        extra->clicked = ImGui::InvisibleButton("##title_extra", ImVec2(S(22), S(22)));
+        const bool hovered = ImGui::IsItemHovered();
+        const float extra_lit = ease("##title_extra.lit", hovered ? 1.0f : 0.0f, 22.0f);
+        icon(dl, extra_x, cy, extra->glyph, mix(extra->on ? P::accent : P::dim, P::text, extra_lit), 13.0f);
+        if (hovered && extra->tip != nullptr)
+            ImGui::SetTooltip("%s", extra->tip);
+    }
     dl->AddLine(ImVec2(pos.x, pos.y + S(kTitleH)), ImVec2(pos.x + w, pos.y + S(kTitleH)), u32(P::line));
     ImGui::SetCursorScreenPos(ImVec2(pos.x + pad, pos.y + S(kTitleH) + S(12)));
     ImGui::BeginChild("##body", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);

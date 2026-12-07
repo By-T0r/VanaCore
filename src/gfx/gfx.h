@@ -816,6 +816,30 @@ extern int gfx_watching;
 extern uint32_t gfx_profile_epoch;
 uint64_t gfx_now_ns(void);
 void gfx_prof_front(uint64_t ns);
+/* VanaCore's own world, for the frame profile (/vana stats): what the CPU and the GPU do from gfx_work(w) on is w's, apart from
+ * the game's draws, till the next gfx_work (another one's from there) or gfx_work(-1). Nothing while the profile is off;
+ * no GPU time on Direct3D 11 (it has no profile). Named by vanacore_gfx_work_name; the GPU's parts (gfx_d3d12.c's GP_TRUESKY
+ * on) in this order */
+enum
+{
+    GFX_WORK_SKY,      /* True Sky (sky.c sky_flush; gfx_sky times its GPU part itself) */
+    GFX_WORK_GRASS,    /* Mass Grass (grass_scene) */
+    GFX_WORK_WATER,    /* VanaCore's water over the world (water_pass) */
+    GFX_WORK_RAIN,     /* the rain (rain_pass) */
+    GFX_WORK_WEATHER,  /* the weathers' particles (weather_pass, weather_draw) */
+    GFX_WORK_SETTLE,   /* the settling snow (snowfall_pass) */
+    GFX_WORK_TRAILS,   /* Snow Trails (snow_scene) */
+    GFX_WORK_BIRDS,    /* Mass Birds (birds_scene) */
+    GFX_WORK_FLOORS,  /* the zone's floors for the reflections (floors_scene) */
+    GFX_WORK_ZONEMESH, /* the zone's own meshes for the sun's maps (zonemesh_scene) */
+    GFX_WORK_N
+};
+void gfx_work(int work);
+/* ... the back end's half: from here the GPU's time is work's (a part of the scope it's in), and the part it was in is returned;
+ * work < 0: back to part `was` */
+int gfx_work_part(int work, int was);
+/* ... and each one's CPU time since the last take, in ns (the frame profile's, once a frame) */
+void gfx_work_take(uint64_t ns[GFX_WORK_N]);
 /* A draw dropped, and why (the profile line counts each reason). */
 enum
 {

@@ -48,6 +48,11 @@ static int cf_off(FxU* u, int v)
             return 0;
         u->rays[0] = 0.0f;
         return 1;
+    case CF_SNOW: /* (as SNOW_COAT_HLSL tests it) */
+        if (!(u->snow[0] + u->snow[1] > 0.0f))
+            return 0;
+        u->snow[0] = u->snow[1] = 0.0f;
+        return 1;
     case CF_NONE:
         for (int k = CF_SHADE; k < CF_NONE; ++k)
             cf_off(u, k);

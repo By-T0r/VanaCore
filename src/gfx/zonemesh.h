@@ -21,8 +21,8 @@ void zonemesh_set_zone(int zone);
 void zonemesh_set(const VanaZoneMesh* m);
 /* The graphics device lost: the buffers and textures went with it; the zone's are handed over again. */
 void zonemesh_device_lost(void);
-/* 1 while the zone's own meshes are what the sun's maps take for it (held, sun_zone_mesh on): the caster pass is off then
- * (gfx_sun_cache.h gfx_seek_reach) */
+/* 1 while the zone's own meshes are what the sun's maps take for it (held, sun_zone_mesh on): the caster pass draws only the
+ * doors and lifts they leave out then (native.c vanacore_gfx_seek_reach, core/casters.cpp seek_movers) */
 int zonemesh_resident(void);
 /* The held meshes' curved surfaces (rock and ground: the solid triangles curved at all three corners), for the back end's own
  * pass over them (gfx_d3d11_smooth.h zn_draw): their positions (x, y, z a vertex, triangle lists, in the world), beside them

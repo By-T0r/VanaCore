@@ -889,7 +889,7 @@ typedef struct Prof
 static Prof g_prof;
 #ifdef VANACORE
 #include "vanacore_gfx.h"
-#include "zonemesh.h" /* zonemesh_resident: the zone's own meshes in place of the caster pass (gfx_sun_cache.h gfx_seek_reach) */
+#include "zonemesh.h" /* zonemesh_resident: the zone's own meshes held (their curved surfaces, sun_curved) */
 #include "grass.h"
 static int g_profile_env;              /* the profile as [graphics] profile had it at the start */
 static Prof g_prof_prev;               /* g_prof at the last frame: this frame's, the difference */
@@ -3827,6 +3827,8 @@ typedef struct Caster
     uint8_t plant;            /* a tree's, a bush's or grass (draw_plant): left out of the sun's maps with sun_plants 0 */
     uint8_t sought;           /* a piece of the zone round the player, drawn for the sun's maps alone by the caster pass (GfxDraw.sought,
                                * caster_only), not in the scene */
+    uint8_t mover;            /* ... a door's or a lift's (GfxDraw.mover): with the moving casters each frame, never kept
+                               * (live_left_out) */
     uint8_t cull, textured, mfx; /* its D3DCULL; bind and tex hold every stage's: for the water's mirror (gfx_d3d12_mirror.h); mfx: an effect's model kept for the reflections' (gfx_d3d12_rtfx.h), no caster */
     uint8_t world;            /* ... in world space (GfxDraw.sought 2): its uniforms' transform is its world matrix alone, so it goes
                                * into a map by the map's own matrix, not through the camera (sun_draw); clip0 is where it stands */
@@ -4599,7 +4601,7 @@ static void caster_only(const GfxDraw* d)
     Caster* rec = caster_new(d);
     if (!rec)
         return;
-    rec->dead = 1, rec->sought = 1, rec->world = d->sought == 2; /* (dead until all of it is had) */
+    rec->dead = 1, rec->sought = 1, rec->world = d->sought == 2, rec->mover = d->mover; /* (dead until all of it is had) */
     rec->piece = d->piece, rec->piece_draw = d->piece_draw;
     g_sought_serial = g_serial;     /* the pass drew this frame (sun_pass_only) */
     size_t need = offsetof(GfxU, light) + (size_t)d->vs.nlights * sizeof(GfxLight);
@@ -9850,7 +9852,9 @@ static int live_left_out(const Caster* cs, const SunCascade* k, const float* cli
         return 1;
     if (cache && ((cs->entry && cache_instead(&g_cache[cs->entry - 1])) || (cs->snapped && sun_pass_only())))
         return 1;
-    const int still = cs->fixed || cs->own;
+    /* (a door or a lift with the moving casters: in a still layer, its shadow stood where it was until the layer was drawn again,
+     * up to sun_near_hold frames - half a second - so an opening door's went in steps) */
+    const int still = !cs->mover && (cs->fixed || cs->own);
     if ((part == SUN_STILL && !still) || (part == SUN_MOVING && still))
         return 1;
     float at[3];

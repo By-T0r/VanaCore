@@ -147,10 +147,8 @@ float gfx_seek_reach(float* stretch)
         *stretch = g_seek_stretch;
     if (!g_dev || g_fxs.fx == 0.0f || g_fxs.sun <= 0.0f || g_fxs.sun_seek == 0.0f || g_fxs.sun_casters == 1.0f)
         return 0.0f;
-#ifdef VANACORE
-    if (zonemesh_resident())
-        return 0.0f; /* the zone's own meshes cast in its place (zonemesh.c) */
-#endif
+    /* With the zone's own meshes held (zonemesh.c) the pass draws only what they leave out, the zone's doors and lifts
+     * (vanacore_gfx_seek_reach's movers) */
     return fmaxf(g_fxs.sun_distance, 4.0f) + SUN_REACH;
 }
 
@@ -1067,6 +1065,8 @@ static void cache_holds(const Caster* c)
 static void piece_see(uint32_t i, const float* clip_world, const float* cam)
 {
     const Caster* c = &g_casters[i];
+    if (c->mover) /* (a door's or a lift's: drawn as it stands each frame, never kept) */
+        return;
     if (!cache_takes(c))
     {
         piece_refused_note(c);

@@ -79,8 +79,11 @@ constexpr std::uintptr_t kRenderMode = 0x3949C, kCameraEye = 0x390F0;
 // its low, medium and high meshes (+0x10, +0x14, +0x18: the renderers pick by the eye's distance, past the piece's +0xCC, past
 // +0xC8, nearer) and the world corners of its box. Its placement's far flag (+0x0A, distance.cpp's twins: 2 on a far copy) keeps
 // nothing out: the game draws those in view at any distance (221 of Port Jeuno's 651, the walls far behind the camera among
-// them), and while the pass left them to the game their shadows came and went with the camera's turn (2026-11-02 18:40)
-constexpr std::uintptr_t kChunkSize = 0x16C, kChunkType = 0x08, kChunkMeshes = 0x10, kChunkHigh = 0x18, kChunkCorners = 0xF4;
+// them), and while the pass left them to the game their shadows came and went with the camera's turn (2026-11-02 18:40). Its +0xC0
+// is its id in the zone's map (its MZB entry's): a door's starts '_' (Lower Jeuno's "_6tb", the id the server opens it by), a
+// lift's '@'; the rest have none
+constexpr std::uintptr_t kChunkSize = 0x16C, kChunkType = 0x08, kChunkMeshes = 0x10, kChunkHigh = 0x18, kChunkId = 0xC0,
+                         kChunkCorners = 0xF4;
 
 // How many pieces a slot's walk draws for the shadows: its round's (every piece within reach) share of kRoundWalks, within kLeast
 // and kMost. Each draw is kept by its piece (vanacore_gfx_seek's id: the piece's address), once - the sun's maps draw what's kept,
@@ -106,6 +109,8 @@ struct Slot {
     bool logged = false;
     std::vector<std::uint8_t> state;  // the flicker watch's (drawable_note): each piece drawable when last looked at, 1; not, 2
     std::vector<std::uint32_t> since; // ... the frame it last changed
+    std::vector<int> movers;          // the slot's doors and lifts (mover), listed the first walk (seek_movers)
+    bool movers_listed = false;
 };
 
 struct Box {
@@ -215,6 +220,21 @@ void drawable_note(Slot& sl, int i, std::uintptr_t chunk, bool now, const float*
                static_cast<unsigned>(m[1]), static_cast<unsigned>(m[2]));
 }
 
+// the piece is one of the zone's doors or lifts (its id, +0xC0): the game moves them by their matrices (+0x40) as a door opens or a
+// lift rides, and the zone's own meshes leave them out (zonemesh.cpp left_out)
+bool mover(std::uintptr_t chunk)
+{
+    const auto first = read<std::uint8_t>(chunk + kChunkId);
+    return first == '_' || first == '@';
+}
+
+// the box within `reach` of `at`, a tall one from farther: its rise times `stretch` past that
+bool within(const Box& box, const float* at, float reach, float stretch)
+{
+    const float limit = reach + box_rise(box, at) * stretch;
+    return box_distance_sq(box, at) <= limit * limit;
+}
+
 // the game's renderer on one piece (the UAS lists' for kinds 0 and 1); false if it faulted
 bool draw_piece(RenderChunk render, std::uintptr_t renderer, std::uintptr_t lights, std::uintptr_t chunk)
 {
@@ -229,20 +249,50 @@ bool draw_piece(RenderChunk render, std::uintptr_t renderer, std::uintptr_t ligh
     }
 }
 
+// One piece drawn for the sun's maps, kept by it (vanacore_gfx_seek's id: its address), at its highest detail - the renderer picks
+// a piece's mesh by its distance from the eye, so the eye goes into the piece's box (as near as the player ever gets) while it has
+// a high mesh, else stays at `at`, the mesh that distance picks being all it has. A wall seen at the detail the camera's distance
+// picked lost its railings as the camera moved off
+void seek_piece(RenderChunk render, std::uintptr_t renderer, std::uintptr_t lights, std::uintptr_t chunk, const Box& box,
+                const float* at, bool moves)
+{
+    auto* eye = reinterpret_cast<float*>(renderer + kCameraEye);
+    const bool high = read<std::uintptr_t>(chunk + kChunkHigh) != 0;
+    for (int j = 0; j < 3; ++j)
+        eye[j] = high ? 0.5f * (box.lo[j] + box.hi[j]) : at[j];
+    vanacore_gfx_seek(static_cast<std::uint32_t>(chunk), moves ? 1 : 0); // (32-bit; a door's or a lift's: with the moving casters)
+    g_faulted = !draw_piece(render, renderer, lights, chunk);
+}
+
+// the pass's draws begun: every piece in view (view_test), the camera's eye kept in `camera`; the renderer the game uses returned
+RenderChunk seek_begin(std::uintptr_t renderer, float* camera)
+{
+    std::memcpy(camera, reinterpret_cast<const float*>(renderer + kCameraEye), 3 * sizeof(float));
+    g_seeking = true;
+    const RenderChunk render = g_render[read<int>(renderer + kRenderMode) == 2 ? 1 : 0]; // (named: cppcheck took the index for what's returned)
+    return render;
+}
+
+// ... and ended: the eye put back
+void seek_end(std::uintptr_t renderer, const float* camera)
+{
+    g_seeking = false;
+    vanacore_gfx_seek(0, 0);
+    std::memcpy(reinterpret_cast<float*>(renderer + kCameraEye), camera, 3 * sizeof(float));
+    if (g_faulted)
+        log::write(L"Graphics: the game's renderer faulted drawing a piece of the zone round you for the sun's shadows; that's off "
+                   L"until VanaCore starts again ([graphics.effects] sun_seek)");
+}
+
 // The slot's pieces within `reach` of `at` (a tall one from farther: its rise times `stretch` past that), from where the round got
-// to: drawn, up to the budget, each at its highest detail - the renderer picks a piece's mesh by its distance from the eye, so the
-// eye goes into the piece's box (as near as the player ever gets) while it has a high mesh, else stays at `at`, the mesh that
-// distance picks being all it has. A wall seen at the detail the camera's distance picked lost its railings as the camera moved off
+// to: drawn, up to the budget, each at its highest detail (seek_piece). Not its doors and lifts: seek_movers draws them every walk
 int seek_slot(Slot& sl, std::uintptr_t renderer, std::uintptr_t lights, const float* at, float reach, float stretch)
 {
-    const RenderChunk render = g_render[read<int>(renderer + kRenderMode) == 2 ? 1 : 0];
     // (the first round in one walk: a zone's shadows whole from its first frame, not over half a second)
     const int budget = sl.round > 0 ? std::clamp(sl.round / kRoundWalks, kLeast, kMost) : kMost;
-    auto* eye = reinterpret_cast<float*>(renderer + kCameraEye);
     float camera[3];
-    std::memcpy(camera, eye, sizeof camera);
+    const RenderChunk render = seek_begin(renderer, camera);
     int drawn = 0;
-    g_seeking = true;
     for (int k = 0; k < sl.count && drawn < budget && !g_faulted; ++k) {
         const int i = sl.cursor;
         if (++sl.cursor == sl.count)
@@ -250,26 +300,67 @@ int seek_slot(Slot& sl, std::uintptr_t renderer, std::uintptr_t lights, const fl
         const std::uintptr_t chunk = sl.chunks + static_cast<std::uintptr_t>(i) * kChunkSize;
         const bool can = drawable(chunk);
         drawable_note(sl, i, chunk, can, at);
-        if (!can)
+        if (!can || mover(chunk))
             continue;
         const Box box = box_of(chunk);
-        const float limit = reach + box_rise(box, at) * stretch;
-        if (box_distance_sq(box, at) > limit * limit)
+        if (!within(box, at, reach, stretch))
             continue;
         ++sl.found, ++drawn;
-        const bool high = read<std::uintptr_t>(chunk + kChunkHigh) != 0;
-        for (int j = 0; j < 3; ++j)
-            eye[j] = high ? 0.5f * (box.lo[j] + box.hi[j]) : at[j];
-        vanacore_gfx_seek(static_cast<std::uint32_t>(chunk)); // (the piece's draws kept by it: its address, 32-bit)
-        g_faulted = !draw_piece(render, renderer, lights, chunk);
+        seek_piece(render, renderer, lights, chunk, box, at, false);
     }
-    g_seeking = false;
-    vanacore_gfx_seek(0);
-    std::memcpy(eye, camera, sizeof camera);
-    if (g_faulted)
-        log::write(L"Graphics: the game's renderer faulted drawing a piece of the zone round you for the sun's shadows; that's off "
-                   L"until VanaCore starts again ([graphics.effects] sun_seek)");
+    seek_end(renderer, camera);
     return drawn;
+}
+
+// The slot's doors and lifts within reach, every one every walk (the round takes the rest over kRoundWalks): the game moves them by
+// their matrices as a door opens or a lift rides, and drawn each frame, with the moving casters and never kept, their shadows go
+// with them. With the zone's own meshes held (sun_zone_mesh) they're all the pass draws: those meshes leave them out (they'd cast
+// where the door first stood), and the game's own draws of them are left out of the sun's maps while the pass draws (gfx_d3d12.c
+// caster_left_out), so a shut door cast nothing and the sun shone through it onto the floor inside (Neptune's Spire, Lower Jeuno,
+// 2026-12-07)
+int seek_movers(Slot& sl, std::uintptr_t renderer, std::uintptr_t lights, const float* at, float reach, float stretch)
+{
+    if (!sl.movers_listed) {
+        sl.movers_listed = true;
+        for (int i = 0; i < sl.count; ++i)
+            if (mover(sl.chunks + static_cast<std::uintptr_t>(i) * kChunkSize))
+                sl.movers.push_back(i);
+    }
+    if (sl.movers.empty())
+        return 0;
+    float camera[3];
+    const RenderChunk render = seek_begin(renderer, camera);
+    int drawn = 0;
+    for (const int i : sl.movers) {
+        const std::uintptr_t chunk = sl.chunks + static_cast<std::uintptr_t>(i) * kChunkSize;
+        if (g_faulted)
+            break;
+        if (!drawable(chunk))
+            continue;
+        const Box box = box_of(chunk);
+        if (!within(box, at, reach, stretch))
+            continue;
+        ++drawn;
+        seek_piece(render, renderer, lights, chunk, box, at, true);
+    }
+    seek_end(renderer, camera);
+    return drawn;
+}
+
+// the pass's first whole round of slot s (or, with the zone's own meshes held, its doors and lifts listed), said once
+void seek_said(Slot& sl, int s, float reach, int drawn, bool movers_only)
+{
+    if (sl.logged || (movers_only ? !sl.movers_listed : sl.round <= 0))
+        return;
+    sl.logged = true;
+    if (movers_only)
+        log::write(L"Graphics: the sun's shadows take the zone's doors and lifts as they move, its own meshes the rest: %zu of "
+                   L"slot %d's %d pieces, %d within %.0f of you ([graphics.effects] sun_zone_mesh)",
+                   sl.movers.size(), s, sl.count, drawn, reach);
+    else
+        log::write(L"Graphics: the sun's shadows take the zone's pieces round you whatever the camera sees: %d of slot %d's %d "
+                   L"within %.0f of you (the tall ones from farther), %d a frame ([graphics.effects] sun_seek)",
+                   sl.round, s, sl.count, reach, drawn);
 }
 
 // From the stub at the end of a slot's draw: the renderer, the slot walked (its +0x38) and its lights
@@ -287,17 +378,16 @@ void __stdcall seek(std::uintptr_t renderer, std::uintptr_t walked, std::uintptr
     Slot& sl = slot_for(s, chunks, count);
     ++g_calls[s];
     float stretch = 0.0f;
-    const float reach = g_faulted ? 0.0f : vanacore_gfx_seek_reach(&stretch);
+    int movers_only = 0; // (the zone's own meshes cast the rest: sun_zone_mesh)
+    const float reach = g_faulted ? 0.0f : vanacore_gfx_seek_reach(&stretch, &movers_only);
     if (reach <= 0.0f || moving)
         return;
-    const float* at = g_focus_known ? g_focus : reinterpret_cast<const float*>(renderer + kCameraEye);
-    const int drawn = seek_slot(sl, renderer, lights, at, reach, stretch);
-    if (!sl.logged && sl.round > 0) {
-        sl.logged = true;
-        log::write(L"Graphics: the sun's shadows take the zone's pieces round you whatever the camera sees: %d of slot %d's %d "
-                   L"within %.0f of you (the tall ones from farther), %d a frame ([graphics.effects] sun_seek)",
-                   sl.round, s, count, reach, drawn);
-    }
+    float at[3]; // (a copy: the eye moves while the pass draws)
+    std::memcpy(at, g_focus_known ? g_focus : reinterpret_cast<const float*>(renderer + kCameraEye), sizeof at);
+    int drawn = seek_movers(sl, renderer, lights, at, reach, stretch);
+    if (!movers_only && !g_faulted)
+        drawn += seek_slot(sl, renderer, lights, at, reach, stretch);
+    seek_said(sl, s, reach, drawn, movers_only != 0);
 }
 
 // The stub at the slot's end: pushad; pushfd; push [esp+40h] (lights); push [esp+40h] (the slot walked); push ebp; call seek;
@@ -390,7 +480,7 @@ void update(float x, float y, float z, bool known)
         }
         g_calls[s] = 0;
     }
-    if (!g_searched && (vanacore_gfx_seek_reach(nullptr) > 0.0f || tall_trees::wanted())) // (the giant trees use its hook too)
+    if (!g_searched && (vanacore_gfx_seek_reach(nullptr, nullptr) > 0.0f || tall_trees::wanted())) // (the giant trees use it too)
         install();
 }
 

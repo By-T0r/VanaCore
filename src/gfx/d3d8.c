@@ -5890,7 +5890,7 @@ void d3d8_set_relief(int on) { g_relief = on != 0; }
 
 static uint32_t g_seek;   /* the piece the caster pass is drawing (d3d8_set_seek), 0 none */
 static uint16_t g_seek_n; /* ... the draws of it so far */
-void d3d8_set_seek(uint32_t piece)
+void d3d8_set_seek(uint32_t piece, int moves)
 {
     if (piece != g_seek)
     {
@@ -5898,7 +5898,7 @@ void d3d8_set_seek(uint32_t piece)
             seek_piece_done(g_seek, g_seek_n); /* (the flicker watch: d3d8_casters.h) */
         g_seek_n = 0, g_seek_took = 0, g_seek_why = 0;
     }
-    g_seek = piece;
+    g_seek = piece, g_seek_moves = (uint8_t)(piece && moves);
 }
 
 static int game_shadow_hidden(const GfxDraw* d)

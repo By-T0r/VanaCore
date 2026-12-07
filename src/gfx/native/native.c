@@ -633,15 +633,22 @@ void vanacore_gfx_label(uint32_t id) { d3d8_set_label(id); }
 void vanacore_gfx_set_squeeze(int on) { d3d8_set_squeeze(on); }
 void vanacore_gfx_set_focus(float x, float y, float z, int known) { d3d8_set_focus(x, y, z, known); }
 int vanacore_gfx_sun_record(const char* path, unsigned max_mb) { return g_start_ok ? gfx_sun_record(path, max_mb) : 0; }
-float vanacore_gfx_seek_reach(float* stretch)
+float vanacore_gfx_seek_reach(float* stretch, int* movers)
 {
-    if (g_start_ok)
-        return gfx_seek_reach(stretch);
-    if (stretch)
-        *stretch = 0.0f;
-    return 0.0f;
+    if (movers)
+        *movers = 0;
+    if (!g_start_ok)
+    {
+        if (stretch)
+            *stretch = 0.0f;
+        return 0.0f;
+    }
+    const float reach = gfx_seek_reach(stretch);
+    if (movers)
+        *movers = reach > 0.0f && zonemesh_resident(); /* the zone's own meshes cast the rest (zonemesh.c) */
+    return reach;
 }
-void vanacore_gfx_seek(uint32_t piece) { d3d8_set_seek(piece); }
+void vanacore_gfx_seek(uint32_t piece, int moves) { d3d8_set_seek(piece, moves); }
 void vanacore_gfx_tall(int on, float y_bot, float y_top, float r_bot, float r_top, int sides, float phase)
 {
     d3d8_set_tall(on, y_bot, y_top, r_bot, r_top, sides, phase);

@@ -173,6 +173,7 @@ typedef struct
 } SeekSeen;
 static SeekSeen g_seek_seen[SEEK_SEEN];
 static uint32_t g_seek_took, g_seek_why; /* of the piece being drawn: the casters seek_note took, why it turned the rest down */
+static uint8_t g_seek_moves; /* ... it's a door or a lift (d3d8_set_seek's moves: GfxDraw.mover) */
 
 /* a few lines a second, the rest counted */
 static int seek_say(uint32_t now)
@@ -229,7 +230,7 @@ static void seek_note(GfxDraw* d, uint32_t prim, uint32_t count, uint32_t first,
         return;
     }
     g_seek_took++;
-    d->caster = 1, d->sought = 1;
+    d->caster = 1, d->sought = 1, d->mover = g_seek_moves;
     const float* W = s->xf[24];
     /* A fixed-function piece goes into the sun's maps from the world (sought 2: its transform is its world matrix alone), not
      * through the camera and back: so placed, the far map changed as the camera turned, parts of a building nearer or farther

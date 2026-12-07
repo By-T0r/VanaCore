@@ -93,8 +93,8 @@ void d3d8_set_relief(int on);
 void d3d8_set_grab(int on);
 /* While VanaCore's caster pass has the game draw a piece of the zone whatever its camera sees (vanacore_gfx_seek), the piece
  * (nonzero), else 0: its draws go to the sun's maps alone (GfxDraw.sought, seek_note), never into the scene, each marked with the
- * piece and its place among the piece's draws (GfxDraw.piece, piece_draw) */
-void d3d8_set_seek(uint32_t piece);
+ * piece and its place among the piece's draws (GfxDraw.piece, piece_draw); moves 1 for a door or a lift (GfxDraw.mover) */
+void d3d8_set_seek(uint32_t piece, int moves);
 /* the grass ([graphics] grass*, grass.h): settings, then the zone the player is in (0: none) */
 void d3d8_set_grass(const GrassSettings* settings);
 void d3d8_set_grass_zone(int zone);

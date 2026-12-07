@@ -57,12 +57,14 @@ void vanacore_gfx_set_focus(float x, float y, float z, int known);
  * sees (0: not now - no shadows, Direct3D 11), and in *stretch (when wanted) how far a piece's shadow reaches along the ground for
  * each unit of its height, a tall piece wanted from that much farther; and, while the game's own renderer draws one of them for it,
  * the piece (nonzero: the game's own, its address) - each draw kept for those maps alone, by that piece, and none drawn into the
- * scene - 0 after */
-float vanacore_gfx_seek_reach(float* stretch);
+ * scene; moves 1 for a door or a lift, drawn into them each frame with the moving casters, never kept - 0 after. *movers (when
+ * given) 1 while the zone's own meshes cast in the pass's place ([graphics.effects] sun_zone_mesh): the pass draws only what they
+ * leave out then, the zone's doors and lifts */
+float vanacore_gfx_seek_reach(float* stretch, int* movers);
 /* The shadows' record (/vana stats, core/stats_shadows.hpp): every frame's shadow state into the CSV file at `path` (UTF-8, as fopen
  * takes it), at most max_mb MB (0: 40), until a call with a null path closes it. 1 when it started: Direct3D 12 alone */
 int vanacore_gfx_sun_record(const char* path, unsigned max_mb);
-void vanacore_gfx_seek(uint32_t piece);
+void vanacore_gfx_seek(uint32_t piece, int moves);
 /* Extended trees (core/tall_trees.cpp): while on (1), the game's draws give only the triangles of the band of a mesh's own y from
  * y_bot to y_top (y counts down) - a giant tree's copy, drawn higher - its vertices moved onto a frustum of `sides` (a corner at
  * `phase` radians) from radius r_bot to r_top: sides 0 leaves them as they are. 2: the draws whole, normals normalized (its

@@ -290,6 +290,8 @@ typedef struct GfxDraw
     uint8_t sought; /* a piece of the zone round the player, drawn by the game for the sun's maps alone whatever the camera sees
                      * (d3d8.c seek_note, VanaCore's caster pass): kept as a caster (gfx_d3d12.c caster_only), never drawn into
                      * the scene; 2 in world space (u.wvp its world matrix alone: a fixed-function draw), 1 through the camera */
+    uint8_t mover;  /* ... of a door or a lift (d3d8_set_seek's moves): drawn into the maps each frame with the moving casters,
+                     * never kept, so its shadow goes with it as it opens or rides (gfx_d3d12.c live_left_out) */
     uint16_t piece_draw; /* ... its place among its piece's draws, and the piece (the game's own: its address; vanacore_gfx_seek),
                           * 0 not the pass's: the sun's cache keeps each by these, once (gfx_sun_cache.h piece_see) */
     uint32_t piece;

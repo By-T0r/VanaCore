@@ -3128,14 +3128,16 @@ bool on_key(WPARAM wparam, LPARAM lparam, bool blocked, bool windower_only)
     if (g_depth != 0)
         return false; // a message pumped while Lua runs: not into Lua again
     enter_thread("the keyboard");
-    // While typing in the chat line (keyboard.blockbindsduringinput on), Ashita and Windower addons get no key presses, as
-    // binds wait then: XIUI's hotbar keys fired as their digits were typed. Releases still go, so a key held before is let
-    // go. VanaCore's own (the /vana search boxes) still get them, and key_data / key_state are untouched.
+    // While typing in the chat line (keyboard.blockbindsduringinput on), Ashita addons get no key presses, as binds wait
+    // then: XIUI's hotbar keys fired as their digits were typed. Releases still go, so a key held before is let go.
+    // VanaCore's own (the /vana search boxes) and Windower's still get them: Windower raises its keyboard event as one
+    // types, and its addons ask windower.chat.is_open() themselves (its Tab addon; Trust's command list, Ctrl + Up while
+    // a Trust command is typed). key_data / key_state are untouched.
     const bool typing = (lparam & (1u << 31)) == 0 && binds::typing_blocks();
     bool taken = false;
     for (size_t i = 0; i < g_addons.size(); ++i) {
         Addon& addon = *g_addons[i];
-        if (addon.unload_requested || !addon.key || (typing && addon.context.flavour != lua_api::Flavour::VanaCore) ||
+        if (addon.unload_requested || !addon.key || (typing && addon.context.flavour == lua_api::Flavour::Ashita) ||
             (windower_only && addon.context.flavour != lua_api::Flavour::Windower))
             continue;
         lua_State* L = addon.L;

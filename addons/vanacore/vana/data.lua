@@ -2702,7 +2702,7 @@ TIPS.rows = {
     ['client.action.buttons.selected.flash'] = 'The Action Menu\'s buttons flash when picked.',
     ['client.titles.hide'] = 'Hides the title on top of the menus, like Commands over the main menu.',
     -- Chat
-    ['input.keyboard.blockbindsduringinput'] = 'Stops key binds firing while the chat line is open. Addons and plugins get no key presses either until you close it.',
+    ['input.keyboard.blockbindsduringinput'] = 'Stops key binds firing while the chat line is open. Ashita addons and plugins get no key presses either until you close it.',
     ['client.chat.prefix'] = 'Adds the kind of message in front of each chat line, like [Party] or [Tell].',
     ['client.chat.prefix.short'] = 'Short names: [LS 2], [P], [T].',
     ['client.chat.noindent'] = 'Wrapped chat lines start at the left edge instead of being pushed in.',

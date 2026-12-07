@@ -548,9 +548,13 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
     and scales them again when that changes. An addon that draws on the game's frame itself
     (Chronicle, through its DLL) finds the mouse where it drew.
   - `keyboard` (dik, pressed, flags, blocked) for each key's press and release; a handler returning
-    `true` keeps it from the game. `flags` are the modifiers held: 1 Shift, 2 Alt, 4 Ctrl. A key a
-    bind takes still comes, `blocked` true, as in Windower (Trust binds the arrows to `block` and
-    moves through its menus on them).
+    `true` keeps it from the game. `flags` are the modifiers held: 1 Shift, 2 Alt, 4 Ctrl, 8 Win,
+    16 Apps, and 32 while the chat line is open (Trust's command list takes Ctrl + Up, 36, as a
+    Trust command is typed). A key a bind takes still comes, and not as blocked, as in Windower:
+    Trust binds the arrows to `block` and moves through its menus on them, passing over a key that
+    comes blocked. Keys come while the chat line is open too (with
+    `keyboard.blockbindsduringinput` on, Ashita addons get none then), as Windower raises them:
+    its addons check `windower.chat.is_open()` themselves.
   - `action` (the table `windower.packets.parse_action` makes) for each incoming 0x028, and
     `action message` (actor_id, target_id, actor_index, target_index, message_id, param_1, param_2,
     param_3 = 0) for each 0x029. Both are raised from VanaCore's `packet_in`, after the addon's

@@ -601,7 +601,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     if (key && (bound || plugins::on_key(wparam, lparam) || addons::on_key(wparam, lparam, false) ||
                 hideui::on_key(message, wparam, lparam))) {
         if (bound)
-            addons::on_key(wparam, lparam, true, true);
+            addons::on_key(wparam, lparam, false, true);
         if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)
             input::hide_key(static_cast<unsigned>((lparam >> 16 & 0x7F) | ((lparam & (1 << 24)) != 0 ? 0x80 : 0)));
         return 0;

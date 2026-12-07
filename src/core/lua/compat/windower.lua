@@ -1938,7 +1938,9 @@ end
 -- 'keyboard' (dik, pressed, flags, blocked): each key's press and release, its DirectInput code; a handler returning
 -- true keeps it from the game. From VanaCore's 'key' event (the window message), listened for once an addon listens.
 -- The keyboard event's flags, the modifiers held as the key came: 1 Shift, 2 Alt, 4 Ctrl (Trust's Keyboard.Flags: Shift,
--- Command, Control)
+-- Command, Control), 8 Win, 16 Apps, and 32 while the chat line is open: Trust's command list, shown as a Trust command
+-- is typed, asks "Ctrl + Up" and takes it as flags 36. (Win and Apps sit between, the two other modifiers Windower's
+-- binds have, @ and #.)
 local key_flags
 do
     local ffi = require('ffi')
@@ -1948,7 +1950,9 @@ do
     end
     key_flags = function ()
         local ok, flags = pcall(function ()
-            return (held(0x10) and 1 or 0) + (held(0x12) and 2 or 0) + (held(0x11) and 4 or 0)
+            return (held(0x10) and 1 or 0) + (held(0x12) and 2 or 0) + (held(0x11) and 4 or 0) +
+                ((held(0x5B) or held(0x5C)) and 8 or 0) + (held(0x5D) and 16 or 0) +
+                (game.world().chat_open and 32 or 0)
         end)
         return ok and flags or 0
     end

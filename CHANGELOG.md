@@ -1,6 +1,47 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.39
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.40
+
+### New
+- HUD Manager: Windower addons' text and shapes in the Addon View and Addons > Layout (one "Text" window per addon, windower/<name>), moved and scaled like Ashita's fonts and primitives and kept in config\layout.json Windower addons' windower.text and windower.prim objects (vana.ui boxes) are added up per addon each frame and told to the layout as "Text and shapes##objects/windower/<name>", then drawn with its offset and scale. The addon's own positions are never changed: text:pos() and prim positions read what it set, and what it saves stays its own, the move on top. Its mouse events come in its own unmoved pixels (ui::to_own), so the texts library's hover and Shift + drag find its boxes where they're drawn.
+
+### Changed
+- VanaCore App: the settings gear is in the head beside the close X (a little bigger now), the glass bar runs the full width with the rail stopping on it, and Retail's Overview has PlayOnline's globe faint off its top right corner, cut to the page (assets/pol.png, res/pol.png)
+- /vana: Client > Game split up. Its Display (renderer, mode, resolutions, frame rate, window, FPS counter) is Graphics > Display, the sub-tab Graphics opens at, with a monitor icon; Resizable window last under Anti-aliasing. Its switches are Game Options > Settings, with a cog under the HUD Manager. Keyboard hook thread and DEP at start are Client > VanaCore > Compatibility.
+- Draw distance: an Objects slider ([graphics] drawdistance.objects) for how far trees, rocks and props are drawn, up to Scenery's; giant trees (trees.extend) left out where the camera can't see them; the occl settings documented
+- LuaCore.dll: tested against Windower's own, call for call
+- Windower: a LuaCore.dll of VanaCore's own, so an addon's own DLL finds Lua (#28)
+- Launcher: retail's pol.exe made large address aware at Start Game (4 GB)
+- Giant trees: cppcheck clean (the copy's floats through memcpy, Drawer's members initialized)
+- Windower: get_mjob_data's blue magic from the first ask, by its slots
+- Windower: get_position, get_map_data and get_item_augments, from the game's own code (#29)
+- Windower addons: entering a Mog House is not a logout either
+- Windower addons: a text in a font under 6 pixels or with a negative border, made only of spaces and full blocks, drawn as Windower draws it, as rectangles (Bars' bars and HP and TP marks, a green band across the screen before)
+- Addons VanaCore has built in: timestamp held off while chat.timestamps is on; a once-a-session chat notice for addons and plugins whose job VanaCore does
+- Windower addons: an addon's events are the ones it registers with windower.register_event (or a bare register_event), not another object's own (FindAll's texts tracker:register_event)
+- Windower addons: string.gfind and math.mod, the Lua 5.1 names LuaJIT leaves out (Balloon: 'attempt to call field gfind')
+- Screenshots: /screenshot hide keeps True Font's text, the game's own interface in another font
+- Giant trees: the copy's matrix and corners written through memcpy, Drawer's members initialised (cppcheck)
+- Sun disc: the sun drawn as a disc in the sky, with a haze, a horizon line and heat shimmer as it sets; off by default
+- Retail: pol.exe marked large address aware at Start Game, so the game has 4 GB of memory in place of 2
+- D3D12: Recompile shaders compiles them, not reads the same files back from the shader cache
+- Window icon: VanaCore's from VanaCore.Core.dll itself, so retail's game window has it after PlayOnline
+- Windower: get_mjob_data's blue magic from the first ask, by its slots
+- Windower: get_position, get_map_data and get_item_augments, from the game's own code (#29)
+- Windower binds and keyboard: Trust's menus (issue #26)
+- Screenshots: a frame the 32-bit game has no memory for fails the shot instead of crashing the game
+
+### Fixed
+- Console (/console): a window of what addons and plugins say and the errors they raise, as Windower's console, colour coded by kind, filtered by addon or plugin, with a line to type commands in; GearSwap's errors in a user file are seen again
+- Windower addons: text, shapes, the mouse and get_windower_settings in the game's pixels (its frame's, the back buffer's), as in Windower, scaled to VanaCore's interface and again when it changes; Chronicle's mouse no longer lands above where it drew (#28)
+- Input: Disable left click character movement ([input] mouse.noleftwalk): a left drag over the world doesn't walk your character; the middle button's walk, in the game's third mouse mode, stays
+- Windower addons: the load check stops after 0.25 s, and a name an addon only tests isn't reported missing
+- Sun and its lens flare back in every zone: the game's 16x16 occlusion probes aren't held as grabs
+
+### Misc
+- Lint: two cppcheck findings over the baseline cleared: LuaCore.dll kept loaded on purpose (resourceLeak suppressed with the reason), Giant Trees' Tree members given initialisers
+
+## 0.9.39
 
 ### New
 - Chat line height: the chat line's row, the hold window's rows in the log and a new line's slide take the spacing

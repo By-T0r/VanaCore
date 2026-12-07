@@ -5,6 +5,8 @@
 #include <cctype>
 #include <mutex>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "addons.hpp"
@@ -82,6 +84,13 @@ constexpr KeyName kNames[] = {
     {"mbutton", VK_MBUTTON}, {"mouse3", VK_MBUTTON}, {"xbutton1", VK_XBUTTON1}, {"mouse4", VK_XBUTTON1},
     {"mouseback", VK_XBUTTON1}, {"xbutton2", VK_XBUTTON2}, {"mouse5", VK_XBUTTON2}, {"mouseforward", VK_XBUTTON2},
     {"wheelup", kWheelUp}, {"wheeldown", kWheelDown}, {"wheelleft", kWheelLeft}, {"wheelright", kWheelRight},
+};
+
+// The symbols typed with Shift on US keys, and the key each is on
+constexpr std::pair<std::string_view, std::string_view> kShifted[] = {
+    {"~", "`"}, {"!", "1"}, {"@", "2"}, {"#", "3"}, {"$", "4"}, {"%", "5"}, {"^", "6"}, {"&", "7"}, {"*", "8"}, {"(", "9"},
+    {")", "0"}, {"_", "-"}, {"+", "="}, {"{", "["}, {"}", "]"}, {"|", "\\"}, {":", ";"}, {"\"", "'"}, {"<", ","}, {">", "."},
+    {"?", "/"},
 };
 
 bool is_mouse_key(unsigned key)
@@ -166,7 +175,16 @@ bool parse_key(const std::string& text, Bind& out)
             break;
         ++at;
     }
-    out.key = key_named(text.substr(at));
+    const std::string key = text.substr(at);
+    out.key = key_named(key);
+    // A symbol typed with Shift is its key with Shift (US keys, as ` is): Windower init.txts have "bind ~ console", Shift
+    // and the console key, which Windower itself has no name for
+    for (const auto& [symbol, base] : kShifted) {
+        if (out.key == 0 && key == symbol) {
+            out.key = key_named(std::string(base));
+            out.modifiers |= kShift;
+        }
+    }
     out.name = text;
     return out.key != 0;
 }

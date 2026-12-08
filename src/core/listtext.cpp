@@ -420,8 +420,8 @@ float shade_scale(const Look& look, const text::Style& style)
 // What a text's window leaves of it: the window's place in the frame's windows (those drawn after it cut it), and `alone`: not
 // cut to its own rectangle (visible)
 struct Clip {
-    int index;
-    bool alone;
+    int index = 0;
+    bool alone = false;
     const Frame& frame;
     const Box* limit = nullptr; // (a chat row's: row_limit)
 };

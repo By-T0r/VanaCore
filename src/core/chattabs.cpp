@@ -16,6 +16,8 @@
 #include "log.hpp"
 #include "scan.hpp"
 #include "text.hpp"
+#include "textcache.hpp"
+#include "textshade.hpp"
 #include "uispace.hpp"
 
 namespace vanacore::chattabs {
@@ -115,6 +117,7 @@ char* const* g_settings = nullptr;
 bool g_tried = false;
 
 text::Sprite g_sprites[kNumbers][2]; // by number, and shown
+text::MadeCache<kNumbers> g_shades;   // their names' soft shadows (chattabs.font.shadow, textshade.hpp)
 void* g_device = nullptr;
 
 template <typename T> T at(const void* base, std::ptrdiff_t offset)
@@ -309,8 +312,11 @@ void draw_flat(void* device, unsigned width, unsigned height, const Row& row, co
                alpha << 24 | (tab.shown ? g_set.shown_back_rgb : g_set.back_rgb));
 }
 
-// One tab's name: from its left past chat.tabs.padding (or in the middle of what shows of it), cut where the next tab covers it
-void draw_name(void* device, unsigned width, unsigned height, const Row& row, const Tab& tab, text::Sprite& sprite)
+// One tab's name: from its left past chat.tabs.padding (or in the middle of what shows of it), cut where the next tab covers it;
+// `shade`: its soft shadow alone, where the Chat tabs' font has one (`font`, its letters' as built: draw draws every name's
+// before any name's letters)
+void draw_name(void* device, unsigned width, unsigned height, const Row& row, const Tab& tab, text::Sprite& sprite, bool shade,
+               const text::Style& font)
 {
     const float y = static_cast<float>(row.top + row.height) - kBaselineUp + g_set.dy;
     float left = 0.0f, base = 0.0f, scale = 0.0f, start = 0.0f, end = 0.0f, unused = 0.0f;
@@ -324,6 +330,14 @@ void draw_name(void* device, unsigned width, unsigned height, const Row& row, co
     const int shows = static_cast<int>(std::lround(end)) - x; // its pixels before the cut
     if (shows <= 0 || sprite.texture() == nullptr)
         return;
+    if (shade) {
+        constexpr int kFar = 1 << 20;
+        const text::Crop crop = {-kFar, -kFar, static_cast<int>(std::lround(end)), kFar};
+        const textshade::Place at = {VANA_FONT_CHATTABS, static_cast<int>(std::lround(pen)), static_cast<int>(std::lround(base)), 1.0f,
+                                     1.0f, &crop};
+        textshade::draw(device, g_shades, sprite.text(), font, at);
+        return;
+    }
     if (shows >= sprite.width()) {
         sprite.draw(device, x, top);
         return;
@@ -421,13 +435,15 @@ void draw(void* device, unsigned width, unsigned height)
                 sprite.release();
         g_device = device;
     }
-    for (int i = 0; i < row.count; ++i) {
-        const Tab& tab = row.tabs[i];
-        text::Sprite& sprite = g_sprites[tab.number][tab.shown ? 1 : 0];
-        const std::string name = name_of(tab.number, row.second, upper);
-        sprite.set(std::wstring(name.begin(), name.end()), tab_style(letters, stroked, opacity, tab.shown));
-        draw_name(device, width, height, row, tab, sprite);
-    }
+    g_shades.begin(device);
+    for (int pass = 0; pass < 2; ++pass) // (every name's soft shadow first, then every name)
+        for (int i = 0; i < row.count; ++i) {
+            const Tab& tab = row.tabs[i];
+            text::Sprite& sprite = g_sprites[tab.number][tab.shown ? 1 : 0];
+            const std::string name = name_of(tab.number, row.second, upper);
+            sprite.set(std::wstring(name.begin(), name.end()), tab_style(letters, stroked, opacity, tab.shown));
+            draw_name(device, width, height, row, tab, sprite, pass == 0, letters);
+        }
 }
 
 } // namespace vanacore::chattabs

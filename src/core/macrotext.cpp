@@ -16,6 +16,7 @@
 #include "scan.hpp"
 #include "text.hpp"
 #include "textcache.hpp"
+#include "textshade.hpp"
 #include "uispace.hpp"
 
 namespace vanacore::macrotext {
@@ -74,6 +75,7 @@ std::uint32_t g_colour = 0; // macrobar.font.color, 0xFFRRGGBB; 0 the game's
 bool g_bare = false;        // macrobar.prefix=0
 
 text::SpriteCache<64> g_sprites; // the texts' pictures, each made once and kept while it's drawn (textcache.hpp)
+text::MadeCache<64> g_shades;    // ... and their soft shadows (<area>.font.shadow), where their area has one (textshade.hpp)
 
 template <typename T> T at(const void* base, std::ptrdiff_t offset)
 {
@@ -197,8 +199,9 @@ bool style_of(const Text& t, text::Style& style, bool& upper)
     return true;
 }
 
-// One text from its pen's start on its baseline, as see-through as the game drew it (a greyed key's label)
-void draw_text(void* device, unsigned width, unsigned height, const Text& t)
+// One text from its pen's start on its baseline, as see-through as the game drew it (a greyed key's label); `shade`: its soft
+// shadow alone, where its area has one (draw draws every text's before any text's letters)
+void draw_text(void* device, unsigned width, unsigned height, const Text& t, bool shade)
 {
     text::Style style;
     bool upper = false;
@@ -208,12 +211,18 @@ void draw_text(void* device, unsigned width, unsigned height, const Text& t)
     if (upper)
         for (wchar_t& c : shown)
             c = static_cast<wchar_t>(std::towupper(c));
-    text::Sprite& sprite = g_sprites.get(shown, style);
     float px = 0.0f, py = 0.0f, scale = 0.0f;
-    if (!uispace::to_pixels(static_cast<float>(t.x), static_cast<float>(t.base), width, height, px, py, scale) ||
-        !sprite.upload(device))
+    if (!uispace::to_pixels(static_cast<float>(t.x), static_cast<float>(t.base), width, height, px, py, scale))
         return;
     const float opacity = std::min(1.0f, static_cast<float>(t.colour >> 24) / 128.0f);
+    if (shade) {
+        const textshade::Place at = {t.area, static_cast<int>(std::lround(px)), static_cast<int>(std::lround(py)), 1.0f, opacity};
+        textshade::draw(device, g_shades, shown, style, at);
+        return;
+    }
+    text::Sprite& sprite = g_sprites.get(shown, style);
+    if (!sprite.upload(device))
+        return;
     sprite.draw(device, static_cast<int>(std::lround(px)) - sprite.pen_left(),
                 static_cast<int>(std::lround(py)) - sprite.baseline(), opacity);
 }
@@ -321,9 +330,10 @@ void draw(void* device, unsigned width, unsigned height)
     g_count = 0, g_drawn_count = 0;
     if (count == 0 || GetTickCount() - g_when > kStale)
         return;
-    g_sprites.begin(device);
-    for (int i = 0; i < count; ++i)
-        draw_text(device, width, height, g_texts[i]);
+    g_sprites.begin(device), g_shades.begin(device);
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < count; ++i)
+            draw_text(device, width, height, g_texts[i], pass == 0);
 }
 
 } // namespace vanacore::macrotext

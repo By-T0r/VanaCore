@@ -28,6 +28,7 @@ struct NamePicture {
     NameLine line[2];
     void* device = nullptr;
 } g_name_picture;
+text::MadeCache<4> g_name_shades; // its lines' soft shadows (target.font.shadow, textshade.hpp)
 
 // The name's True Font is on (its letters not left out)
 bool name_font_on()
@@ -86,12 +87,14 @@ text::Style name_style(const text::Style& letters, const text::Style& stroked, f
 }
 
 // One line of the name drawn, its pen at `pen`, its baseline kNameBaseline below `y` (interface units); its picture made
-// again when its text or style changed. Its picture's own width, interface units, for the alignment (-1: not drawn)
+// again when its text or style changed. Its picture's own width, interface units, for the alignment (-1: not drawn). `shade`
+// (NameFrame's): its soft shadow alone, where the font has one (draw_name draws both lines' before either's letters)
 struct NameFrame {
     void* device = nullptr;
     unsigned width = 0, height = 0;
     const NamePending& pending;
     const text::Style& style;
+    bool shade = false;
 };
 void draw_name_line(const NameFrame& f, NameLine& line, const std::wstring& shown, float y, bool aligned)
 {
@@ -113,6 +116,12 @@ void draw_name_line(const NameFrame& f, NameLine& line, const std::wstring& show
     float px = 0.0f, unused = 0.0f;
     if (!uispace::to_pixels(pen + static_cast<float>(g_name_x), y + kNameBaseline, width, height, px, unused, scale))
         return;
+    if (f.shade) {
+        const textshade::Place at = {VANA_FONT_TARGET, static_cast<int>(std::lround(px)), static_cast<int>(std::lround(sy)), 1.0f,
+                                     f.style.color[3]};
+        textshade::draw(device, g_name_shades, shown, f.style, at);
+        return;
+    }
     line.sprite.draw(device, static_cast<int>(std::lround(px)) - line.sprite.pen_left(),
                      static_cast<int>(std::lround(sy)) - line.sprite.baseline());
 }
@@ -147,12 +156,15 @@ void draw_name(void* device, unsigned width, unsigned height)
     };
     // (target.name.oneline: always one line, past the window's edge when it's wider)
     const auto [first, second] = g_one_line ? std::pair<std::size_t, std::size_t>{0, 0} : name_split(name, pending.room);
-    const NameFrame frame{device, width, height, pending, style};
     const float y = static_cast<float>(pending.y);
-    if (first == 0) {
-        draw_name_line(frame, p.line[0], shown(whole), y + (pending.drop ? kLineDrop : 0), true);
-        return;
+    g_name_shades.begin(device);
+    for (int pass = 0; pass < 2; ++pass) { // (the lines' soft shadows first, then their letters)
+        const NameFrame frame{device, width, height, pending, style, pass == 0};
+        if (first == 0) {
+            draw_name_line(frame, p.line[0], shown(whole), y + (pending.drop ? kLineDrop : 0), true);
+            continue;
+        }
+        draw_name_line(frame, p.line[0], shown(gametext::to_wide(pending.text.substr(0, first))), y, false);
+        draw_name_line(frame, p.line[1], shown(gametext::to_wide(pending.text.substr(second))), y + static_cast<float>(kWrapStep), false);
     }
-    draw_name_line(frame, p.line[0], shown(gametext::to_wide(pending.text.substr(0, first))), y, false);
-    draw_name_line(frame, p.line[1], shown(gametext::to_wide(pending.text.substr(second))), y + static_cast<float>(kWrapStep), false);
 }

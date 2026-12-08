@@ -18,6 +18,7 @@
 #include "log.hpp"
 #include "text.hpp"
 #include "textcache.hpp"
+#include "textshade.hpp"
 #include "uispace.hpp"
 
 namespace vanacore::listtext {
@@ -121,10 +122,13 @@ struct Frame {
 // band out of its top row (reported 2026-12-06), as the chat log with none is 6, the status icons with none 5 (chat.cpp's
 // kMinRaised)
 constexpr int kMinCover = 16;
-// The items' True Font as built, and whether its letters are capitals
+// The items' True Font as built, and whether its letters are capitals; the size it's built at (before it's fitted to the layer:
+// its soft shadow's picture is made at that size, textshade.hpp) and whether it has a soft shadow (<area>.font.shadow)
 struct Look {
     text::Style style;
     bool upper = false;
+    int built = 0;
+    bool shade = false;
 };
 
 Placed g_windows[kWindowsMost] = {}; // this frame's windows as they were drawn (draw takes them)
@@ -147,6 +151,10 @@ bool g_veiled = false;                          // the window being drawn is one
 const char g_run_mark = 0;                      // the window noted for runs printed in none (run_window)
 text::SpriteCache<kChatSprites> g_chat_sprites; // the chat runs' pictures
 text::SpriteCache<kMenuSprites> g_menu_sprites; // the other runs'
+// The texts' soft shadows (<area>.font.shadow), where their area has one: the runs' (the menus', Menu Lists', the chat's) and the
+// names' and stats'
+text::MadeCache<kMenuSprites> g_run_shades;
+text::MadeCache<128> g_text_shades;
 
 bool read_rect(const void* window, short (&rect)[4])
 {
@@ -274,6 +282,9 @@ bool look_of(int area, Look& look)
     look.style.stroke = stroked.stroke, look.style.exact_stroke = stroked.exact_stroke;
     look.style.stroke_color[3] = stroked.stroke > 0 ? opacity : 0.0f;
     look.style.background[3] = 0.0f;
+    look.built = look.style.size;
+    chatfont::Shadow soft;
+    look.shade = chatfont::area_shadow(area, soft);
     return true;
 }
 
@@ -355,9 +366,43 @@ Pieces visible(const Box& own, int index, bool alone, const Frame& frame)
     return pieces;
 }
 
+// `style` (look's, fitted for a text) against the size its area is built at: how many times that size the text is drawn
+float shade_scale(const Look& look, const text::Style& style)
+{
+    return look.built > 0 ? static_cast<float>(style.size) / static_cast<float>(look.built) : 1.0f;
+}
+
+// What a text's window leaves of it: the window's place in the frame's windows (those drawn after it cut it), and `alone`: not
+// cut to its own rectangle (visible)
+struct Clip {
+    int index;
+    bool alone;
+    const Frame& frame;
+};
+
+// A text's soft shadow (its area's, <area>.font.shadow; none while it has none), placed `at` (textshade.hpp: its crop unused),
+// the parts of it the text's window keeps that no window drawn later covers
+template <std::size_t N>
+void draw_shade(void* device, text::MadeCache<N>& cache, const Look& look, const std::wstring& shown, const textshade::Place& at,
+                const Clip& clip)
+{
+    text::Made* made = textshade::get(cache, at.area, shown, look.style);
+    if (made == nullptr || !made->sprite.upload(device))
+        return;
+    const int x = textshade::left(*made, at), y = textshade::top(*made, at);
+    const Box own = {x, y, x + static_cast<int>(std::ceil(static_cast<float>(made->sprite.width()) * at.scale)),
+                     y + static_cast<int>(std::ceil(static_cast<float>(made->sprite.height()) * at.scale))};
+    const Pieces pieces = visible(own, clip.index, clip.alone, clip.frame);
+    for (int i = 0; i < pieces.count; ++i) {
+        const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
+        made->sprite.draw(device, x, y, at.opacity, at.scale, text::Wave{}, &crop);
+    }
+}
+
 // One text from its pen's start on its baseline (a slot name: its top left at its place), as see-through as the game drew it, the
-// parts of it no window drawn later covers
-void draw_text(void* device, unsigned width, unsigned height, const Look& look, const Text& t, const Frame& frame)
+// parts of it no window drawn later covers; `shade`: its soft shadow alone, where its area has one (draw draws every text's
+// before any text's letters, so a row's shadow is never over its neighbour's letters)
+void draw_text(void* device, unsigned width, unsigned height, const Look& look, const Text& t, const Frame& frame, bool shade)
 {
     // (a window drawn at a scale of its own: the text that many times its size, its place taken about the window's point)
     const bool scaled = t.s > 0.0f && t.s != 1.0f;
@@ -379,9 +424,14 @@ void draw_text(void* device, unsigned width, unsigned height, const Look& look, 
         return;
     const int x = static_cast<int>(std::lround(px)) - sprite.pen_left() - (t.right ? sprite.advance() : 0);
     const int y = static_cast<int>(std::lround(py)) - (t.corner ? 0 : sprite.baseline());
+    const float opacity = std::min(1.0f, static_cast<float>(t.colour >> 24) / 128.0f);
+    if (shade) {
+        const textshade::Place at = {t.area, x + sprite.pen_left(), y + sprite.baseline(), shade_scale(look, style), opacity};
+        draw_shade(device, g_text_shades, look, shown, at, {t.index, t.own, frame});
+        return;
+    }
     const Box own = {x, y, x + sprite.width(), y + sprite.height()};
     const Pieces pieces = visible(own, t.index, t.own, frame);
-    const float opacity = std::min(1.0f, static_cast<float>(t.colour >> 24) / 128.0f);
     for (int i = 0; i < pieces.count; ++i) {
         const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
         sprite.draw(device, x, y, opacity, 1.0f, text::Wave{}, &crop);
@@ -389,8 +439,9 @@ void draw_text(void* device, unsigned width, unsigned height, const Look& look, 
 }
 
 // A run (keep_run) on the baseline its cells have, placed on the game's letters as it's aligned and made smaller where it's longer
-// than they are, as see-through as the game drew it, the parts of it no window drawn later covers
-void draw_run(void* device, unsigned width, unsigned height, const Look& look, const KeptRun& k, const Frame& frame)
+// than they are, as see-through as the game drew it, the parts of it no window drawn later covers; `shade`: its soft shadow alone
+// (draw_text's)
+void draw_run(void* device, unsigned width, unsigned height, const Look& look, const KeptRun& k, const Frame& frame, bool shade)
 {
     const Run& r = k.run;
     if (!frame.known[r.index])
@@ -427,8 +478,13 @@ void draw_run(void* device, unsigned width, unsigned height, const Look& look, c
     // reported 2026-12-05. Above or below it is a list's row scrolled out of it, which the rectangle does cut.)
     const Box& own = frame.boxes[r.index];
     const bool inside = left >= static_cast<float>(own.left) - 1.0f && left <= static_cast<float>(own.right);
-    const Pieces pieces = visible({x, y, x + sprite->width(), y + sprite->height()}, r.index, k.own || !inside, frame);
     const float opacity = std::min(1.0f, static_cast<float>(r.colour >> 24) / 128.0f);
+    if (shade) {
+        const textshade::Place at = {r.area, x + sprite->pen_left(), y + sprite->baseline(), shade_scale(look, style), opacity};
+        draw_shade(device, g_run_shades, look, shown, at, {r.index, k.own || !inside, frame});
+        return;
+    }
+    const Pieces pieces = visible({x, y, x + sprite->width(), y + sprite->height()}, r.index, k.own || !inside, frame);
     for (int i = 0; i < pieces.count; ++i) {
         const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
         sprite->draw(device, x, y, opacity, 1.0f, text::Wave{}, &crop);
@@ -468,7 +524,7 @@ bool covered(const Spot& square)
 
 // Each of the Equipment window's 16 slots' name, in the squares the game drew this frame that no icon covers. Nothing unless all
 // 16 squares are there in four rows: the names can't be told apart otherwise
-void draw_slots(void* device, unsigned width, unsigned height, const Look& look, const Frame& frame)
+void draw_slots(void* device, unsigned width, unsigned height, const Look& look, const Frame& frame, bool shade)
 {
     Spot squares[kSquaresMost] = {};
     const int n = g_square_count > 0 ? ordered_squares(squares) : 0;
@@ -488,7 +544,7 @@ void draw_slots(void* device, unsigned width, unsigned height, const Look& look,
         t.colour = kSlotColour, t.corner = true, t.area = VANA_FONT_EQUIP;
         const std::size_t length = std::strlen(kSlotNames[i]);
         std::memcpy(t.text, kSlotNames[i], length < kLetters - 1 ? length : kLetters - 1);
-        draw_text(device, width, height, look, t, frame);
+        draw_text(device, width, height, look, t, frame, shade);
     }
 }
 
@@ -780,19 +836,24 @@ void draw(void* device, unsigned width, unsigned height)
             frame.known[w] = to_box(g_windows[w].rect, width, height, frame.boxes[w]);
             frame.covers[w] = r[2] - r[0] >= kMinCover && r[3] - r[1] >= kMinCover;
         }
-        g_sprites.begin(device);
+        g_sprites.begin(device), g_text_shades.begin(device);
         Looks looks;
         looks.ratio = layer_ratio(width, height);
         if (runs > 0)
-            g_chat_sprites.begin(device), g_menu_sprites.begin(device);
-        for (int i = 0; i < runs; ++i)
-            if (const Look* look = looks.of(g_runs[i].run.area))
-                draw_run(device, width, height, *look, g_runs[i], frame);
-        for (int i = 0; i < count; ++i)
-            if (const Look* look = looks.of(g_texts[i].area))
-                draw_text(device, width, height, *look, g_texts[i], frame);
-        if (equip)
-            draw_slots(device, width, height, slots, frame);
+            g_chat_sprites.begin(device), g_menu_sprites.begin(device), g_run_shades.begin(device);
+        // (every text's soft shadow first, where its area has one, then every text's letters: a row's shadow is never over the
+        // letters of the row above it, as the letters laid one by one draw every outline before any letter, d3d8_chatfont.h cf_draw)
+        for (int pass = 0; pass < 2; ++pass) {
+            const bool shade = pass == 0;
+            for (int i = 0; i < runs; ++i)
+                if (const Look* look = looks.of(g_runs[i].run.area); look != nullptr && (look->shade || !shade))
+                    draw_run(device, width, height, *look, g_runs[i], frame, shade);
+            for (int i = 0; i < count; ++i)
+                if (const Look* look = looks.of(g_texts[i].area); look != nullptr && (look->shade || !shade))
+                    draw_text(device, width, height, *look, g_texts[i], frame, shade);
+            if (equip && (slots.shade || !shade))
+                draw_slots(device, width, height, slots, frame, shade);
+        }
     }
     g_square_count = 0, g_icon_count = 0;
 }

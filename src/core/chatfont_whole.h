@@ -24,7 +24,8 @@ bool area_shadow(int area, Shadow& shadow)
     return true;
 }
 
-bool shadow_picture(int area, const std::wstring& text, std::vector<std::uint32_t>& pixels, int& width, int& height, int& x, int& y)
+bool shadow_picture(int area, const std::wstring& text, std::vector<std::uint32_t>& pixels, int& width, int& height, int& x, int& y,
+                    const text::Sprite* edge)
 {
     Shadow sh;
     if (!area_shadow(area, sh) || text.empty())
@@ -34,7 +35,7 @@ bool shadow_picture(int area, const std::wstring& text, std::vector<std::uint32_
     fat.stroke = static_cast<int>(std::ceil(sh.thick)), fat.exact_stroke = sh.thick;
     text::Sprite letters;
     letters.set(text, fat);
-    const Cut c = shadow_cut(letters, nullptr, 0.0f, sh.blur, sh.x, sh.y, sh.opacity, 0.0f);
+    const Cut c = shadow_cut(letters, edge, 0.0f, sh.blur, sh.x, sh.y, sh.opacity, edge != nullptr ? g_built[area].outline_opacity : 0.0f);
     if (c.w <= 0 || c.h <= 0)
         return false;
     // (the cut's ink is white with its coverage, premultiplied: the shadow is black with that coverage, straight alpha)

@@ -595,6 +595,7 @@ exit /b 0</Command>
     <ClInclude Include="settings.hpp" />
     <ClInclude Include="text.hpp" />
     <ClInclude Include="textcache.hpp" />
+    <ClInclude Include="textshade.hpp" />
     <ClInclude Include="decorations.hpp" />
     <ClInclude Include="trusts.hpp" />
     <ClInclude Include="ui.hpp" />

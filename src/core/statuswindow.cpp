@@ -21,6 +21,8 @@
 #include "log.hpp"
 #include "scan.hpp"
 #include "text.hpp"
+#include "textcache.hpp"
+#include "textshade.hpp"
 #include "uispace.hpp"
 
 namespace vanacore::statuswindow {

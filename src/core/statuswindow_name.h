@@ -20,6 +20,7 @@ struct NameSprite {
     text::Style style;
     void* device = nullptr;
 } g_name_sprite;
+text::MadeCache<2> g_name_shade; // its soft shadow (status.name.font.shadow, textshade.hpp)
 
 // The name's True Font as built, in status.name.color (the game's 80h full, so doubled), its outline in the same picture.
 // False while it's off (or its letters are left out: size 0)
@@ -80,6 +81,9 @@ void draw_name(void* device, unsigned width, unsigned height)
     // narrower than the window's room: as it is; wider, drawn smaller, on the same baseline
     const float wide = s.sprite.exact_advance() / scale;
     const float fit = wide > static_cast<float>(row.room) && wide > 0.0f ? static_cast<float>(row.room) / wide : 1.0f;
+    g_name_shade.begin(device);
+    const textshade::Place at = {VANA_FONT_STATUS_NAME, static_cast<int>(std::lround(px)), static_cast<int>(std::lround(py)), fit};
+    textshade::draw(device, g_name_shade, shown, style, at);
     s.sprite.draw(device, static_cast<int>(std::lround(px - s.sprite.pen_left() * fit)),
                   static_cast<int>(std::lround(py - s.sprite.baseline() * fit)), 1.0f, fit);
 }

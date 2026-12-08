@@ -8,24 +8,26 @@
  * 31 of them a target: landing on 8, 248 pairs a frame for a second and a half, 3 ms of GPU and 3 of CPU on a laptop, and
  * 60 down to 30 frames a second for a player running several games on one card (Masi's report, 2026-12-03).
  *
- * Here the first draw is held, not drawn (grab_hold), and the fan is drawn twice from one copy of the scene (grab_copy: taken
- * once a frame, and again after GRAB_STALE other draws), no target changed (grab_fan): what the game's draw would add to each
- * pixel, then what it would take off.
+ * Here the first draw is held, not drawn (grab_hold), and the fan is drawn from one copy of the scene (grab_copy: taken once a
+ * frame, and again after GRAB_STALE other draws), no target changed (grab_fan), with the game's own blend:
  *   the game's:  dst = a * G + (1 - a) * dst    G: the scene at the bent place, through the fan's own stage (its vertex colour)
- *   these:       dst += a * max(G' - B', 0), then dst -= a * max(B' - G', 0)    G', B': the copy there, and at the pixel itself
- * The same picture where nothing was drawn since the copy (dst is B'). What was drawn since - the spell's other particles, the
- * hazes before this one - stays as it is under the particle rather than being bent with the rest, which a haze over a haze
- * comes to all the same, to the first order. Neither draw gives light, motion or a reflection (GfxDraw.screen_fx): a haze is
- * the picture behind it, moved.
+ *   this:        dst = a * G' + (1 - a) * dst   G': the copy there
+ * The same picture where nothing was drawn since the copy. What was drawn since - the spell's other particles, the hazes
+ * before this one - is covered by a of the copy rather than bent with the rest. Never by what the particle would add: an
+ * earlier take drew a * (G' - B') onto dst (B' the copy at the pixel itself), right for one haze, but a pixel under many
+ * (Valor Minuet's 31 a target, its 8 targets stood together) got the sum of their bends with nothing to hold it to one, a
+ * blaze of colour round the party some 1 to 2 seconds into the song (a player's report, 2026-12-08). Blended, any number
+ * of them stays a mix of the picture. The fan gives no light, motion or a reflection (GfxDraw.screen_fx): a haze is the
+ * picture behind it, moved.
  *
  * Anything else done with the small target while a grab is held (a draw into it that is no grab, a read that is no such fan)
  * draws the held one first, as the game had it (grab_flush). */
 #pragma once
 
 #define GRAB_VERTS 32  /* a fan's vertices at the most */
-#define GRAB_STRIDE 36 /* its vertices as drawn here: position (3 floats), colour, the bent place (2), the pixel's own (3) */
+#define GRAB_STRIDE 24 /* its vertices as drawn here: position (3 floats), colour, the bent place (2) */
 #define GRAB_STALE 64  /* blended draws onto the scene before its copy is taken again: a haze laid from an old copy over a
-                        * sprite drawn since would lay the edges of what the sprite covers onto it, faintly */
+                        * sprite drawn since covers it by the haze's alpha, where the game's would bend it */
 
 static struct
 {
@@ -191,17 +193,10 @@ static int grab_stage(const GfxStage* st)
     return colour && alpha;
 }
 
-/* The fan's vertices made again for the two draws (GRAB_STRIDE each): its positions and colours, the place in the copy each
- * would show (through the held grab's map), and its own place on the target - as the vertex function puts it there: the
- * viewport, the pixel centres' half a pixel and DLSS's step (gfx_hlsl.c gfx_hlsl_vs_return) - times its w with the w after it,
- * so it comes out the pixel's own whatever the fan's slant. 0 when a vertex can't be read. */
-static int grab_vertices(const GfxDraw* d, const Obj* onto, uint32_t nverts, uint8_t* out)
+/* The fan's vertices made again for the draw (GRAB_STRIDE each): its positions and colours, and the place in the copy each
+ * would show (through the held grab's map). 0 when a vertex can't be read. */
+static int grab_vertices(const GfxDraw* d, uint32_t nverts, uint8_t* out)
 {
-    const float* M = d->u.wvp;
-    float jit[2];
-    memcpy(jit, d->u.pad0, sizeof jit);
-    const float hw = d->u.vp[2] * 0.5f, hh = d->u.vp[3] * 0.5f;
-    const float kx = d->u.vp[0] + 0.5f + (1.0f + jit[0]) * hw, ky = d->u.vp[1] + 0.5f + (1.0f - jit[1]) * hh;
     for (uint32_t i = 0; i < nverts; ++i)
     {
         const uint8_t* at = grab_at(d, GFX_R_POSITION, i, 12);
@@ -209,26 +204,23 @@ static int grab_vertices(const GfxDraw* d, const Obj* onto, uint32_t nverts, uin
         const uint8_t* col = grab_at(d, GFX_R_DIFFUSE, i, 4);
         if (!at || !uv)
             return 0;
-        float p[3], t[2], o[5];
+        float t[2], o[2];
         uint32_t c = 0xFFFFFFFFu;
-        memcpy(p, at, 12), memcpy(t, uv, 8);
+        memcpy(t, uv, 8);
         if (col)
             memcpy(&c, col, 4);
-        const float cx = p[0] * M[0] + p[1] * M[4] + p[2] * M[8] + M[12], cy = p[0] * M[1] + p[1] * M[5] + p[2] * M[9] + M[13];
-        const float cw = p[0] * M[3] + p[1] * M[7] + p[2] * M[11] + M[15];
         o[0] = g_grab.m[0] * t[0] + g_grab.m[1] * t[1] + g_grab.m[2], o[1] = g_grab.m[3] * t[0] + g_grab.m[4] * t[1] + g_grab.m[5];
-        o[2] = (kx * cw + cx * hw) / (float)onto->width, o[3] = (ky * cw - cy * hh) / (float)onto->height, o[4] = cw;
         uint8_t* v = out + i * GRAB_STRIDE;
-        memcpy(v, p, 12), memcpy(v + 12, &c, 4), memcpy(v + 16, o, 20);
+        memcpy(v, at, 12), memcpy(v + 12, &c, 4), memcpy(v + 16, o, 8);
     }
     return 1;
 }
 
-/* The held grab's fan: 3D onto the target the grab read, the small target its one texture, blended over by alpha. Drawn twice
- * from the copy, d made over for it (it is drawn no other way): 1. 0 when it is no such draw, or there is no copy. */
+/* The held grab's fan: 3D onto the target the grab read, the small target its one texture, blended over by alpha. Drawn from
+ * the copy with its own blend, d made over for it (it is drawn no other way): 1. 0 when it is no such draw, or there is no
+ * copy. */
 static int grab_fan(GfxDraw* d, const Obj* onto, uint32_t nverts)
 {
-    static const float I[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
     static uint8_t v[GRAB_VERTS * GRAB_STRIDE];
     if (d->vs.rhw || d->vs.prog || d->fs.prog || g_packed || d->vs.lighting || d->fs.fog || d->vs.fog_vertex || d->fs.specular_add ||
         d->fs.nmap || d->fs.water || d->water || !d->pipe.blend || d->pipe.src != 5 || d->pipe.dst != 6 || d->pipe.op != 1 ||
@@ -237,7 +229,7 @@ static int grab_fan(GfxDraw* d, const Obj* onto, uint32_t nverts)
     if (d->vs.el[GFX_R_POSITION].type != GFX_FLOAT3 || d->vs.el[GFX_R_TEXCOORD0].type != GFX_FLOAT2 ||
         (d->vs.el[GFX_R_DIFFUSE].used && d->vs.el[GFX_R_DIFFUSE].type != GFX_D3DCOLOR) || !onto->gpu || !onto->width || !onto->height)
         return 0;
-    if (!grab_vertices(d, onto, nverts, v))
+    if (!grab_vertices(d, nverts, v))
         return 0;
     apply_targets();
     if (!grab_copy(onto))
@@ -249,31 +241,23 @@ static int grab_fan(GfxDraw* d, const Obj* onto, uint32_t nverts)
     d->vs.el[GFX_R_POSITION] = (GfxElem){ 1, 0, GFX_FLOAT3, 0 };
     d->vs.el[GFX_R_DIFFUSE] = (GfxElem){ 1, 0, GFX_D3DCOLOR, 0 };
     d->vs.el[GFX_R_TEXCOORD0] = (GfxElem){ 1, 0, GFX_FLOAT2, 0 };
-    d->vs.el[GFX_R_TEXCOORD0 + 1] = (GfxElem){ 1, 0, GFX_FLOAT3, 0 };
-    d->u.offset[GFX_R_DIFFUSE] = 12, d->u.offset[GFX_R_TEXCOORD0] = 16, d->u.offset[GFX_R_TEXCOORD0 + 1] = 24;
+    d->u.offset[GFX_R_DIFFUSE] = 12, d->u.offset[GFX_R_TEXCOORD0] = 16;
     d->u.stride[0] = GRAB_STRIDE;
     d->data[0] = d->cpu[0] = v, d->size[0] = d->cpu_size[0] = nverts * GRAB_STRIDE;
-    /* stage 1: the copy at the pixel's own place (its coordinates divided by their third), taken from stage 0's colour - or
-     * that from it, for the second draw; the alpha stage 0's */
-    d->vs.ntex = 2, d->vs.tci[1] = 1, d->vs.ttf[1] = 3 | 0x80;
-    memcpy(d->u.texm[1], I, sizeof I);
-    d->fs.nstages = 2;
+    /* its one stage as the game's, reading the copy at the bent place; blended over by its alpha (SRCALPHA, INVSRCALPHA, ADD:
+     * as it came) */
+    d->vs.ntex = 1;
     d->fs.st[0].tex = 1, d->fs.st[0].projected = 0, d->fs.st[0].ncoord = 2;
-    d->fs.st[1] = (GfxStage){ 10 /* SUBTRACT */, 1 /* CURRENT */, 2 /* TEXTURE */, 1, 2 /* SELECTARG1 */, 1, 1, 1, 1, 1, 1, 3 };
-    d->tex[0] = d->tex[1] = g_grab.copy;
+    d->tex[0] = g_grab.copy;
     d->samp[0].addr_u = d->samp[0].addr_v = 3 /* CLAMP */, d->samp[0].mip = 0, d->samp[0].max_level = 0, d->samp[0].lod_cap = 0;
-    d->samp[1] = d->samp[0];
-    d->samp[1].mag = d->samp[1].min = 1; /* POINT: the texel under the pixel */
-    d->pipe.dst = 2 /* ONE */, d->pipe.write_mask &= 7; /* (the target's alpha left as it is) */
+    d->pipe.write_mask &= 7; /* (the target's alpha left as it is) */
     d->screen_fx = 1, d->overlay = 0, d->label = 0, d->caster = 0, d->el_lantern = d->el_early = 0, d->fx_wide = 0;
-    gfx_draw(d); /* what it adds */
-    d->fs.st[1].ca1 = 2, d->fs.st[1].ca2 = 1, d->pipe.op = 3 /* REVSUBTRACT */;
-    gfx_draw(d); /* what it takes off */
+    gfx_draw(d);
     if (!g_grab.said)
         g_grab.said = 1, rt_log("[recomp] d3d8: a screen-grab particle (a %ux%u target's picture laid back over itself through a "
                                 "small one) drawn from a copy of it, no target changed (effects.grab)\n", onto->width, onto->height);
     if (g_cap)
-        fprintf(g_cap, "  grab: the fan drawn twice from the copy, the draw above not sent\n");
+        fprintf(g_cap, "  grab: the fan drawn from the copy, the draw above not sent\n");
     return 1;
 }
 

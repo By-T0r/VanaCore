@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <float.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -48,6 +50,15 @@ constexpr std::size_t kFogPrologue = 5; // push ebp; push esi; mov esi,ecx; push
 constexpr char kTargetable[] = "83 EC 08 53 55 56 57 B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 7C 24 1C 8B E8 8B CF 89 6C 24 14 "
                                "E8 ?? ?? ?? ?? 3C 01 0F 94 44 24 1C";
 constexpr std::size_t kTargetablePrologue = 5; // sub esp,8; push ebx; push ebp
+// Tab past the last target (FUN_101579F0) walks back to the far end one target at a time (FUN_10083950, FUN_10083B10),
+// until there's none farther. Each step must be strictly farther across the screen, but where the walk stands is kept
+// as a float while the others are measured at the x87 unit's precision: with that above single (Direct3D 8 sets single;
+// d3d8.c), two characters on the same spot can each be farther than the other, and the walk goes back and forth between
+// them for ever, the game frozen in this check (issue 34: Wine on an Apple M1, Trusts about). Target checks one after
+// another for kEndlessWalk in one frame (no gap over kWalkGap) are that: every target is refused till the next frame,
+// which ends the walk where it stands. A real walk is a few thousand checks, well under a millisecond
+constexpr ULONGLONG kEndlessWalk = 250, kWalkGap = 50; // ms
+constexpr int kWalkLogs = 5;                            // lines in the log a session
 // The characters' draw distance (FUN_1018A3B0, a thiscall on the game's config: kind 1), the area's distance times
 // the multiplier: a character whose depth (actor+0x8C, the camera's; 0.1 for those always drawn) is past it isn't
 // drawn. The config is the global the multipliers' code loads next (kMultipliers + kConfigAt: mov ecx,[config]).
@@ -192,6 +203,10 @@ bool g_target_searched = false;
 TargetableFunction g_targetable = nullptr;            // the game's check, through the detour's trampoline
 CharDistanceFunction g_char_distance = nullptr;
 std::uintptr_t* g_config = nullptr;                   // where the game keeps its config's pointer
+ULONGLONG g_walk_start = 0;                           // this frame's target checks one after another: when they began (0 none)
+ULONGLONG g_walk_last = 0;                            // ... and the last
+bool g_walk_ended = false;                            // taken for an endless walk: every target refused till the next frame
+int g_walks_logged = 0;
 
 void __fastcall fog(void* self, void* edx, std::uint32_t* color, float* end, float* start, int kind)
 {
@@ -222,14 +237,48 @@ void __fastcall fog(void* self, void* edx, std::uint32_t* color, float* end, flo
     }
 }
 
-// drawdistance.target=game: what the game's check takes, less the characters drawn past the game's own distance,
-// which it would have hidden
+// The x87 unit's precision on this thread, in bits (24 as Direct3D 8 leaves it)
+int x87_precision()
+{
+    unsigned int x87 = 0, sse = 0;
+    __control87_2(0, 0, &x87, &sse);
+    const unsigned int pc = x87 & _MCW_PC;
+    return pc == _PC_24 ? 24 : pc == _PC_53 ? 53 : 64;
+}
+
+// True while the game's target checks are an endless walk (kEndlessWalk): taken as one when they've gone on one after
+// another that long in one frame, the gap kept and the start reset by apply() each frame
+bool endless_walk()
+{
+    const ULONGLONG now = GetTickCount64();
+    if (g_walk_start == 0 || now - g_walk_last > kWalkGap) {
+        g_walk_start = now;
+        g_walk_ended = false;
+    }
+    g_walk_last = now;
+    if (!g_walk_ended && now - g_walk_start >= kEndlessWalk) {
+        g_walk_ended = true;
+        if (g_walks_logged < kWalkLogs) {
+            ++g_walks_logged;
+            log::write(L"Graphics: the game's target search went on for %u ms without ending, so it was ended there: "
+                       L"no target till the next frame (two characters on the same spot in Tab's way; the x87 unit at "
+                       L"%d bits, Direct3D 8's is 24)",
+                       static_cast<unsigned>(now - g_walk_start), x87_precision());
+        }
+    }
+    return g_walk_ended;
+}
+
+// The game's check, less an endless walk; with drawdistance.target=game, also less the characters drawn past the game's
+// own distance, which it would have hidden
 std::uint32_t __cdecl targetable(std::uintptr_t actor, std::uintptr_t player, std::uint32_t types, std::uint32_t refused,
                                  char self)
 {
+    if (endless_walk())
+        return 0;
     const std::uint32_t taken = g_targetable(actor, player, types, refused, self);
-    if ((taken & 0xFF) == 0 || g_settings.target_drawn || actor == 0 || g_mobs.set < 0 || g_mobs.game <= 0 ||
-        g_mobs.set <= g_mobs.game)
+    if ((taken & 0xFF) == 0 || g_settings.target_drawn || actor == 0 || g_config == nullptr ||
+        g_char_distance == nullptr || g_mobs.set < 0 || g_mobs.game <= 0 || g_mobs.set <= g_mobs.game)
         return taken;
     const std::uintptr_t config = *g_config;
     if (config == 0 || *reinterpret_cast<const std::uintptr_t*>(config + kConfigArea) == 0)
@@ -241,20 +290,25 @@ std::uint32_t __cdecl targetable(std::uintptr_t actor, std::uintptr_t player, st
     return *reinterpret_cast<const float*>(actor + kActorDepth) > own ? taken & ~0xFFu : taken;
 }
 
-// The game's target check detoured the first time it's wanted; it stays (targetable() passes straight through)
+// The game's target check detoured once FFXiMain.dll is there, whatever the settings (an endless walk is the game's own);
+// it stays (targetable() passes straight through)
 void hook_targets()
 {
-    g_target_searched = true;
     const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
-    const std::uintptr_t check = game != nullptr ? scan::find(game, kTargetable) : 0;
-    const std::uintptr_t distance = game != nullptr ? scan::find(game, kCharDistance) : 0;
-    g_char_distance = reinterpret_cast<CharDistanceFunction>(distance);
-    if (check == 0 || distance == 0 || g_config == nullptr ||
+    if (game == nullptr)
+        return;
+    g_target_searched = true;
+    const std::uintptr_t check = scan::find(game, kTargetable);
+    g_char_distance = reinterpret_cast<CharDistanceFunction>(scan::find(game, kCharDistance));
+    if (check == 0 ||
         !imports::detour(reinterpret_cast<TargetableFunction>(check), kTargetablePrologue, &targetable, g_targetable)) {
         log::write(L"Graphics: couldn't find the game's target check; characters can be targeted as far as they're "
-                   L"drawn ([graphics] drawdistance.target)");
+                   L"drawn, and an endless Tab isn't ended ([graphics] drawdistance.target)");
         return;
     }
+    if (g_char_distance == nullptr)
+        log::write(L"Graphics: couldn't find the characters' draw distance; characters can be targeted as far as "
+                   L"they're drawn ([graphics] drawdistance.target)");
     log::write(L"Graphics: the game's target check is at FFXiMain.dll+0x%X ([graphics] drawdistance.target)",
                static_cast<unsigned>(check - reinterpret_cast<std::uintptr_t>(game)));
 }
@@ -918,6 +972,10 @@ void object_reach(const Settings& settings)
 void apply(const Settings& settings)
 {
     g_settings = settings;
+    g_walk_start = 0; // a new frame: the target checks' walk begins again (endless_walk)
+    g_walk_ended = false;
+    if (!g_target_searched)
+        hook_targets();
     occlusion::apply(settings.occl);
     const bool wanted = settings.scenery > 0 || settings.mobs > 0 || settings.fog != Fog::Distance;
     // VanaView is the Ashita plugin that did this; held off while VanaCore sets the draw distance and fog, so the two
@@ -952,9 +1010,6 @@ void apply(const Settings& settings)
         keep(g_mobs, settings.mobs);
         object_reach(settings);
     }
-    // Characters drawn farther than the game's own distance: targeted only as far as it (drawdistance.target=game)
-    if (!settings.target_drawn && settings.mobs > 0 && g_mobs.field != nullptr && !g_target_searched)
-        hook_targets();
     // Past the game's own distances (1x): with drawdistance.full, past its view lists (every piece in view); else the
     // lists, with drawdistance.fill the big pieces they leave out from the quadtree too, so the far ground isn't missing
     const bool past = settings.scenery > 1.0f, past_lists = settings.full && past;

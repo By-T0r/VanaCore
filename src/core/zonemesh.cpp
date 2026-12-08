@@ -617,6 +617,29 @@ bool read(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, cons
     return true;
 }
 
+// The 0x36 section: from 16, "RID", the table's offset (from 16) at +0x10; there, a count, 12 bytes and the volumes, 0x40 bytes
+// each: what it is at +0x24 ('m' a sub-area, 'z' a zone line, '_' a door...), its parameter at +0x2C (a sub-area's id; 0 out of
+// every sub-area)
+std::vector<int> sub_areas(const std::vector<std::uint8_t>& dat)
+{
+    constexpr std::uint32_t kInteraction = 0x36;
+    constexpr std::size_t ds = 16, kVolume = 0x40;
+    std::vector<int> out;
+    for (const Section& s : sections(dat)) {
+        const Buf b{dat.data() + s.at, s.length};
+        if (s.type != kInteraction || !b.in(ds, 0x14) || std::memcmp(b.p + ds, "RID", 3) != 0)
+            continue;
+        const std::size_t table = ds + b.u32(ds + 0x10), n = b.u32(table);
+        for (std::size_t i = 0; i < n && b.in(table + 16 + i * kVolume, kVolume); ++i) {
+            const std::size_t v = table + 16 + i * kVolume;
+            const auto id = static_cast<int>(b.u32(v + 0x2C));
+            if (b.p[v + 0x24] == 'm' && id > 0 && std::find(out.begin(), out.end(), id) == out.end())
+                out.push_back(id);
+        }
+    }
+    return out;
+}
+
 bool key_table2(const std::vector<std::uint8_t>& dll, std::uint8_t out[256])
 {
     if (dll.size() < kTableAt + 4)

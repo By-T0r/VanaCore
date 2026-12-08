@@ -154,6 +154,10 @@ static int rain_game_skip(const GfxDraw* d, uint32_t tex0)
 #define COVER_ROOF 2.0f
 #define COVER_EPS 0.4f /* a point is sheltered this far under its roof or more (the ground at the roof's own height is open) */
 #define COVER_LID 35.0f /* a roof further above its floor than this is the zone's invisible lid, no shelter */
+#define COVER_INDOORS 1.6f /* a sub-area's roof (a house's, a shop's: source 2) is laid this much higher, so nothing under it takes
+                           * snow, its rafters and the roof's own surface too: the snow's coat counts a roof 1.2 yalms or more over
+                           * a point (gfx_d3d12_snow_hlsl.h snow_open), and the rafters just under a San d'Oria house's ceiling wore
+                           * snow (2026-12-08) */
 #define COVER_MOVE 12.0f
 #define COVER_BIN 4.0f /* (8 before the zone's own meshes joined the collision: their bins hold many more) */
 #define COVER_ROWS 6 /* rows laid a frame (12 before the zone's own meshes made each cell's cast dearer) */
@@ -162,14 +166,22 @@ static int rain_game_skip(const GfxDraw* d, uint32_t tex0)
 #define COVER_NONE 2e9f /* (while a map is laid) nothing at all over or under the cell's middle: inside a wall (cover_fill) */
 #define COVER_FMT 21u /* D3DFMT_A8R8G8B8: the roof's height about the map's reference, 8.8 fixed point in R (whole) and G (fraction), 0xFFFF the sky; the leaves' in B and A (d3d8_canopy.h) */
 #define COVER_RANGE 128.0f
+/* a set of the shelter's triangles binned over x and z (cover_bins_build): set 0 the zone's (sources 0 and 1, below), set 1 the
+ * sub-area's (source 2), binned apart so a house entered doesn't bin the whole zone again (some 120 thousand triangles) */
+typedef struct
+{
+    float lo[2], hi[2]; /* their box over x and z */
+    uint32_t bx, bz;    /* bins */
+    uint32_t* first;    /* bin b's triangles are at[first[b]..first[b+1]), each counted from the set's first (cover_set_first) */
+    uint32_t* at;
+    uint32_t n;         /* the set's triangles, 0 while it's empty (or couldn't be binned) */
+} CoverBins;
+
 static struct
 {
     int zone;
-    uint32_t ntri;     /* both sources' triangles (cover_tri) */
-    float lo[2], hi[2]; /* their box over x and z */
-    uint32_t bx, bz;    /* bins */
-    uint32_t* first;    /* bin b's triangles are at[first[b]..first[b+1]) */
-    uint32_t* at;
+    uint32_t ntri;      /* the sets' triangles */
+    CoverBins bins[2];
     float map[COVER_N * COVER_N]; /* the roof's height a cell, COVER_SKY with none: the one in use */
     float next[COVER_N * COVER_N]; /* ... the one being laid, round (nx, nz, ny) */
     uint32_t px[COVER_N * COVER_N]; /* ... as the texture holds it */
@@ -184,24 +196,28 @@ static struct
 
 /* the shelter's surfaces in the world, 9 floats a triangle, the near-level ones alone: [0] the zone's collision (d3d8_set_cover),
  * [1] the zone's own meshes as the game draws them (d3d8_set_cover_mesh, core/zone_casters.cpp) - an archway, a covered passage,
- * an awning or a roof nobody walks on is in the drawn meshes and not in the collision, and the rain fell through it */
+ * an awning or a roof nobody walks on is in the drawn meshes and not in the collision, and the rain fell through it; [2] the
+ * meshes of the sub-area the player is in (d3d8_set_cover_sub): a town's house or shop, whose rooms the game draws from a DAT
+ * of their own in place of the building's closed shell. The zone's DAT has the shell alone, and a back room of a San d'Oria
+ * house the shell has no roof over had the snow falling and lying in it (2026-12-08) */
 static struct
 {
     float* tri;
     uint32_t n;
     int zone;
-} g_cover_src[2];
+} g_cover_src[3];
 
 static const float* cover_tri(uint32_t i)
 {
-    return i < g_cover_src[0].n ? &g_cover_src[0].tri[(size_t)i * 9] : &g_cover_src[1].tri[(size_t)(i - g_cover_src[0].n) * 9];
+    int k = 0;
+    while (k < 2 && i >= g_cover_src[k].n)
+        i -= g_cover_src[k++].n;
+    return &g_cover_src[k].tri[(size_t)i * 9];
 }
 
-static void cover_free(void)
-{
-    free(g_cover.first), free(g_cover.at);
-    g_cover.first = NULL, g_cover.at = NULL, g_cover.ntri = 0, g_cover.zone = 0, g_cover.row = COVER_N;
-}
+/* set k's triangles (cover_tri), from cover_set_first(k): the zone's or the sub-area's */
+static uint32_t cover_set_first(int k) { return k ? g_cover_src[0].n + g_cover_src[1].n : 0; }
+static uint32_t cover_set_n(int k) { return k ? g_cover_src[2].n : g_cover_src[0].n + g_cover_src[1].n; }
 
 /* a placed triangle w kept: not too steep and not degenerate. The collision's to 72 degrees (a wall never shelters); the drawn
  * meshes' (drawn) to 84: a cave's ceiling is rock in steep facets, and at 72 Norg's was full of holes the rain fell through,
@@ -214,79 +230,83 @@ static int cover_keep(const float* w, int drawn)
     return l2 > 1e-12f && ny * ny >= (drawn ? 0.011f : 0.09f) * l2;
 }
 
-static uint32_t cover_bin(float x, float z)
+static uint32_t cover_bin(const CoverBins* b, float x, float z)
 {
-    int i = (int)((x - g_cover.lo[0]) / COVER_BIN), j = (int)((z - g_cover.lo[1]) / COVER_BIN);
-    i = i < 0 ? 0 : i >= (int)g_cover.bx ? (int)g_cover.bx - 1 : i;
-    j = j < 0 ? 0 : j >= (int)g_cover.bz ? (int)g_cover.bz - 1 : j;
-    return (uint32_t)j * g_cover.bx + (uint32_t)i;
+    int i = (int)((x - b->lo[0]) / COVER_BIN), j = (int)((z - b->lo[1]) / COVER_BIN);
+    i = i < 0 ? 0 : i >= (int)b->bx ? (int)b->bx - 1 : i;
+    j = j < 0 ? 0 : j >= (int)b->bz ? (int)b->bz - 1 : j;
+    return (uint32_t)j * b->bx + (uint32_t)i;
 }
 
-/* both sources' triangles binned over x and z: each goes into every bin its box touches (counted, then placed); the map is laid
- * again round the player at the next frame, the last one kept in use meanwhile (none at all once both sources are empty) */
-static void cover_build(void)
+/* set k's triangles binned over x and z: each goes into every bin its box touches (counted, then placed) */
+static void cover_bins_build(int k)
 {
-    const int was = g_cover.zone;
-    cover_free();
-    const uint32_t n = g_cover_src[0].n + g_cover_src[1].n;
+    CoverBins* b = &g_cover.bins[k];
+    free(b->first), free(b->at);
+    memset(b, 0, sizeof *b);
+    const uint32_t base = cover_set_first(k), n = cover_set_n(k);
     if (!n)
-    {
-        g_cover.ready = 0;
         return;
-    }
-    g_cover.lo[0] = g_cover.lo[1] = 1e30f, g_cover.hi[0] = g_cover.hi[1] = -1e30f;
+    b->lo[0] = b->lo[1] = 1e30f, b->hi[0] = b->hi[1] = -1e30f;
     for (uint32_t t = 0; t < n; ++t)
     {
-        const float* w = cover_tri(t);
+        const float* w = cover_tri(base + t);
         for (int c = 0; c < 3; ++c)
         {
-            g_cover.lo[0] = fminf(g_cover.lo[0], w[c * 3]), g_cover.hi[0] = fmaxf(g_cover.hi[0], w[c * 3]);
-            g_cover.lo[1] = fminf(g_cover.lo[1], w[c * 3 + 2]), g_cover.hi[1] = fmaxf(g_cover.hi[1], w[c * 3 + 2]);
+            b->lo[0] = fminf(b->lo[0], w[c * 3]), b->hi[0] = fmaxf(b->hi[0], w[c * 3]);
+            b->lo[1] = fminf(b->lo[1], w[c * 3 + 2]), b->hi[1] = fmaxf(b->hi[1], w[c * 3 + 2]);
         }
     }
-    g_cover.bx = (uint32_t)((g_cover.hi[0] - g_cover.lo[0]) / COVER_BIN) + 1, g_cover.bz = (uint32_t)((g_cover.hi[1] - g_cover.lo[1]) / COVER_BIN) + 1;
-    const uint32_t nb = g_cover.bx * g_cover.bz;
-    g_cover.first = (uint32_t*)calloc((size_t)nb + 1, sizeof(uint32_t));
+    b->bx = (uint32_t)((b->hi[0] - b->lo[0]) / COVER_BIN) + 1, b->bz = (uint32_t)((b->hi[1] - b->lo[1]) / COVER_BIN) + 1;
+    const uint32_t nb = b->bx * b->bz;
+    b->first = (uint32_t*)calloc((size_t)nb + 1, sizeof(uint32_t));
     uint32_t* count = (uint32_t*)calloc(nb, sizeof(uint32_t));
-    if (!g_cover.first || !count)
-    {
-        free(count), cover_free();
-        return;
-    }
-    for (int pass = 0; pass < 2; ++pass)
+    for (int pass = 0; pass < 2 && b->first && count; ++pass)
     {
         for (uint32_t t = 0; t < n; ++t)
         {
-            const float* w = cover_tri(t);
-            const uint32_t b0 = cover_bin(fminf(w[0], fminf(w[3], w[6])), fminf(w[2], fminf(w[5], w[8])));
-            const uint32_t b1 = cover_bin(fmaxf(w[0], fmaxf(w[3], w[6])), fmaxf(w[2], fmaxf(w[5], w[8])));
-            for (uint32_t j = b0 / g_cover.bx; j <= b1 / g_cover.bx; ++j)
-                for (uint32_t i = b0 % g_cover.bx; i <= b1 % g_cover.bx; ++i)
+            const float* w = cover_tri(base + t);
+            const uint32_t b0 = cover_bin(b, fminf(w[0], fminf(w[3], w[6])), fminf(w[2], fminf(w[5], w[8])));
+            const uint32_t b1 = cover_bin(b, fmaxf(w[0], fmaxf(w[3], w[6])), fmaxf(w[2], fmaxf(w[5], w[8])));
+            for (uint32_t j = b0 / b->bx; j <= b1 / b->bx; ++j)
+                for (uint32_t i = b0 % b->bx; i <= b1 % b->bx; ++i)
                 {
-                    const uint32_t bin = j * g_cover.bx + i;
+                    const uint32_t bin = j * b->bx + i;
                     if (pass == 0)
                         ++count[bin];
                     else
-                        g_cover.at[g_cover.first[bin] + count[bin]++] = t;
+                        b->at[b->first[bin] + count[bin]++] = t;
                 }
         }
         if (pass == 0)
         {
             uint32_t sum = 0;
             for (uint32_t bin = 0; bin < nb; ++bin)
-                g_cover.first[bin] = sum, sum += count[bin], count[bin] = 0;
-            g_cover.first[nb] = sum;
-            g_cover.at = (uint32_t*)malloc((size_t)(sum ? sum : 1) * sizeof(uint32_t));
-            if (!g_cover.at)
-            {
-                free(count), cover_free();
-                return;
-            }
+                b->first[bin] = sum, sum += count[bin], count[bin] = 0;
+            b->first[nb] = sum;
+            if (!(b->at = (uint32_t*)malloc((size_t)(sum ? sum : 1) * sizeof(uint32_t))))
+                break;
         }
     }
     free(count);
-    g_cover.ntri = n;
-    g_cover.zone = g_cover_src[0].zone ? g_cover_src[0].zone : g_cover_src[1].zone;
+    if (b->first && b->at)
+        b->n = n;
+}
+
+/* set k binned again; the map is laid again round the player at the next frame, the last one kept in use meanwhile (none at
+ * all once every source is empty) */
+static void cover_build(int k)
+{
+    const int was = g_cover.zone;
+    cover_bins_build(k);
+    g_cover.ntri = g_cover.bins[0].n + g_cover.bins[1].n;
+    g_cover.row = COVER_N;
+    if (!g_cover.ntri)
+    {
+        g_cover.zone = 0, g_cover.ready = 0;
+        return;
+    }
+    g_cover.zone = g_cover_src[0].zone ? g_cover_src[0].zone : g_cover_src[1].zone ? g_cover_src[1].zone : g_cover_src[2].zone;
     if (g_cover.zone != was)
         g_cover.ready = 0; /* another zone's map: none until this one's is laid */
     g_cover.ox = g_cover.oz = 1e30f; /* laid at the next frame, round the player */
@@ -299,36 +319,20 @@ static void cover_src_clear(int k)
     g_cover_src[k].tri = NULL, g_cover_src[k].n = 0, g_cover_src[k].zone = 0;
 }
 
-/* the collision's near-level triangles placed in the world (d3d8_set_cover) */
-void d3d8_set_cover(const GrassFloors* f)
+/* source 0 from the collision's near-level triangles placed in the world (d3d8_set_cover); left empty with none */
+static void cover_src_collision(const GrassFloors* f)
 {
-    cover_src_clear(0);
-    /* the meshes of a zone left, once another zone's collision comes (a zone change hands its own none first, zone_casters.cpp).
-     * Not at a collision let go (none, zone 0): the collision is read again mid-zone when something else wants it (Weather
-     * Effects or the rain switched on, the collision view, the ray-traced reflections), and that dropped the zone's drawn roofs
-     * till the next zone - the snow fell and lay in Lower Jeuno's halls and under its arcades */
-    if (g_cover_src[1].zone && f && f->zone && f->zone != g_cover_src[1].zone)
-        cover_src_clear(1);
     if (!f || !f->zone || !f->npairs || !f->nmesh || !f->ntris || !f->tris || !f->mesh_first || !f->matrices || !f->pairs)
-    {
-        cover_build();
         return;
-    }
     uint64_t total = 0;
     for (uint32_t k = 0; k < f->npairs; ++k)
     {
         if (f->pairs[2 * k] >= f->nmatrices || f->pairs[2 * k + 1] >= f->nmesh)
-        {
-            cover_build();
             return;
-        }
         total += f->mesh_first[f->pairs[2 * k + 1] + 1] - f->mesh_first[f->pairs[2 * k + 1]];
     }
     if (!total || total > 4u * COVER_MOST || !(g_cover_src[0].tri = (float*)malloc((size_t)total * 9 * sizeof(float))))
-    {
-        cover_build();
         return;
-    }
     uint32_t n = 0;
     for (uint32_t k = 0; k < f->npairs && n < COVER_MOST; ++k)
     {
@@ -347,27 +351,62 @@ void d3d8_set_cover(const GrassFloors* f)
         }
     }
     g_cover_src[0].n = n, g_cover_src[0].zone = f->zone;
-    cover_build();
 }
 
-/* the zone's own meshes (their solid parts, in the world, 3 floats a vertex, a triangle each three: zonemesh.c's) as a second
- * source of roofs (d3d8_set_cover_mesh); zone 0: none */
-void d3d8_set_cover_mesh(int zone, const float* pos, uint32_t npos)
+/* the zone's collision (d3d8_set_cover) */
+void d3d8_set_cover(const GrassFloors* f)
 {
-    cover_src_clear(1);
+    cover_src_clear(0);
+    /* the meshes of a zone left, once another zone's collision comes (a zone change hands its own none first, zone_casters.cpp).
+     * Not at a collision let go (none, zone 0): the collision is read again mid-zone when something else wants it (Weather
+     * Effects or the rain switched on, the collision view, the ray-traced reflections), and that dropped the zone's drawn roofs
+     * till the next zone - the snow fell and lay in Lower Jeuno's halls and under its arcades */
+    const int left = f && f->zone && g_cover_src[2].zone && f->zone != g_cover_src[2].zone;
+    if (g_cover_src[1].zone && f && f->zone && f->zone != g_cover_src[1].zone)
+        cover_src_clear(1);
+    if (left)
+        cover_src_clear(2);
+    cover_src_collision(f);
+    cover_build(0);
+    if (left)
+        cover_build(1);
+}
+
+/* source k (1 or 2) from meshes as the game draws them (their solid parts, in the world, 3 floats a vertex, a triangle each
+ * three); zone 0: none */
+static void cover_src_mesh(int k, int zone, const float* pos, uint32_t npos)
+{
+    cover_src_clear(k);
     const uint32_t nt = pos && zone ? npos / 3 : 0;
-    if (nt && (g_cover_src[1].tri = (float*)malloc((size_t)(nt < COVER_MOST ? nt : COVER_MOST) * 9 * sizeof(float))) != NULL)
+    if (nt && (g_cover_src[k].tri = (float*)malloc((size_t)(nt < COVER_MOST ? nt : COVER_MOST) * 9 * sizeof(float))) != NULL)
     {
         uint32_t n = 0;
         for (uint32_t t = 0; t < nt && n < COVER_MOST; ++t)
         {
-            float* w = &g_cover_src[1].tri[n * 9];
+            float* w = &g_cover_src[k].tri[n * 9];
             memcpy(w, &pos[(size_t)t * 9], 9 * sizeof(float));
             n += (uint32_t)cover_keep(w, 1);
         }
-        g_cover_src[1].n = n, g_cover_src[1].zone = zone;
+        g_cover_src[k].n = n, g_cover_src[k].zone = zone;
     }
-    cover_build();
+}
+
+/* the zone's own meshes (zonemesh.c's) as a second source of roofs (d3d8_set_cover_mesh); zone 0: none. Another zone's
+ * sub-area goes once this one's come (zone_casters.cpp hands none for a sub-area as the zone changes) */
+void d3d8_set_cover_mesh(int zone, const float* pos, uint32_t npos)
+{
+    cover_src_mesh(1, zone, pos, npos);
+    cover_build(0);
+    if (zone && g_cover_src[2].zone && g_cover_src[2].zone != zone)
+        cover_src_clear(2), cover_build(1);
+}
+
+/* the meshes of the sub-area the player is in (core/zone_casters.cpp: a house's or a shop's rooms, from their own DAT) as a
+ * third (d3d8_set_cover_sub); zone 0: none, the player out of every sub-area */
+void d3d8_set_cover_sub(int zone, const float* pos, uint32_t npos)
+{
+    cover_src_mesh(2, zone, pos, npos);
+    cover_build(1);
 }
 
 /* the roof's height over (x, z): the surfaces cast through there, from the top down; the topmost one that isn't the zone's lid
@@ -375,46 +414,62 @@ void d3d8_set_cover_mesh(int zone, const float* pos, uint32_t npos)
  * sheltered when it's more than COVER_EPS under it, so the top of a terrace over a tunnel still takes the rain while the
  * tunnel doesn't, and it doesn't hang on where the camera is (a camera above an arcade's roof left the arcade open). A lone
  * surface over the reference height `ref` is a roof whose floor the collision lacks (a pillar with no top face).
- *   Only the collision's surfaces can be the lid (COVER_LID): one the game draws (source 1, the zone's own meshes) is seen, so
- * it shelters however far over the floor it is. Lower Jeuno's halls under the streets are deeper than the lid's 35 yalms, and
- * the rain fell in them as if the street over them were the zone's lid. COVER_NONE with nothing cast at all (cover_roof's
- * the sky) */
+ *   Only the collision's surfaces can be the lid (COVER_LID): one the game draws (sources 1 and 2, the zone's and a sub-area's
+ * meshes) is seen, so it shelters however far over the floor it is. Lower Jeuno's halls under the streets are deeper than the
+ * lid's 35 yalms, and the rain fell in them as if the street over them were the zone's lid. A sub-area's roof is laid higher
+ * (COVER_INDOORS), and the zone's with one under it. COVER_NONE with nothing cast at all (cover_roof's the sky) */
+static float cover_indoors(const float* ys, const unsigned char* seen, int i, int ny)
+{
+    for (int k = i; k < ny; ++k) /* the roof or anything under it a sub-area's: the zone's shell over a house's ceiling too */
+        if (seen[k] == 2)
+            return ys[i] - COVER_INDOORS;
+    return ys[i];
+}
+
 static float cover_cast(float x, float z, float ref)
 {
     float ys[32];
     unsigned char seen[32];
     int ny = 0;
-    const uint32_t b = cover_bin(x, z);
-    for (uint32_t i = g_cover.first[b]; i < g_cover.first[b + 1]; ++i)
+    for (int set = 0; set < 2; ++set) /* the zone's triangles, then the sub-area's */
     {
-        const float* w = cover_tri(g_cover.at[i]);
-        const float d0 = (w[3] - w[0]) * (z - w[2]) - (w[5] - w[2]) * (x - w[0]);
-        const float d1 = (w[6] - w[3]) * (z - w[5]) - (w[8] - w[5]) * (x - w[3]);
-        const float d2 = (w[0] - w[6]) * (z - w[8]) - (w[2] - w[8]) * (x - w[6]);
-        if ((d0 < 0.0f || d1 < 0.0f || d2 < 0.0f) && (d0 > 0.0f || d1 > 0.0f || d2 > 0.0f))
+        const CoverBins* bn = &g_cover.bins[set];
+        if (!bn->n)
             continue;
-        const float area = d0 + d1 + d2;
-        if (fabsf(area) < 1e-9f)
-            continue;
-        const unsigned char s = g_cover.at[i] >= g_cover_src[0].n; /* the zone's own meshes: drawn, never the lid */
-        const float y = (w[1] * d1 + w[4] * d2 + w[7] * d0) / area; /* the height by the barycentric weights */
-        /* the 32 highest kept: the first 32 found were the collision's (listed first), and in a cave town stacked with floors
-         * Norg's ceiling, a drawn mesh's, was never reached - it rained inside */
-        int at = ny < 32 ? ny++ : -1;
-        if (at < 0)
+        const uint32_t b = cover_bin(bn, x, z), base = cover_set_first(set);
+        for (uint32_t i = bn->first[b]; i < bn->first[b + 1]; ++i)
         {
-            at = 0;
-            for (int k = 1; k < 32; ++k)
-                at = ys[k] > ys[at] ? k : at;
-            if (!(y < ys[at]))
+            const uint32_t t = base + bn->at[i];
+            const float* w = cover_tri(t);
+            const float d0 = (w[3] - w[0]) * (z - w[2]) - (w[5] - w[2]) * (x - w[0]);
+            const float d1 = (w[6] - w[3]) * (z - w[5]) - (w[8] - w[5]) * (x - w[3]);
+            const float d2 = (w[0] - w[6]) * (z - w[8]) - (w[2] - w[8]) * (x - w[6]);
+            if ((d0 < 0.0f || d1 < 0.0f || d2 < 0.0f) && (d0 > 0.0f || d1 > 0.0f || d2 > 0.0f))
                 continue;
+            const float area = d0 + d1 + d2;
+            if (fabsf(area) < 1e-9f)
+                continue;
+            /* 1 the zone's meshes, 2 a sub-area's: drawn, never the lid; 0 the collision */
+            const unsigned char s = t >= cover_set_first(1) ? 2 : t >= g_cover_src[0].n;
+            const float y = (w[1] * d1 + w[4] * d2 + w[7] * d0) / area; /* the height by the barycentric weights */
+            /* the 32 highest kept: the first 32 found were the collision's (listed first), and in a cave town stacked with floors
+             * Norg's ceiling, a drawn mesh's, was never reached - it rained inside */
+            int at = ny < 32 ? ny++ : -1;
+            if (at < 0)
+            {
+                at = 0;
+                for (int k = 1; k < 32; ++k)
+                    at = ys[k] > ys[at] ? k : at;
+                if (!(y < ys[at]))
+                    continue;
+            }
+            ys[at] = y, seen[at] = s;
         }
-        ys[at] = y, seen[at] = s;
     }
     if (ny == 0)
         return COVER_NONE;
     if (ny == 1)
-        return ys[0] < ref - 1.0f && (seen[0] || ref - ys[0] <= COVER_LID) ? ys[0] : COVER_SKY;
+        return ys[0] < ref - 1.0f && (seen[0] || ref - ys[0] <= COVER_LID) ? cover_indoors(ys, seen, 0, 1) : COVER_SKY;
     for (int i = 1; i < ny; ++i) /* highest in space first: the smallest y */
     {
         const float y = ys[i];
@@ -430,7 +485,7 @@ static float cover_cast(float x, float z, float ref)
             continue; /* the zone's lid (or a sky far over everything): not a roof */
         for (int k = i + 1; k < ny; ++k)
             if (ys[k] - ys[i] >= COVER_ROOF)
-                return !seen[i] && ys[k] - ys[i] > COVER_LID ? COVER_SKY : ys[i];
+                return !seen[i] && ys[k] - ys[i] > COVER_LID ? COVER_SKY : cover_indoors(ys, seen, i, ny);
         return COVER_SKY; /* the ground and whatever lies flat on it: open */
     }
     return COVER_SKY;

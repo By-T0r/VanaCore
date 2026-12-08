@@ -18,6 +18,7 @@
 #include "../gfx/vanacore_gfx.h"
 #include "dats.hpp"
 #include "log.hpp"
+#include "scan.hpp"
 #include "zonefloor.hpp"
 #include "zonemesh.hpp"
 
@@ -32,6 +33,7 @@ struct Job {
     std::vector<std::int16_t> canopy;
     unsigned canopy_nx = 0, canopy_nz = 0, canopy_cells = 0; // ... its cells each way, and how many have leaves over them
     float canopy_lo[2] = {0, 0}, canopy_cell = 0;             // ... its corner in the world (x, z) and a cell's side
+    std::vector<int> subs; // the zone's sub-areas (zonemesh::sub_areas)
     bool ok = false;
     std::string why;
     std::atomic<bool> done{false};
@@ -40,6 +42,32 @@ struct Job {
 std::shared_ptr<Job> g_job; // the read under way, or done and not yet handed over
 int g_wanted = 0;           // the zone whose meshes were last asked for (0: none)
 bool g_shaded = false;      // ... and the read had the textures and colours the ray-traced reflections want
+
+// The sub-area the player is in (zonemesh::sub_areas: a house's or a shop's rooms, from a DAT of their own): its meshes' solid
+// parts, roofs for the rain's and the snow's shelter (vanacore_gfx_set_sub_area_mesh). The zone's DAT has the building's closed
+// shell alone, and a back room of a San d'Oria house the shell has no roof over had the snow falling and lying in it (2026-12-08)
+struct SubJob {
+    int zone = 0, sub = 0;
+    std::vector<float> pos;
+    bool ok = false;
+    std::string why;
+    std::atomic<bool> done{false};
+};
+
+std::shared_ptr<SubJob> g_sub_job; // the read under way, or done and not yet handed over
+int g_sub_wanted = 0;              // the sub-area whose meshes were last asked for (0: none)
+std::vector<int> g_subs;           // the sub-areas of the zone read last (g_subs_zone)
+int g_subs_zone = 0;
+
+// The sub-area the game shows: its zone renderer (DAT_105FD284, casters.cpp) has it at +0x17C, copied from the one asked for
+// (+0x48) once that one's DAT is in (FUN_10177280's steps; 0 out of every sub-area):
+//   mov ecx,[esi+48h]; add esp,8; mov [esi+17Ch],ecx
+// and the global the renderer hangs from, as bumpmap.cpp finds it:
+//   mov ecx,[renderer]; mov [esp+78h],eax; add esp,8; cmp [ecx+39498h],ebp
+constexpr char kShown[] = "8B 4E 48 83 C4 08 89 8E ?? ?? ?? ??";
+constexpr std::ptrdiff_t kShownAt = 8;
+constexpr char kRenderer[] = "8B 0D ?? ?? ?? ?? 89 44 24 78 83 C4 08 39 A9 98 94 03 00";
+constexpr std::ptrdiff_t kRendererAt = 2;
 
 // The zone's model DAT, as grass_floors.cpp finds it
 std::uint32_t model_file(int zone)
@@ -127,9 +155,10 @@ void read(std::shared_ptr<Job> job)
 {
     try {
         std::vector<std::uint8_t> dat;
-        if (dats::read(model_file(job->zone), dat))
+        if (dats::read(model_file(job->zone), dat)) {
             job->ok = zonemesh::read(dat, zonefloor::game_key_table(), game_key_table2(), job->mesh, job->why, job->shade);
-        else
+            job->subs = zonemesh::sub_areas(dat);
+        } else
             job->why = "its model DAT couldn't be read";
     } catch (const std::bad_alloc&) {
         job->mesh = zonemesh::Mesh{}, job->ok = false, job->why = "not enough free memory in the game for them";
@@ -173,6 +202,81 @@ void hand(int zone, const Job* job)
     vanacore_gfx_set_zone_mesh(&v);
 }
 
+// A sub-area's DAT (the game's FUN_10177850: its id + 0x64, + 0x144F7 from 0x258), read as a zone's: its own meshes where its
+// own ZoneDef places them, in the zone's world
+void read_sub(std::shared_ptr<SubJob> job)
+{
+    try {
+        const auto file = static_cast<std::uint32_t>(job->sub) + (job->sub < 0x258 ? 0x64u : 0x144F7u);
+        std::vector<std::uint8_t> dat;
+        zonemesh::Mesh mesh;
+        if (dats::read(file, dat))
+            job->ok = zonemesh::read(dat, zonefloor::game_key_table(), game_key_table2(), mesh, job->why, false);
+        else
+            job->why = "its DAT couldn't be read";
+        job->pos = std::move(mesh.pos);
+    } catch (const std::exception& e) {
+        job->pos.clear(), job->ok = false, job->why = e.what();
+    }
+    job->done = true;
+}
+
+// the sub-area the game shows (0: none, or its renderer wasn't found)
+int shown_sub_area()
+{
+    static bool searched = false;
+    static const std::uintptr_t* renderer = nullptr;
+    static std::uint32_t at = 0;
+    if (!searched) {
+        const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
+        if (game == nullptr)
+            return 0;
+        searched = true;
+        const std::uintptr_t r = scan::find(game, kRenderer), s = scan::find(game, kShown);
+        renderer = r != 0 ? reinterpret_cast<const std::uintptr_t*>(scan::operand(r, kRendererAt)) : nullptr;
+        at = scan::operand(s, kShownAt);
+        if (renderer == nullptr || at == 0 || at > 0x1000) {
+            renderer = nullptr;
+            log::write(L"Graphics: the game's sub-area (a house's or a shop's rooms) wasn't found (renderer %ls, sub-area %ls): the rain "
+                       L"and the snow are sheltered by the zone's buildings as it has them closed",
+                       r ? L"found" : L"missing", s ? L"found" : L"missing");
+        }
+    }
+    if (renderer == nullptr || *renderer == 0)
+        return 0;
+    return *reinterpret_cast<const int*>(*renderer + at);
+}
+
+// Each frame: the sub-area the game shows in `model` (the zone read last, its own sub-areas; none in a Mog House, a zone of its
+// own), read on a thread and handed over once read (known_as: the zone as the renderer has it); none handed at once as it changes
+void update_sub(int model, bool wanted, int known_as)
+{
+    int sub = wanted && model != 0 && model < kRoom && model == g_subs_zone ? shown_sub_area() : 0;
+    if (sub != 0 && std::find(g_subs.begin(), g_subs.end(), sub) == g_subs.end())
+        sub = 0; // (not one of this zone's: the last zone's, till the game asks for another)
+    if (sub != g_sub_wanted) {
+        g_sub_wanted = sub;
+        g_sub_job.reset(); // another sub-area's read finishes on its own, unheard
+        vanacore_gfx_set_sub_area_mesh(0, nullptr, 0);
+        if (sub == 0)
+            return;
+        auto job = std::make_shared<SubJob>();
+        job->zone = known_as, job->sub = sub;
+        g_sub_job = job;
+        std::thread(read_sub, std::move(job)).detach();
+        return;
+    }
+    if (!g_sub_job || !g_sub_job->done)
+        return;
+    const std::shared_ptr<SubJob> job = std::move(g_sub_job);
+    if (!job->ok) {
+        log::write(L"Graphics: zone %d's sub-area %d (a house's or a shop's rooms) wasn't read for the rain's and the snow's roofs: %hs",
+                   model, job->sub, job->why.c_str());
+        return;
+    }
+    vanacore_gfx_set_sub_area_mesh(job->zone, job->pos.data(), static_cast<unsigned>(job->pos.size() / 3));
+}
+
 } // namespace
 
 const std::uint8_t* game_key_table2()
@@ -193,10 +297,11 @@ const std::uint8_t* game_key_table2()
     return have ? table : nullptr;
 }
 
-void update(int zone, bool wanted, int known_as)
+namespace {
+
+// the zone's own meshes (update)
+void update_zone(int zone, int known_as)
 {
-    if (!wanted)
-        zone = 0;
     // (the reflections turned to ray tracing in a zone already read without what they want: read it again)
     if (zone != 0 && zone == g_wanted && !g_job && !g_shaded && (vanacore_gfx_floors_wanted() & 4) != 0)
         g_wanted = -1;
@@ -204,6 +309,8 @@ void update(int zone, bool wanted, int known_as)
         g_wanted = zone;
         g_job.reset(); // another zone's read finishes on its own, unheard
         hand(0, nullptr);
+        if (zone != g_subs_zone) // (the same zone read again keeps them)
+            g_subs.clear(), g_subs_zone = 0;
         if (zone == 0)
             return;
         auto job = std::make_shared<Job>();
@@ -218,6 +325,7 @@ void update(int zone, bool wanted, int known_as)
         return;
     const std::shared_ptr<Job> job = std::move(g_job);
     const zonemesh::Mesh& m = job->mesh;
+    g_subs = job->subs, g_subs_zone = zone;
     if (!job->ok) {
         log::write(L"Graphics: zone %d's own meshes weren't read for the sun's shadows (file %u: %hs); they come from what the game "
                    L"draws ([graphics.effects] sun_zone_mesh)",
@@ -241,10 +349,18 @@ void update(int zone, bool wanted, int known_as)
     hand(known_as, job.get());
 }
 
+} // namespace
+
+void update(int zone, bool wanted, int known_as)
+{
+    update_zone(wanted ? zone : 0, known_as);
+    update_sub(wanted ? zone : 0, wanted, known_as);
+}
+
 void forget()
 {
-    g_wanted = 0;
-    g_job.reset();
+    g_wanted = 0, g_sub_wanted = 0;
+    g_job.reset(), g_sub_job.reset();
 }
 
 } // namespace vanacore::zone_casters

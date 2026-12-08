@@ -62,6 +62,11 @@ bool read(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, cons
 bool drawn_with(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, const std::uint8_t* table2,
                 const std::vector<std::string>& textures, std::vector<float>& tris);
 
+// The zone's sub-areas (xi-tools docs/zone/subareas.md): a town's houses and shops, whose rooms the game draws from a DAT of their
+// own (file id: the id + 0x64, + 0x144F7 from 0x258) in place of the building's closed shell while the player is in them. Their
+// ids, each once, as the DAT's ZoneInteraction section (0x36, "RID", not encrypted) gives its 'm' volumes; empty with none.
+std::vector<int> sub_areas(const std::vector<std::uint8_t>& dat);
+
 // The second key table from the bytes of FFXiMain.dll's file (zonefloor::key_table has the first). False if it isn't there.
 bool key_table2(const std::vector<std::uint8_t>& dll, std::uint8_t out[256]);
 

@@ -743,6 +743,10 @@ void vanacore_gfx_set_zone_mesh(const VanaZoneMesh* in)
     else
         d3d8_set_canopy(0, NULL, 0, 0, NULL, 0.0f);
 }
+void vanacore_gfx_set_sub_area_mesh(int zone, const float* pos, unsigned npos)
+{
+    d3d8_set_cover_sub(zone, pos, npos); /* the rain's and the snow's roofs (d3d8_rain.h) */
+}
 static GrassFloors floors_of(const VanaFloors* in)
 {
     const GrassFloors f = { in->zone,  in->tris,     in->terrain,   in->ntris, in->mesh_first,

@@ -297,6 +297,10 @@ typedef struct VanaZoneMesh
     float canopy_lo[2], canopy_cell;
 } VanaZoneMesh;
 void vanacore_gfx_set_zone_mesh(const VanaZoneMesh* mesh);
+/* The sub-area the player is in: a town's house or shop, whose rooms the game draws from a DAT of their own in place of the
+ * building's closed shell (core/zone_casters.cpp). Its meshes' solid parts in the world, 3 floats a vertex, a triangle each three,
+ * as VanaZoneMesh's pos: roofs for the rain's and the snow's shelter (gfx: d3d8_rain.h). zone 0 or no triangles: none */
+void vanacore_gfx_set_sub_area_mesh(int zone, const float* pos, unsigned npos);
 /* Bit 1 while the reflections want the zone's floors too (Direct3D 12, [graphics.effects] refl and refl_floors on): they keep to
  * the kinds of ground the collision has under each pixel (floors.c), so the floors are read for them as for the grass. */
 int vanacore_gfx_floors_wanted(void);

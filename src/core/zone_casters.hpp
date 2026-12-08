@@ -14,7 +14,9 @@ constexpr int kRoom = 0x10000;
 
 // Each frame, on the game's thread: the zone the player is in (0 none) and whether the sun's shadows are on. A new zone's
 // meshes are read on a thread and handed over once read; not wanted, they're let go. known_as: the zone's id as the renderer is given
-// it (vanacore_gfx_set_grass_zone, which lets another zone's meshes go): a Mog House's is the city's.
+// it (vanacore_gfx_set_grass_zone, which lets another zone's meshes go): a Mog House's is the city's. The sub-area the game
+// shows (a town's house or shop, its rooms in a DAT of their own) is read the same way, for the rain's and the snow's roofs
+// (vanacore_gfx_set_sub_area_mesh).
 void update(int zone, bool wanted, int known_as);
 
 // FFXiMain.dll's second key table (the meshes' block swaps; zonefloor::game_key_table has the first), read once a session. Null if

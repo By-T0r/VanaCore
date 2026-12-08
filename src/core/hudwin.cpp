@@ -15,6 +15,7 @@
 #include "asm_text.hpp"
 #include "buttonspace.hpp"
 #include "chat.hpp"
+#include "compat/ashita/xiuiplus.hpp"
 #include "equipstats.hpp"
 #include "imports.hpp"
 #include "itemlist.hpp"
@@ -539,10 +540,39 @@ void corner(const Window& w, double px, double py, int width, int height, int& l
 Window* window_named(const char* id);
 char* open_window(const char* name);
 
+bool wanted_at(const Window& w, bool move, int width, int height, int& left, int& top);
+
+// The windows XIUI+ takes for its HUD's, not its menus: its "Keep menus above chat" never lifts them (above_plugin_chat).
+// And Menu Content's box, a space for many windows, which XIUI+ lifts each on its own
+constexpr const char* kNotLifted[] = {"party", "alliance1", "alliance2", "hpgauge", "helptitle", "helpbar", "netwin",
+                                      "fulllog", "menucontent"};
+
+// Window `w` at `left`, `top`, `width` x `height`, put where the XIUI+ plugin's "Keep menus above chat" would lift it:
+// above its chat (xiuiplus::chat_lift). It does every frame from wherever the window is, so one put here over its chat went
+// there and back each frame, a frame at VanaCore's place when it opened (the Action Menu moved, reported 2026-12-08).
+// Where XIUI+ would lift it, it's left there
+void above_plugin_chat(const Window& w, int width, int height, int left, int& top)
+{
+    for (const char* id : kNotLifted)
+        if (std::strcmp(w.id, id) == 0)
+            return;
+    const unsigned right = at<std::uint16_t>(g_manager, kAreaLeft + 4), bottom = at<std::uint16_t>(g_manager, kAreaLeft + 6);
+    top -= xiuiplus::chat_lift(right, bottom, left, top, left + width, top + height);
+}
+
 // Where window `w` goes, `width` x `height`: its top-left corner, by its X and Y while move is on, else where the main
 // menu is for one that follows it (while the main menu is moved), else on the chat at its left for one pinned there
-// (chat.<id>), else the game's place; false if the area is empty
+// (chat.<id>), else the game's place, lifted over the XIUI+ plugin's chat as it would (above_plugin_chat); false if the
+// area is empty
 bool wanted(const Window& w, bool move, int width, int height, int& left, int& top)
+{
+    if (!wanted_at(w, move, width, height, left, top))
+        return false;
+    above_plugin_chat(w, width, height, left, top);
+    return true;
+}
+
+bool wanted_at(const Window& w, bool move, int width, int height, int& left, int& top)
 {
     int area_left = 0, area_top = 0, area_w = 0, area_h = 0;
     if (!area(area_left, area_top, area_w, area_h))

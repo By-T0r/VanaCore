@@ -26,4 +26,11 @@ struct Part {
 // settings are read, or with no screen size yet. Game thread.
 const std::vector<Part>& parts(const std::string& owner, unsigned width, unsigned height);
 
+// XIUI+'s "Keep menus above chat" ([game_hud] menus_above_chat, on by default): every frame it lifts a game menu its chat
+// windows would cover to 2 above the highest of them, from wherever the menu was put (its native_menu_controller's
+// UpdateChatShifts). How far up it would lift the window `left`..`right`, `top`..`bottom`, in the interface's units
+// (the window manager's resolution, `width` x `height`), from XIUI+'s settings file: 0 while it wouldn't, or the plugin
+// isn't loaded or has crashed. Put that much higher, XIUI+ leaves the window where it is. Game thread
+int chat_lift(unsigned width, unsigned height, int left, int top, int right, int bottom);
+
 } // namespace vanacore::xiuiplus

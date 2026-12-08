@@ -32,6 +32,7 @@
 #include "console.hpp"
 #include "chatfont.hpp"
 #include "chatpages.hpp"
+#include "compat/ashita/xiuiplus.hpp"
 #include "hudwin.hpp"
 #include "gametext.hpp"
 #include "gameui.hpp"
@@ -2821,8 +2822,15 @@ void on_frame()
     g_menu_anchor = g_menu_patched && g_logs[0].global != nullptr ? *g_logs[0].global : nullptr;
     g_menu_anchor2 = g_menu_patched && g_logs[1].global != nullptr ? *g_logs[1].global : nullptr;
     int menu_x = 0, menu_bottom = 0;
-    if (g_menu_custom && ui_point(g_menu_px, g_menu_py, menu_x, menu_bottom))
+    if (g_menu_custom && ui_point(g_menu_px, g_menu_py, menu_x, menu_bottom)) {
+        // over the XIUI+ plugin's chat, where its "Keep menus above chat" would lift them (as hudwin's windows are,
+        // above_plugin_chat): it does every frame from wherever they're put, so they came up a frame here first. By the
+        // last one's size (their bottoms are put here, and the lift goes by the bottom)
+        menu_bottom -= xiuiplus::chat_lift(static_cast<unsigned>(std::max<short>(g_ui_end[0], 0)),
+                                           static_cast<unsigned>(std::max<short>(g_ui_end[1], 0)), menu_x, menu_bottom - g_menu_seen_h,
+                                           menu_x + g_menu_seen_w, menu_bottom);
         g_menu_x = menu_x, g_menu_bottom = menu_bottom;
+    }
     replace_menus(); // an open menu goes where the settings now put it
     publish_window_opacity();
     flush();

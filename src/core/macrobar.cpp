@@ -13,6 +13,7 @@
 #include <string>
 
 #include "addons.hpp"
+#include "compat/ashita/xiuiplus.hpp"
 #include "imports.hpp"
 #include "log.hpp"
 #include "menulog.hpp"
@@ -422,13 +423,17 @@ bool area(int& left, int& top, int& width, int& height)
     return width > 0 && height > 0;
 }
 
-// Where macrobar.x and .y put a bar `wide` x `high`, kept on the screen
+// Where macrobar.x and .y put a bar `wide` x `high`, kept on the screen. Over the XIUI+ plugin's chat, where its "Keep
+// menus above chat" would lift it (xiuiplus::chat_lift, as hudwin's windows): it does every frame from wherever it's put,
+// so put here it went there and back each frame
 void wanted(int wide, int high, int& x, int& y)
 {
     int left = 0, top = 0, width = 0, height = 0;
     area(left, top, width, height);
     x = std::clamp(left + static_cast<int>(std::lround(width * g_x / 100.0)), left, std::max(left, left + width - wide));
     y = std::clamp(top + static_cast<int>(std::lround(height * g_y / 100.0)), top, std::max(top, top + height - high));
+    y -= xiuiplus::chat_lift(static_cast<unsigned>(std::max(left + width, 0)), static_cast<unsigned>(std::max(top + height, 0)), x, y,
+                             x + wide, y + high);
 }
 
 // A palette put where macrobar.x and .y say, or (switched off while it's up) back where it opened; false while its

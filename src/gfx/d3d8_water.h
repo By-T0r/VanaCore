@@ -569,6 +569,47 @@ static int water_additive_game(const float lo[3], const float hi[3])
     return n > 0;
 }
 
+/* A blended layer of the game's water models that grows as it's drawn: its world matrix's x or z row off a yalm long, and
+ * drawn 2% off the scale its mesh was first seen at. The game's ripples spreading from a waterfall's foot (Jugner Forest's
+ * pool, 2026-12-08: x and z scaled by 1.8 and growing, y by 1) are such layers. Made VanaCore's water, a ripple came out as an
+ * opaque foamed sheet over the pool, and only on the frames its growing box missed the floor water_additive_game looks for:
+ * the pool flipped between the two looks. Stays the game's. A layer set down scaled once (the game's falls there are 0.6
+ * wide) is judged as any other once it has been drawn WSTRETCH_SAME times at its first scale (the game may move a ripple on
+ * only every other frame); till then, and with the table full, the game's */
+#define WSTRETCH_N 64
+#define WSTRETCH_SAME 30
+static struct { uintptr_t key; uint32_t n, same; float sx, sz; uint8_t grows; } g_wstretch[WSTRETCH_N];
+static uint32_t g_wstretch_n, g_wstretch_zone;
+static int water_stretched(const GfxDraw* d, uint32_t nverts, const float* W, const float lo[3], const float hi[3])
+{
+    const float sx = W[0] * W[0] + W[1] * W[1] + W[2] * W[2], sz = W[8] * W[8] + W[9] * W[9] + W[10] * W[10];
+    if (fabsf(sx - 1.0f) <= 0.06f && fabsf(sz - 1.0f) <= 0.06f)
+        return 0;
+    if (g_wstretch_zone != water_floors_zone())
+        g_wstretch_zone = water_floors_zone(), g_wstretch_n = 0;
+    const uintptr_t key = (uintptr_t)d->cpu[d->vs.el[GFX_R_POSITION].stream];
+    uint32_t i = 0;
+    while (i < g_wstretch_n && (g_wstretch[i].key != key || g_wstretch[i].n != nverts))
+        ++i;
+    if (i == g_wstretch_n)
+    {
+        if (i < WSTRETCH_N)
+            g_wstretch[i].key = key, g_wstretch[i].n = nverts, g_wstretch[i].sx = sx, g_wstretch[i].sz = sz, g_wstretch[i].same = 0,
+            g_wstretch[i].grows = 0, ++g_wstretch_n;
+        return 1;
+    }
+    if (!g_wstretch[i].grows && (fabsf(sx - g_wstretch[i].sx) > 0.02f * sx || fabsf(sz - g_wstretch[i].sz) > 0.02f * sz))
+    {
+        g_wstretch[i].grows = 1;
+        if (g_water_set.log)
+            rt_log("[recomp] water: a layer x %.0f..%.0f z %.0f..%.0f at %.2f grows as it's drawn (x %.2f, z %.2f; %.2f, %.2f first): the game's\n",
+                lo[0], hi[0], lo[2], hi[2], (lo[1] + hi[1]) * 0.5f, sqrtf(sx), sqrtf(sz), sqrtf(g_wstretch[i].sx), sqrtf(g_wstretch[i].sz));
+    }
+    else if (g_wstretch[i].same < WSTRETCH_SAME)
+        ++g_wstretch[i].same;
+    return g_wstretch[i].grows || g_wstretch[i].same < WSTRETCH_SAME;
+}
+
 static int water_draw(GfxDraw* d, uint32_t prim, uint32_t count, uint32_t nverts, uint32_t up_data, int model, const float lo[3], const float hi[3])
 {
     float tlo[3], thi[3], W[16];
@@ -615,6 +656,8 @@ static int water_draw(GfxDraw* d, uint32_t prim, uint32_t count, uint32_t nverts
         return 0;
     }
     if (g_water_mode != 1)
+        return 0;
+    if (water_stretched(d, nverts, W, lo, hi))
         return 0;
     /* an additive layer (source alpha, destination one) is light laid over the bed, not a surface: Rabao's pond, whose bed is
      * a hand under it and whose collision floors bake to no ground water. Made VanaCore's water it came out as its sunlit sand

@@ -199,6 +199,8 @@ struct GfxBuf
  * or texture they read (its mo_batch) draws them before it changes or goes */
 static void mo_flush(int timed);
 static uint32_t g_mob_id = 1, g_mob_n;
+enum { MOB_MOTION, MOB_MASK, MOB_EMIT, MOB_PART0, MOB_N = MOB_PART0 + 4 }; /* the kinds kept (g_mob): the light from the effects' last */
+static int g_mob_el; /* el_emit's redraw being kept: its kind (MOB_EMIT on), 0 none (gfx_d3d12_mobatch.h) */
 #define MO_TOUCH(x) \
     do \
     { \
@@ -10833,6 +10835,7 @@ static struct
 /* The emit target for the scene `color`, its size and format, cleared. 0: none */
 static int el_clear(GfxTex* color)
 {
+    mo_flush(0); /* (its redraws kept: into it as it was, before it's cleared or goes) */
     if (g_el.emit && (g_el.emit->w != color->w || g_el.emit->h != color->h || g_el.emit->fmt != color->fmt))
         gfx_tex_destroy(g_el.emit), g_el.emit = NULL;
     if (!g_el.emit)
@@ -10880,6 +10883,7 @@ static void el_note(GfxTex* color, GfxTex* depth, int fmt, const GfxScene* s, in
 /* The light from the effects off: its targets let go */
 static void el_off(void)
 {
+    mo_flush(0); /* (its redraws kept: drawn before its targets go) */
     g_el.pend_serial = g_el.post_serial = g_el.emit_serial = g_el.early_serial = 0;
     if (g_el.emit)
         gfx_tex_destroy(g_el.emit), g_el.emit = NULL;
@@ -10938,6 +10942,30 @@ static int el_wanted(float inside)
  * kept whole and added to (D3DBLEND_ONE, D3DBLENDOP_ADD), not the interface - drawn again into the light's own target,
  * against the scene's depth as it was. Till el_run; for DLSS 5 (g_el.hint), till the scene is through DLSS: an effect the
  * game draws after the names over heads is still one it's to see as a light (dlss5_fx_light) */
+static int mo_keep(const GfxDraw* d);
+
+/* el_emit's redraw of d into `into` (its target, or a part of it: `kind`, MOB_EMIT on), kept to be drawn with the others
+ * (gfx_d3d12_mobatch.h: two switches of the target and a draw's encoding an effect, else); drawn now if it writes depth or the
+ * stencil (kept, it would write them later than the game did) or can't be kept */
+static void el_redraw(const GfxDraw* d, GfxTex* into, int kind)
+{
+    GfxTex* rt = g_rt;
+    const int bound = g_targets_bound;
+    g_rt = into;
+    g_mob_el = d->depth.zwrite || d->depth.stencil || d->is_char ? 0 : kind;
+    if (g_mob_el && mo_keep(d))
+        g_rt = rt, g_targets_bound = bound; /* (the scene's targets still bound) */
+    else
+    {
+        GfxTex* seen = into->depth_seen;
+        g_targets_bound = 0;
+        draw_encode(d);
+        into->depth_seen = seen;
+        g_rt = rt, g_targets_bound = 0;
+    }
+    g_mob_el = 0;
+}
+
 static void el_emit(const GfxDraw* d)
 {
     /* an effect's own model before the scene ended, with the light on: the target begun at the first of them (el_begin) */
@@ -10948,25 +10976,14 @@ static void el_emit(const GfxDraw* d)
         d->overlay || d->fg_late || d->screen_fx || !d->pipe.blend || d->pipe.dst != 2 || d->pipe.op != 1)
         return;
     g_el.taken++;
-    GfxTex* rt = g_rt;
-    GfxTex* seen = g_el.emit->depth_seen;
-    g_rt = g_el.emit, g_targets_bound = 0;
-    draw_encode(d);
-    g_el.emit->depth_seen = seen;
-    g_rt = rt, g_targets_bound = 0;
+    el_redraw(d, g_el.emit, MOB_EMIT);
     /* a lantern's flame, a dimmed effect or a character's effect (el_lantern): drawn again alone, so the light takes only its
      * share of it (fx_elx) */
     if (d->el_lantern == 3 || (d->el_lantern && d->el_lantern <= 2 && el_share(d->el_lantern - 1) != 1.0f))
     {
         GfxTex* lant = el_part(d->el_lantern - 1);
         if (lant)
-        {
-            GfxTex* lseen = lant->depth_seen;
-            g_rt = lant, g_targets_bound = 0;
-            draw_encode(d);
-            lant->depth_seen = lseen;
-            g_rt = rt, g_targets_bound = 0;
-        }
+            el_redraw(d, lant, MOB_PART0 + d->el_lantern - 1);
     }
     /* one DLSS 5 isn't to take as a light (dlss5_skip_tex): drawn again alone too, for its glow to leave out (fx_dlssg); the
      * scene's own light from the effects keeps it */
@@ -10974,13 +10991,7 @@ static void el_emit(const GfxDraw* d)
     {
         GfxTex* skip = el_part(3);
         if (skip)
-        {
-            GfxTex* sseen = skip->depth_seen;
-            g_rt = skip, g_targets_bound = 0;
-            draw_encode(d);
-            skip->depth_seen = sseen;
-            g_rt = rt, g_targets_bound = 0;
-        }
+            el_redraw(d, skip, MOB_PART0 + 3);
     }
 }
 
@@ -11326,6 +11337,7 @@ static void el_lights(FxU* u, GfxTex* depth, GfxTex* emit)
 
 static void el_run(GfxTex* onto, const float ovp[4])
 {
+    mo_flush(0); /* the effects' redraws kept (el_redraw), into its targets before they're read */
     GfxTex *color = g_el.color, *depth = g_el.depth, *emit = g_el.emit;
     const DXGI_FORMAT RGBA = DXGI_FORMAT_R16G16B16A16_FLOAT;
     if (!color || !depth || !emit)
@@ -13344,175 +13356,7 @@ static const MoEntry* mo_nearest(uint64_t kind, uint32_t n, const float* pos)
 
 static int fg_wanted(void);
 
-/* --- The moving things' redraws, drawn together ([graphics.effects] dlss_motion_batch) ----------------------------------
- * A redraw into the motion target (mo_encode) or the mask (mask_draw) was encoded just after its draw: the targets bound for it
- * and the scene's again after, its pipeline and the scene's in turn, its uniforms copied again - as dear as a draw of its own,
- * for each of a crowd's 1,300 character parts (6 ms of a 27 ms frame in a town's crowd, 2026-10-25). Each is kept instead
- * (mo_keep), with what its draw bound (g_enc), and they're drawn together (mo_flush): before the targets are read (dlss_run),
- * when the scene is done, at the frame's end, or before what they read changes - the depth they're tested against (another
- * target, a clear), a buffer or texture (its mo_batch: an upload, its end). Tested against the scene's finished depth, a moving
- * thing behind something drawn after it leaves no motion over that */
-typedef struct MoRec
-{
-    ID3D12PipelineState* pso;
-    GfxTex* ds;                    /* the depth it's tested against */
-    GfxTex* tex[8];                /* the textures it samples, for their state */
-    GfxBuf* buf[GFX_NSTREAMS + 1]; /* the buffers it reads where they are (the last: its indices), for their state */
-    D3D12_GPU_VIRTUAL_ADDRESS vb[GFX_NSTREAMS], ub;
-    D3D12_INDEX_BUFFER_VIEW ibv; /* BufferLocation 0: no indices */
-    D3D12_VIEWPORT vp;
-    uint32_t bind[16];
-    uint32_t n, vstart;
-    float sun[20]; /* the Sun buffer's: g_mo_m, then g_mo_f */
-    uint8_t topo;  /* D3D12_PRIMITIVE_TOPOLOGY */
-} MoRec;
-
-static struct
-{
-    MoRec* r;
-    uint32_t n, cap;
-} g_mob[2]; /* the motion target's (0) and the mask's (1) */
-
-/* d's redraw (g_mout, g_maskout and the rest set as for draw_encode) kept for mo_flush: 1 when it's kept (or left out: its
- * pipeline is still building, as draw_encode leaves it), 0 when it's to be drawn now - dlss_motion_batch 0, or its own draw
- * wasn't the one gfx_draw just encoded */
-static int mo_keep(const GfxDraw* d)
-{
-    if (g_fxs.dlss_motion_batch == 0.0f || g_enc.d != d)
-        return 0;
-    GfxTex* ds = depth_attachment();
-    ID3D12PipelineState* p = pipeline(d, ds);
-    if (!p)
-    {
-        gfx_prof_skip(GFX_SKIP_PIPELINE);
-        return 1;
-    }
-    const int k = g_maskout != 0;
-    if (g_mob[k].n == g_mob[k].cap)
-    {
-        const uint32_t cap = g_mob[k].cap ? g_mob[k].cap * 2 : 1024;
-        MoRec* more = (MoRec*)realloc(g_mob[k].r, cap * sizeof(MoRec));
-        if (!more)
-            return 0;
-        g_mob[k].r = more, g_mob[k].cap = cap;
-    }
-    MoRec* r = &g_mob[k].r[g_mob[k].n];
-    r->pso = p, r->ds = ds;
-    memcpy(r->tex, g_enc.tex, sizeof r->tex);
-    memcpy(r->bind, g_enc.bind, sizeof r->bind);
-    memcpy(r->vb, g_enc.vb, sizeof r->vb);
-    r->ub = g_enc.ub, r->ibv = g_enc.ibv;
-    memset(r->buf, 0, sizeof r->buf);
-    /* a buffer of the game's: its copy in the ring when this frame's upload of it had what the draw reads (a character's,
-     * rewritten between draws), else read where it is, and its next upload draws these first */
-    for (int s = 0; s < GFX_NSTREAMS; ++s)
-    {
-        GfxBuf* b = d->buf[s];
-        if (!b || r->vb[s] != b->gpu + d->buf_off[s])
-            continue;
-        const D3D12_GPU_VIRTUAL_ADDRESS up = buf_ring(b, d->buf_off[s], d->cpu_size[s]);
-        if (up)
-            r->vb[s] = up;
-        else
-            r->buf[s] = b, b->mo_batch = g_mob_id;
-    }
-    if (g_mout && g_mo_slot >= 0 && g_mo_slot < GFX_NSTREAMS && g_mo_va)
-        r->vb[g_mo_slot] = g_mo_va; /* the frame before's positions (mo_draw) */
-    r->n = vertex_count(d->prim, d->count), r->vstart = d->vertex_start;
-    if (d->prim != GFX_TRIANGLEFAN && d->ibuf && r->ibv.BufferLocation)
-    {
-        const uint32_t ib = r->n * d->index_size;
-        const D3D12_GPU_VIRTUAL_ADDRESS up = buf_ring(d->ibuf, d->ibuf_off, ib);
-        if (up)
-            r->ibv.BufferLocation = up, r->ibv.SizeInBytes = ib;
-        else
-            r->buf[GFX_NSTREAMS] = d->ibuf, d->ibuf->mo_batch = g_mob_id;
-    }
-    for (int i = 0; i < 8; ++i)
-        if (r->tex[i])
-            r->tex[i]->mo_batch = g_mob_id;
-    if (ds)
-        ds->mo_batch = g_mob_id;
-    r->vp = viewport_for(d->vp);
-    r->topo = (uint8_t)topology(d->prim);
-    memcpy(r->sun, g_mo_m, sizeof g_mo_m), memcpy(r->sun + 16, g_mo_f, sizeof g_mo_f);
-    g_mob[k].n++, g_mob_n++;
-    return 1;
-}
-
-/* The redraws kept (mo_keep), drawn: the motion target's, then the mask's, each bound once. timed: their time counts as the
- * draws' encoding (not from within gfx_draw, which counts its own) */
-static void mo_flush(int timed)
-{
-    if (!g_mob_n)
-        return;
-    const uint64_t t0 = timed && gfx_profiling ? gfx_now_ns() : 0;
-    g_mob_n = 0, g_mob_id++; /* (first: what's marked with the batch drawn below asks for nothing more) */
-    for (int k = 0; k < 2; ++k)
-    {
-        FxTex* t = k ? &g_mo.m : &g_mo.t;
-        if (!g_mob[k].n || !t->res)
-        {
-            g_mob[k].n = 0;
-            continue;
-        }
-        const D3D12_CPU_DESCRIPTOR_HANDLE rtv = heap_cpu(&g_rtv, t->rtv);
-        const char* what = k ? "the game's (again, into the moving things' mask, kept)" : "the game's (again, into the motion target, kept)";
-        GfxTex* bound_ds = NULL;
-        int bound = 0;
-        for (uint32_t i = 0; i < g_mob[k].n; ++i)
-        {
-            const MoRec* r = &g_mob[k].r[i];
-            fx_state(t, D3D12_RESOURCE_STATE_RENDER_TARGET);
-            for (int j = 0; j < 8; ++j)
-                if (r->tex[j])
-                    tex_state(r->tex[j], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            for (int s = 0; s <= GFX_NSTREAMS; ++s)
-                if (r->buf[s])
-                    buf_state(r->buf[s], BUF_READ);
-            if (r->ds)
-                tex_state(r->ds, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-            ID3D12GraphicsCommandList* l = list();
-            if (!bound || r->ds != bound_ds)
-            {
-                D3D12_CPU_DESCRIPTOR_HANDLE dsv;
-                if (r->ds)
-                    dsv = target_view(r->ds, 0, 0);
-                ID3D12GraphicsCommandList_OMSetRenderTargets(l, 1, &rtv, FALSE, r->ds ? &dsv : NULL);
-                const D3D12_RECT sc = { 0, 0, (LONG)t->w, (LONG)t->h };
-                ID3D12GraphicsCommandList_RSSetScissorRects(l, 1, &sc);
-                bound = 1, bound_ds = r->ds;
-            }
-            set_pso(r->pso);
-            set_topology((D3D12_PRIMITIVE_TOPOLOGY)r->topo);
-            if (memcmp(&r->vp, &g_drawn.vp, sizeof r->vp))
-                ID3D12GraphicsCommandList_RSSetViewports(l, 1, &r->vp), g_drawn.vp = r->vp;
-            if (memcmp(r->bind, g_drawn.bind, sizeof r->bind))
-                ID3D12GraphicsCommandList_SetGraphicsRoot32BitConstants(l, ROOT_BIND, 16, r->bind, 0), memcpy(g_drawn.bind, r->bind, sizeof r->bind);
-            ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(l, ROOT_U, r->ub);
-            ID3D12GraphicsCommandList_SetGraphicsRoot32BitConstants(l, ROOT_SUN, 20, r->sun, 0);
-            for (int s = 0; s < GFX_NSTREAMS; ++s)
-                if (r->vb[s] != g_drawn.stream[s])
-                    ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(l, ROOT_STREAM0 + s, r->vb[s]), g_drawn.stream[s] = r->vb[s];
-            DrawNote* dn = dred_draw(l, what, r->n);
-            if (dn)
-                dn->flags = r->ibv.BufferLocation ? DN_INDEXED : 0, dn->start = r->ibv.BufferLocation ? 0 : r->vstart;
-            if (r->ibv.BufferLocation)
-            {
-                set_index_buffer(&r->ibv);
-                ID3D12GraphicsCommandList_DrawIndexedInstanced(l, r->n, 1, 0, 0, 0);
-            }
-            else
-                ID3D12GraphicsCommandList_DrawInstanced(l, r->n, 1, r->vstart, 0);
-            if (++g_cmd_draws >= SPLIT_DRAWS) /* (as a long scene goes: the GPU working while the rest is encoded) */
-                submit(0), bound = 0;
-        }
-        g_mob[k].n = 0;
-    }
-    g_targets_bound = 0; /* the target being drawn to, bound again for the next draw */
-    if (t0)
-        g_prof.draw_ns += gfx_now_ns() - t0;
-}
+#include "gfx_d3d12_mobatch.h" /* mo_keep, mo_flush: the redraws kept and drawn together (the moving things', the light from the effects') */
 
 /* mo_draw's draw into the motion target: d again, with m its transform the frame before, src where its positions then are
  * (GFX_MO_SAME: this frame's; else stream slot's, at va, pbytes of them before a shader's constants) */
@@ -17456,7 +17300,9 @@ int gfx_shutdown(void)
     g_nd_clear = 1, g_nd_valid = 0, g_mo.clear_serial = g_mo.m_clear = 0;
     g_zn_depth = NULL;
     g_mout = g_maskout = 0, g_mo_slot = -1, g_mo_va = 0;
-    g_mob[0].n = g_mob[1].n = 0, g_mob_n = 0, g_mob_id++; /* (the redraws kept: the old device's) */
+    for (int k = 0; k < MOB_N; ++k)
+        g_mob[k].n = 0;
+    g_mob_n = 0, g_mob_id++; /* (the redraws kept: the old device's) */
     SunMap* maps[] = { &g_fx.smap, &g_fx.smapn, &g_fx.smaps, &g_fx.smapns, &g_fx.smapsb, &g_fx.smapnsb,
         &g_fx.smapv, &g_fx.smapm, &g_fx.smapms, &g_fx.smapmsb, &g_fx.lampm };
     for (size_t i = 0; i < sizeof maps / sizeof maps[0]; ++i)

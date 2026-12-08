@@ -142,6 +142,7 @@
     <ClInclude Include="gfx_d3d12_rt.h" />
     <ClInclude Include="gfx_d3d12_rtfx.h" />
     <ClInclude Include="gfx_d3d12_mo_fill.h" />
+    <ClInclude Include="gfx_d3d12_mobatch.h" />
     <ClInclude Include="gfx_d3d12_rt_hlsl.h" />
     <ClInclude Include="gfx_d3d12_rays_hlsl.h" />
     <ClInclude Include="gfx_d3d12_snow_hlsl.h" />

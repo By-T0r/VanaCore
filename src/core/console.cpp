@@ -935,7 +935,7 @@ void draw()
     push_theme();
     const bool shown = begin_window("VanaCore console");
     if (shown) {
-        title_bar(kIconTerminal, "Console", "/console", open);
+        title_bar(kIconTerminal, "Console", nullptr, open);
         rebuild();
         toolbar();
         lines();

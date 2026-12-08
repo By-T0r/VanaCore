@@ -310,6 +310,7 @@ struct Settings {
     bool free_look = false;     // freelook: the camera turns without turning the character as it walks (/freelook)
     bool fly_float = false;     // freecam.float: the free camera glides and turns with some lag
     float fly_lag = 0.35f;      // freecam.lag: seconds
+    bool view_fresh = true;     // view.fresh: each frame drawn with its own camera, not the frame before's (camera_view.h)
 };
 
 // Only touched on the game's thread.
@@ -1257,6 +1258,7 @@ void fly_frame(bool world)
 
 #include "camera_walls.h" // wall_ray, keep_out, drawn_eye, wall_room, find_walls, patch_walls: walls, and the game's checks on its camera with an offset
 #include "camera_stick.h" // stick_turn, find_stick, stick_frame: [camera] stick.ramp, stick.stop
+#include "camera_view.h"  // view_follow, view_first, find_view, view_frame: [camera] view.fresh
 
 // The camera's view as the game built it, before its copy into the camera (`field`, the camera's +4): the camera moved along its
 // own right and up by the offset, eased toward it, then kept out of walls; the free camera's pose instead, if it's on
@@ -1888,6 +1890,7 @@ void read_settings(bool first)
     if (next.walls != g_settings.walls || (first && !next.walls))
         log::write(next.walls ? L"Camera: the camera is kept out of walls, floors and ceilings ([camera] walls=1)"
                               : L"Camera: the camera goes through walls as the game has it ([camera] walls=0)");
+    next.view_fresh = view_fresh_setting(first);
     next.offset[0] = number(L"offset.x", 0.0f, -kOffset, kOffset) / 100.0f;
     next.offset[1] = number(L"offset.y", 0.0f, -kOffset, kOffset) / 100.0f;
     if ((next.offset[0] != g_settings.offset[0] || next.offset[1] != g_settings.offset[1]) &&
@@ -2277,6 +2280,7 @@ void on_frame()
         }
     }
     stick_frame(world);
+    view_frame();
     const bool view_reset = world && g_settings.view_reset;
     if (g_behind_site != 0 && view_reset != g_behind_patched) {
         const std::uintptr_t game = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(L"FFXiMain.dll"));

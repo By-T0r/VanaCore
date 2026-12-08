@@ -1203,6 +1203,40 @@ static ID3DBlob* compile(const char* src, const char* entry, const char* target)
     return code;
 }
 
+/* A pair the compiler made that Direct3D 11 wouldn't take (a translating driver's own limit: DXMT on a Mac, issue 35, where the
+ * 3D scene stayed black and nothing said why): its draws are left out for good, so the first few are logged, from the pool's
+ * threads as compile's are. What the pair is for, as the drawlog says it (rhw, lit, stages), and the shader's size */
+static volatile LONG g_refused;
+static void refused_say(const char* which, HRESULT hr, const LibKey* k, ID3DBlob* code)
+{
+    const LONG n = InterlockedIncrement(&g_refused);
+    if (n > 8)
+        return;
+    fprintf(stderr,
+        "[recomp] gfx: Direct3D 11 refused a %s shader (%08lx, %u bytes; rhw %d lit %d stages %d, %s): what it draws is left out%s\n",
+        which, (unsigned long)hr, (unsigned)ID3D10Blob_GetBufferSize(code), (int)k->vs.rhw, (int)k->vs.lighting, (int)k->fs.nstages,
+        k->vs.prog || k->fs.prog ? "the game's shader" : "fixed function", n == 8 ? " (the next ones aren't logged)" : "");
+}
+
+/* ... and the draws left out for a pair that couldn't be made (compiled or taken), counted from the first present that has
+ * any and said 10 seconds on, then a minute apart, 10 times a session: how much of the frames it costs */
+static uint32_t g_refused_draws;
+static void refused_draws_say(void)
+{
+    static ULONGLONG since;
+    static int said;
+    if (!g_refused_draws || said >= 10)
+        return;
+    const ULONGLONG now = GetTickCount64();
+    if (!since)
+        since = now;
+    if (now - since < (said ? 60000u : 10000u))
+        return;
+    fprintf(stderr, "[recomp] gfx: %u draws left out in %llu s: their shaders couldn't be made (the lines before say which)\n",
+        g_refused_draws, (now - since) / 1000);
+    g_refused_draws = 0, since = 0, said++;
+}
+
 static Shaders* build_shaders(const LibKey* k, const uint32_t* vs, const uint32_t* ps)
 {
     char* src = gfx_hlsl_generate(&k->vs, &k->fs, vs, ps);
@@ -1218,10 +1252,14 @@ static Shaders* build_shaders(const LibKey* k, const uint32_t* vs, const uint32_
     if (v && f)
     {
         s = (Shaders*)calloc(1, sizeof *s);
-        if (FAILED(ID3D11Device_CreateVertexShader(g_dev, ID3D10Blob_GetBufferPointer(v), ID3D10Blob_GetBufferSize(v), NULL, &s->vs)) ||
-            FAILED(ID3D11Device_CreatePixelShader(g_dev, ID3D10Blob_GetBufferPointer(f), ID3D10Blob_GetBufferSize(f), NULL, &s->ps)))
+        const HRESULT hv = ID3D11Device_CreateVertexShader(g_dev, ID3D10Blob_GetBufferPointer(v), ID3D10Blob_GetBufferSize(v), NULL, &s->vs);
+        const HRESULT hp = SUCCEEDED(hv) ? ID3D11Device_CreatePixelShader(g_dev, ID3D10Blob_GetBufferPointer(f), ID3D10Blob_GetBufferSize(f),
+                                               NULL, &s->ps)
+                                         : S_OK;
+        if (FAILED(hv) || FAILED(hp))
         {
             InterlockedIncrement(&g_failures);
+            refused_say(FAILED(hv) ? "vertex" : "pixel", FAILED(hv) ? hv : hp, k, FAILED(hv) ? v : f);
             if (s->vs)
                 ID3D11VertexShader_Release(s->vs);
             free(s);
@@ -1925,6 +1963,7 @@ static void draw_main(const GfxDraw* d)
     if (!sh)
     {
         gfx_prof_skip(GFX_SKIP_PIPELINE); /* still compiling (or failed) */
+        g_refused_draws += !g_pair_waiting;
         return;
     }
     /* the fixed state */
@@ -2455,6 +2494,7 @@ void gfx_present(GfxTex* bb)
     fx_reload();
     casters_clear();
     gfx_watch_skips();
+    refused_draws_say();
     if (presented)
     {
         HRESULT hr = IDXGISwapChain1_Present(g_swap, g_vsync ? 1 : 0, !g_vsync && g_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);

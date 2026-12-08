@@ -56,10 +56,10 @@ extern "C" {
 
 /* gameui_press's events: what the player's keys give a window */
 #define VANACORE_EVENT_NONE 0 /* none: only the cursor put on the row */
-#define VANACORE_EVENT_UP 1
-#define VANACORE_EVENT_DOWN 2
-#define VANACORE_EVENT_RIGHT 3
-#define VANACORE_EVENT_LEFT 4
+#define VANACORE_EVENT_UP 2 /* (the game's numbers: before 0.9.45 this header had up 1, down 2, right 3, left 4, the wrong way round) */
+#define VANACORE_EVENT_DOWN 1
+#define VANACORE_EVENT_LEFT 3
+#define VANACORE_EVENT_RIGHT 4
 #define VANACORE_EVENT_SELECT 5
 #define VANACORE_EVENT_CANCEL 6
 #define VANACORE_EVENT_MENU 0x1C /* the menu key */

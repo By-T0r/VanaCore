@@ -382,7 +382,9 @@ if vana.gameui ~= nil then
     local native_on, native_off = gameui.native_on, gameui.native_off
     gameui.native_on, gameui.native_off = nil, nil
     local triggers = {} -- id -> fn
-    local EVENTS = { up = 1, down = 2, right = 3, left = 4, select = 5, cancel = 6, menu = 0x1C }
+    -- the game's numbers: its keys give 2 for up, 1 for down, 3 for left and 4 for right (FFXiMain's 0x101A9F80), and a
+    -- window's row goes to its link at +0x17, +0x18, +0x19 or +0x1A for 2, 1, 3, 4 (0x1011AE20)
+    local EVENTS = { up = 2, down = 1, left = 3, right = 4, select = 5, cancel = 6, menu = 0x1C }
     local EVENT_NAMES = {}
     for name, code in pairs(EVENTS) do
         EVENT_NAMES[code] = name

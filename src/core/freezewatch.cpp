@@ -279,9 +279,10 @@ void say_stall(std::uint32_t now, std::uint32_t quiet)
 {
     DWORD front = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &front);
-    log::write_from_crash(L"Freeze watch: no frame for %.1f s, %.1f s after the last zone-in packet; the window %ls messages, "
-                          L"%ls",
-                          quiet / 1000.0, (now - g_zone_in.load()) / 1000.0,
+    wchar_t zoned[96] = L"before any zone-in (the title, the lobby or character creation)";
+    if (const std::uint32_t at = g_zone_in.load())
+        swprintf_s(zoned, L"%.1f s after the last zone-in packet", (now - at) / 1000.0);
+    log::write_from_crash(L"Freeze watch: no frame for %.1f s, %ls; the window %ls messages, %ls", quiet / 1000.0, zoned,
                           IsHungAppWindow(window::handle()) ? L"isn't taking" : L"takes",
                           front == GetCurrentProcessId() ? L"in front" : L"not in front");
 }
@@ -352,16 +353,18 @@ void install(const wchar_t* install_dir, int dumps)
         CloseHandle(thread);
 }
 
+// Watching from the game's first frame, not its first zone-in: a game that froze in character creation (issue 35, a Mac,
+// switching race) left nothing in the log
 void frame()
 {
     g_thread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     g_frame.store(now_ms(), std::memory_order_relaxed);
+    g_armed.store(true, std::memory_order_relaxed);
 }
 
 void zone_in()
 {
     g_zone_in = now_ms();
-    g_armed = true;
 }
 
 void stop()

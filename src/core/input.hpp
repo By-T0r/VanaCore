@@ -19,7 +19,8 @@ void install(const wchar_t* ini);
 
 // true when a mouse button goes down on the game window's frame (its title bar, edges), false when
 // Windows is done moving or sizing it: meanwhile the game's DirectInput mouse reads nothing, and
-// what it buffered is dropped, so dragging the window doesn't turn the camera.
+// what it buffered is dropped, so dragging the window doesn't turn the camera. (pollogin.cpp holds it down too while it logs
+// in to PlayOnline: PlayOnline's DirectInput mouse reads nothing meanwhile.)
 void frame_press(bool down);
 
 // true when a modal window over the game (an addon's file dialog, a message box) disables the game's window, false when

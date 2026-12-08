@@ -49,21 +49,23 @@ Stamp stamp(const std::wstring& path)
     return result;
 }
 
-// vanacore.<pid>.ini of a process that is gone (it crashed, or was ended from outside)
+// vanacore.<pid>.ini of a process that is gone (it crashed, or was ended from outside), and its vanacore.<pid>.login
+// (pollogin.cpp's)
 void remove_stale(const std::wstring& folder)
 {
     WIN32_FIND_DATAW found{};
-    const HANDLE find = FindFirstFileW((folder + L"\\vanacore.*.ini").c_str(), &found);
+    const HANDLE find = FindFirstFileW((folder + L"\\vanacore.*").c_str(), &found);
     if (find == INVALID_HANDLE_VALUE)
         return;
     do {
-        // vanacore.<digits>.ini
+        // vanacore.<digits>.ini, .login
         constexpr wchar_t kPrefix[] = L"vanacore.";
         if (_wcsnicmp(found.cFileName, kPrefix, 9) != 0 || found.cFileName[9] < L'0' || found.cFileName[9] > L'9')
             continue;
         wchar_t* end = nullptr;
         const unsigned long pid = wcstoul(found.cFileName + 9, &end, 10);
-        if (end == nullptr || _wcsicmp(end, L".ini") != 0 || pid == 0 || pid == GetCurrentProcessId() || process_running(pid))
+        if (end == nullptr || (_wcsicmp(end, L".ini") != 0 && _wcsicmp(end, L".login") != 0) || pid == 0 ||
+            pid == GetCurrentProcessId() || process_running(pid))
             continue;
         DeleteFileW((folder + L"\\" + found.cFileName).c_str());
     } while (FindNextFileW(find, &found));

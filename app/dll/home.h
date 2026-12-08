@@ -363,7 +363,8 @@ private:
 
     // home_autostart.cpp: AUTO START, beside START on Retail: every profile with Auto Start on started, one after another, the
     // App shut after the last. A run: the profiles (their names and files as it began), the next to start, the VanaCore.exe last
-    // started till it's done (and how many pol.exe there were before it), when that began or ended, what didn't start
+    // started till it's done (and the pol.exe there were before it), its PlayOnline once it's up (0 till then) and when, when
+    // the last one began or was done with, what didn't start
     struct AutoRun {
         struct Item {
             std::wstring user, file;
@@ -371,15 +372,18 @@ private:
         std::vector<Item> queue;
         std::size_t next = 0;
         HANDLE process = nullptr;
-        unsigned pols = 0;
-        ULONGLONG since = 0;
-        std::wstring failed; // a line each
+        std::vector<unsigned long> before;
+        unsigned long pol = 0;
+        ULONGLONG up = 0, since = 0;
+        bool waiting = false; // one started and not done with yet
+        std::wstring failed;  // a line each
         bool running = false;
     };
     std::vector<int> auto_list() const; // Retail's profiles with Auto Start on
     bool can_auto_start() const;
     bool start_auto(); // (false: the App's shut)
     bool auto_step();
+    bool auto_waiting(ULONGLONG now);
     bool draw_auto(float x, float w, float mid);
     static constexpr UINT_PTR kAutoTimer = 3; // (home.cpp's kTipTimer is 1, kMarqueeTimer 2)
     static constexpr UINT kAutoTick = 250;    // ms between looks at the VanaCore.exe last started

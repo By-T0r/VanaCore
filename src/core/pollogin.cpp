@@ -8,7 +8,9 @@
 #include <string>
 
 #include "imports.hpp"
+#include "input.hpp"
 #include "log.hpp"
+#include "settings.hpp"
 
 #pragma comment(lib, "advapi32.lib")
 
@@ -146,13 +148,64 @@ BOOL WINAPI pol_cursor(LPPOINT point)
     return held_cursor(g_pol_cursor, point);
 }
 
+// The rest of PlayOnline's mouse kept from it too while it logs in, from the member list on: a hand moved over a member or a
+// button picked that one, and the keys after went to the wrong place. Its DirectInput mouse reads nothing (input.cpp, as
+// while the game window's frame is pressed), and its window's mouse messages are dropped (its window procedure, wrapped
+// once and passing everything on after).
+WNDPROC g_window_proc = nullptr;
+bool g_wide = false;
+std::atomic<bool> g_mouse_off{false};
+
+LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    if (g_mouse_off.load(std::memory_order_relaxed) && ((message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) ||
+                                                         message == WM_MOUSEHOVER || message == WM_MOUSELEAVE))
+        return 0;
+    return g_wide ? CallWindowProcW(g_window_proc, window, message, wparam, lparam)
+                  : CallWindowProcA(g_window_proc, window, message, wparam, lparam);
+}
+
+HWND pol_window();
+
+void mouse_off(bool off)
+{
+    if (off == g_mouse_off.load(std::memory_order_relaxed))
+        return;
+    if (const HWND window = pol_window(); off && window != nullptr && g_window_proc == nullptr) {
+        g_wide = IsWindowUnicode(window) != FALSE;
+        g_window_proc = reinterpret_cast<WNDPROC>(g_wide ? SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&window_proc))
+                                                         : SetWindowLongPtrA(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&window_proc)));
+    }
+    g_mouse_off.store(off, std::memory_order_relaxed);
+    input::frame_press(off);
+}
+
+// VanaCore App's AUTO START starts the next PlayOnline once this one's login is over: settings::folder()'s
+// vanacore.<pid>.login says "working" from the start and "done" once it's over, however it ended (settings.cpp's sweep
+// takes it out once this process has gone)
+void mark(const char* state)
+{
+    if (settings::folder().empty())
+        return;
+    const std::wstring path = settings::folder() + L"\\vanacore." + std::to_wstring(GetCurrentProcessId()) + L".login";
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return;
+    DWORD written = 0;
+    WriteFile(file, state, static_cast<DWORD>(std::strlen(state)), &written, nullptr);
+    CloseHandle(file);
+}
+
 void finish(const wchar_t* why)
 {
     log::write(L"PlayOnline login (slot %d): %ls", g_slot, why);
     g_stage = Stage::Done;
     g_hold.store(false, std::memory_order_relaxed);
+    mouse_off(false);
     SecureZeroMemory(g_typing.data(), g_typing.size() * sizeof(wchar_t));
     g_typing.clear();
+    mark("done");
 }
 
 // The adapter's item count, as PlayOnline asks it each time it draws the list: whose list is on screen, and when
@@ -291,6 +344,10 @@ void move(ULONGLONG now)
     }
     if (g_keys >= kMostKeys) {
         finish(L"the cursor didn't reach the member; PlayOnline asks as usual");
+        return;
+    }
+    if (g_keys == 0 && row == g_slot - 1) { // (a cursor key first: one in mouse mode only brings the keyboard's cursor back)
+        press(row + 1 < count ? VK_DOWN : VK_UP);
         return;
     }
     if (row == g_slot - 1) {
@@ -543,6 +600,7 @@ void install(const wchar_t* ini)
         return;
     g_slot = slot;
     g_stage = Stage::Patch;
+    mark("working");
     log::write(L"PlayOnline login: member slot %d is picked for you ([client] retail.slot)", slot);
 }
 
@@ -563,6 +621,7 @@ void on_frame()
         if (member_list(count, row)) {
             g_stage = Stage::Move;
             g_since = now; // (kSettleMs from here)
+            mouse_off(true);
         }
         else if (now - g_since > kGiveUpMs)
             finish(L"PlayOnline's member list didn't come up; nothing done");

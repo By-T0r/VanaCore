@@ -24,9 +24,15 @@ void on_frame();
 // the game then doesn't see; its press (not a repeat) hides the interface or shows it again.
 bool on_key(UINT message, WPARAM wparam, LPARAM lparam);
 
-// True while the game's interface is hidden (by hide.key or by the game itself): VanaCore draws nothing of its own
-// meanwhile. Game thread.
+// True while the game's interface is hidden (by hide.key, by the game itself or by an addon): VanaCore draws nothing of
+// its own meanwhile. Game thread.
 bool hidden();
+
+// True while the game's interface is hidden by the player: hide.key, set_hidden or the game's own key, each through the
+// game's SetHideMode. Not while an addon hid it by writing the game's hide mode itself (Balloon's cinematic mode hides
+// the interface in cutscenes and NPC talks, its balloon an ImGui window): addons' ImGui windows go with the interface only
+// then, as Ashita draws them whatever the game's interface does. Game thread.
+bool hidden_by_player();
 
 // The interface hidden or shown as the key does (hiding works in the world only, as with the key; showing anywhere): true if
 // it's hidden afterwards. False too if the game's hide mode wasn't found. Game thread.

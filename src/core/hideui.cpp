@@ -37,6 +37,22 @@ constexpr std::ptrdiff_t kWishDelete = 0x70;
 constexpr std::int32_t kNoWindowId = 0xE;
 constexpr std::int32_t kWorldPhases[] = {0x60, 0xD0}; // where the game's own key works
 
+// OnPhaseCtrl's three calls to SetHideMode, each found by the code before it (the call is the pattern's last E8): its own
+// key (GetHideMode + 1: hidden, or 2, which SetHideMode takes as 0), Escape while hidden (the same, so 0), and 0 in a
+// cutscene or another phase. An addon that writes the mode itself (Balloon's cinematic mode, ashita.memory.write_uint8 at
+// +0xB4) goes through none of them: the interface is hidden, but not by the player (by_player).
+constexpr char kKeyCall[] = "6A FF 6A 01 6A 56 6A 3F E8 ?? ?? ?? ?? 83 C4 10 3C 01 75 ?? 8B CE E8 ?? ?? ?? ?? FE C0 8B CE 50 E8";
+constexpr char kEscapeCall[] = "6A FF 6A 01 6A 0F 6A 3F E8 ?? ?? ?? ?? 83 C4 10 3C 01 75 ?? 8B CE E8 ?? ?? ?? ?? 84 C0 74 ?? "
+                               "8B CE E8 ?? ?? ?? ?? FE C0 8B CE 50 E8";
+constexpr char kResetCall[] = "6A 0F E8 ?? ?? ?? ?? 83 C4 04 8A 44 24 0B 84 C0 74 ?? 6A 00 8B CE E8";
+struct ModeCall {
+    const char* pattern;
+    std::ptrdiff_t at; // the call's E8
+    const wchar_t* what;
+};
+constexpr ModeCall kModeCalls[] = {
+    {kKeyCall, 0x20, L"its own key"}, {kEscapeCall, 0x2B, L"Escape"}, {kResetCall, 0x16, L"a cutscene's"}};
+
 // The mouse's frame (FUN_10124EA0, on the game's mouse object at [0x104DFBDC]) starts by asking the manager for its hide
 // mode, and while it's 1 it hides the cursor, puts the mouse back to idle (+0x4D = 0) and returns: a drag never becomes
 // the camera's turn (+0x4D = 5) or the walk (4), so the mouse can't turn the camera. With [ui] hide.camera VanaCore makes
@@ -82,6 +98,8 @@ bool g_camera_applied = false;
 bool g_searched = false;
 std::uintptr_t g_manager = 0;
 SetHideModeFn g_set_hide_mode = nullptr;
+std::uint8_t g_asked = 0;         // the hide mode as the last SetHideMode (the game's or VanaCore's) left it
+bool g_calls_hooked = false;      // OnPhaseCtrl's SetHideMode calls are set_hide_mode (tried once)
 std::uintptr_t g_mouse_frame = 0; // 0: not found, hide.camera does nothing
 std::uintptr_t g_mouse = 0;       // where the mouse object's pointer is; 0: not found, mouse.hidecursor does nothing
 
@@ -204,6 +222,12 @@ bool in_world()
     return false;
 }
 
+// The hide mode as SetHideMode left it (one of its locks keeps the mode asked for out)
+void note_asked()
+{
+    g_asked = *reinterpret_cast<const std::uint8_t*>(g_manager + kHideMode);
+}
+
 // Hidden: shown again (anywhere, so it can't stay hidden where the game's key doesn't work). Shown: hidden, in the world.
 void toggle()
 {
@@ -211,6 +235,45 @@ void toggle()
         g_set_hide_mode(reinterpret_cast<void*>(g_manager), 0);
     else if (in_world())
         g_set_hide_mode(reinterpret_cast<void*>(g_manager), 1);
+    note_asked();
+}
+
+// In place of OnPhaseCtrl's calls to SetHideMode (__thiscall, ret 4): the same, noted
+void __fastcall set_hide_mode(void* manager, void*, char mode)
+{
+    g_set_hide_mode(manager, mode);
+    note_asked();
+}
+
+// Each of OnPhaseCtrl's SetHideMode calls whose code is found, and that calls SetHideMode, made set_hide_mode. Game
+// thread, between frames: the game isn't in that code meanwhile.
+void hook_calls()
+{
+    g_calls_hooked = true;
+    const HMODULE module = GetModuleHandleW(L"FFXiMain.dll");
+    const auto set = reinterpret_cast<std::uintptr_t>(g_set_hide_mode);
+    int hooked = 0;
+    for (const ModeCall& call : kModeCalls) {
+        const std::uintptr_t site = module != nullptr ? scan::find(module, call.pattern) : 0;
+        const std::uintptr_t at = site != 0 ? site + call.at : 0;
+        std::int32_t rel = 0;
+        if (at != 0)
+            std::memcpy(&rel, reinterpret_cast<const void*>(at + 1), 4);
+        if (at == 0 || at + 5 + rel != set) {
+            log::write(L"Hide UI: the game's SetHideMode call for %ls wasn't found: the interface hidden that way leaves "
+                       L"addons' ImGui windows up",
+                       call.what);
+            continue;
+        }
+        const std::int32_t to = static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(&set_hide_mode) - (at + 5));
+        std::uint8_t bytes[4] = {};
+        std::memcpy(bytes, &to, 4);
+        write(at + 1, bytes);
+        ++hooked;
+    }
+    log::write(L"Hide UI: %d of the game's 3 SetHideMode calls noted: ImGui windows go with the interface when the player "
+               L"hides it, not when an addon writes the hide mode itself",
+               hooked);
 }
 
 } // namespace
@@ -251,6 +314,12 @@ void on_frame()
     if (g_camera != g_camera_applied)
         apply_camera();
     update_cursor();
+    if (!found())
+        return;
+    if (!g_calls_hooked)
+        hook_calls();
+    if (!hidden())
+        g_asked = 0; // shown, however it came back
 }
 
 bool on_key(UINT message, WPARAM wparam, LPARAM lparam)
@@ -268,6 +337,11 @@ bool on_key(UINT message, WPARAM wparam, LPARAM lparam)
 bool hidden()
 {
     return found() && *reinterpret_cast<const std::uint8_t*>(g_manager + kHideMode) == 1;
+}
+
+bool hidden_by_player()
+{
+    return hidden() && g_asked == 1;
 }
 
 bool set_hidden(bool hide)

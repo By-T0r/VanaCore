@@ -55,10 +55,12 @@ ImGuiContext* g_context = nullptr;
 bool g_visible = true;
 bool g_in_frame = false;
 
-// Drawn and taking the mouse and keyboard: visible (IGuiManager's), and the game's interface not hidden ([ui] hide.key)
+// Drawn and taking the mouse and keyboard: visible (IGuiManager's), and the game's interface not hidden by the player
+// ([ui] hide.key, the game's own key). Hidden by an addon (Balloon's cinematic mode) its ImGui windows stay up, as Ashita
+// has them: Balloon's balloon is one, and went at once in every cutscene and most NPC talks (reported 2026-12-08)
 bool shown()
 {
-    return g_visible && !hideui::hidden();
+    return g_visible && !hideui::hidden_by_player();
 }
 
 void* g_device = nullptr;

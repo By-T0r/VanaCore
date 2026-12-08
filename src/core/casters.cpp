@@ -49,13 +49,24 @@ constexpr std::size_t kViewTestPrologue = 5; // sub esp,60h; push ebx; push esi
 // they pop 12), then the slot's draw states put back. The pass goes in where those start (kSlotEndPatch: cmp dword
 // [ebp+3949Ch],1), ebp the renderer, [esp+18h] the slot walked (its +0x38), [esp+1Ch] its lights:
 //   mov eax,[ebp+3949Ch]; xor edi,edi; cmp eax,2; mov eax,[ebp+38D40h]; lea esi,[ebp+37540h]; jne; ... call RenderChunk2; ...
-//   call RenderChunk1; ...; cmp dword [ebp+3949Ch],1
+//   call RenderChunk1; ...; cmp dword [ebp+3949Ch],1; jne; ... SetPixelShader(0); then, while the last part drawn was blended
+//   (kBlendCache), the opaque states put back: cmp [ebp+39114h],ebx; je; mov edx,[the device's holder]; ... SetRenderState
+//   (ALPHABLENDENABLE, 0), (ZWRITEENABLE, 1), (ZBIAS, [the opaque ZBIAS]) - and the slot's UAS lists drawn after (FUN_101798A0)
 constexpr char kSlotEnd[] = "8B 85 9C 94 03 00 33 FF 83 F8 02 8B 85 40 8D 03 00 8D B5 40 75 03 00 75 26 3B C3 7E 46 8B 56 08 8B 06 "
                             "8B 4E 04 52 50 51 8B CD E8 ?? ?? ?? ?? 8B 85 40 8D 03 00 47 83 C6 0C 3B F8 7C E0 EB 24 3B C3 7E 20 "
                             "8B 56 08 8B 06 8B 4E 04 52 50 51 8B CD E8 ?? ?? ?? ?? 8B 85 40 8D 03 00 47 83 C6 0C 3B F8 7C E0 83 BD "
-                            "9C 94 03 00 01";
+                            "9C 94 03 00 01 75 13 8B 15 ?? ?? ?? ?? 53 8B 42 0C 50 8B 08 FF 91 60 01 00 00 39 9D 14 91 03 00 74 46 "
+                            "8B 15 ?? ?? ?? ?? 53 6A 1B 8B 42 0C 50 8B 08 FF 91 C8 00 00 00 8B 15 ?? ?? ?? ?? 6A 01 6A 0E 8B 42 0C "
+                            "50 8B 08 FF 91 C8 00 00 00 8B 15 ?? ?? ?? ?? 8B 42 0C 8B 15 ?? ?? ?? ?? 52 6A 2F 8B 08 50 FF 91 C8 00 "
+                            "00 00";
 constexpr std::uintptr_t kChunk2Call = 0x2A, kChunk1Call = 0x50, kSlotEndPatch = 0x63;
 constexpr std::size_t kSlotEndSize = 7; // cmp dword [ebp+3949Ch],1
+// ... where the put-back's mov edx,[...] keep the addresses of the global holding the game's graphics device (its +0xC: the
+// IDirect3DDevice8) and of the one holding the ZBIAS an opaque part takes; and the renderer's note of whether the last part it
+// drew was blended (the walk's renderers set ALPHABLENDENABLE, ZWRITEENABLE and ZBIAS only when a part's blend differs from it)
+constexpr std::uintptr_t kDeviceHolder = 0x89, kZbiasHolder = 0xBD, kBlendCache = 0x39114;
+constexpr std::uintptr_t kDeviceInHolder = 0x0C;
+constexpr unsigned kRsZWrite = 14, kRsAlphaBlend = 27, kRsZBias = 47; // D3DRS_*
 
 // The zone's other draw (FUN_101798A0, after the walk): the slot's UAS lists (slot+0x3C, slot+0x40 of them, 0x1AC bytes each:
 // up to 255 piece pointers at +0x198, the count at +0x1A9), each piece drawn through DrawUASSubchunk (0x10182860, a thiscall:
@@ -99,6 +110,7 @@ using ViewTest = int(__stdcall*)(const float* view, const float* corners);
 // the game's thiscalls, called as fastcalls (this in ecx; edx unused; the callee pops the rest)
 using RenderChunk = void(__fastcall*)(std::uintptr_t renderer, void* edx, std::uintptr_t lights, std::uintptr_t chunk, int moving);
 using RenderUas = void(__fastcall*)(std::uintptr_t renderer, void* edx, std::uintptr_t lights, std::uintptr_t chunk);
+using SetRenderState = long(__stdcall*)(void* device, unsigned state, unsigned value); // IDirect3DDevice8's (its 50th)
 
 // One zone slot's pieces as last seen, and where the pass is in its round of them
 struct Slot {
@@ -106,7 +118,7 @@ struct Slot {
     int count = 0;
     int cursor = 0;           // the next piece the pass looks at
     int found = 0, round = 0; // pieces it drew this round, and the last whole round
-    bool logged = false;
+    bool logged = false, movers_logged = false;
     std::vector<std::uint8_t> state;  // the flicker watch's (drawable_note): each piece drawable when last looked at, 1; not, 2
     std::vector<std::uint32_t> since; // ... the frame it last changed
     std::vector<int> movers;          // the slot's doors and lifts (mover), listed the first walk (seek_movers)
@@ -122,6 +134,7 @@ bool g_searched = false;
 ViewTest g_view_test = nullptr;   // the game's, through the detour's trampoline
 RenderChunk g_render[2] = {};     // RenderChunk1, RenderChunk2
 RenderUas g_render_uas = nullptr; // DrawUASSubchunk, for pieces of kind 0 and 1
+std::uintptr_t g_device_holder = 0, g_zbias_holder = 0; // the put-back's operands (kDeviceHolder, kZbiasHolder)
 std::uint8_t* g_stub = nullptr;
 bool g_seeking = false;           // the pass is drawing: every piece passes the view test
 float g_focus[3] = {};
@@ -264,9 +277,32 @@ void seek_piece(RenderChunk render, std::uintptr_t renderer, std::uintptr_t ligh
     g_faulted = !draw_piece(render, renderer, lights, chunk);
 }
 
-// the pass's draws begun: every piece in view (view_test), the camera's eye kept in `camera`; the renderer the game uses returned
+// The slot's opaque draw states put back as the game puts them back after the walk (kSlotEnd), while the last part it drew was
+// blended: the pass draws where the slot's last pieces, often blended (glass, a glow), left them, and DrawUASSubchunk sets a part's
+// blend but never its depth write - a door's parts came out not writing depth, which isn't a caster (d3d8_casters.h seek_world),
+// so every door cast nothing whenever the camera had such a piece in view: Southern San d'Oria, 2026-12-08, the sun through a shut
+// door once it had opened (the flicker watch: every door's draws turned down for 9,000 frames, then taken for 1,000)
+void opaque_states(std::uintptr_t renderer)
+{
+    if (read<int>(renderer + kBlendCache) == 0 || g_device_holder == 0 || g_zbias_holder == 0)
+        return;
+    const auto holder = read<std::uintptr_t>(read<std::uintptr_t>(g_device_holder));
+    void* device = holder != 0 ? reinterpret_cast<void*>(read<std::uintptr_t>(holder + kDeviceInHolder)) : nullptr;
+    if (device == nullptr)
+        return;
+    const auto set = reinterpret_cast<SetRenderState>((*reinterpret_cast<void***>(device))[50]);
+    set(device, kRsAlphaBlend, 0);
+    set(device, kRsZWrite, 1);
+    set(device, kRsZBias, read<unsigned>(read<std::uintptr_t>(g_zbias_holder)));
+    *reinterpret_cast<int*>(renderer + kBlendCache) = 0; // (as the game's put-back leaves it: it puts them back again, if the
+                                                          // pass's own last part was blended)
+}
+
+// the pass's draws begun: the opaque states, every piece in view (view_test), the camera's eye kept in `camera`; the renderer the
+// game uses returned
 RenderChunk seek_begin(std::uintptr_t renderer, float* camera)
 {
+    opaque_states(renderer);
     std::memcpy(camera, reinterpret_cast<const float*>(renderer + kCameraEye), 3 * sizeof(float));
     g_seeking = true;
     const RenderChunk render = g_render[read<int>(renderer + kRenderMode) == 2 ? 1 : 0]; // (named: cppcheck took the index for what's returned)
@@ -350,9 +386,10 @@ int seek_movers(Slot& sl, std::uintptr_t renderer, std::uintptr_t lights, const 
 // the pass's first whole round of slot s (or, with the zone's own meshes held, its doors and lifts listed), said once
 void seek_said(Slot& sl, int s, float reach, int drawn, bool movers_only)
 {
-    if (sl.logged || (movers_only ? !sl.movers_listed : sl.round <= 0))
+    bool& said = movers_only ? sl.movers_logged : sl.logged; // (the zone's first round is the whole pass's, its meshes not yet in)
+    if (said || (movers_only ? !sl.movers_listed : sl.round <= 0))
         return;
-    sl.logged = true;
+    said = true;
     if (movers_only)
         log::write(L"Graphics: the sun's shadows take the zone's doors and lifts as they move, its own meshes the rest: %zu of "
                    L"slot %d's %d pieces, %d within %.0f of you ([graphics.effects] sun_zone_mesh)",
@@ -442,6 +479,7 @@ void install()
     }
     g_render[0] = reinterpret_cast<RenderChunk>(call_target(end + kChunk1Call));
     g_render[1] = reinterpret_cast<RenderChunk>(call_target(end + kChunk2Call));
+    g_device_holder = end + kDeviceHolder, g_zbias_holder = end + kZbiasHolder;
     const std::uintptr_t uas = scan::find(game, kUasLoop);
     g_render_uas = uas != 0 ? reinterpret_cast<RenderUas>(call_target(uas + kUasCall)) : nullptr;
     if (uas == 0)

@@ -2580,7 +2580,7 @@ TIPS.rows = {
     -- Options: Camera
     ['camera.zoom'] = 'Zoom moves the camera in and out, instead of narrowing the view.',
     ['camera.fov'] = 'How wide the view is. Higher shows more.',
-    ['camera.distance.max'] = 'The farthest the camera can pull back. Each game starts half way out (at least 5).',
+    ['camera.distance.max'] = 'The farthest the camera can pull back. Each game starts 8 out.',
     ['camera.zoom.speed'] = 'How fast the mouse wheel and zoom keys zoom.',
     ['camera.mouse.edgeturn'] = 'The mouse at the edge of the window turns the camera, as in the game.',
     ['camera.behind'] = 'The camera swings round behind your character as you move.',

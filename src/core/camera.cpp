@@ -246,7 +246,7 @@ constexpr std::ptrdiff_t kFreeX = 0x24, kFreeZ = 0x2C; // the camera's view: _31
 constexpr std::uint8_t kCameraGetter[] = {0xA1, 0, 0, 0, 0, 0x8B, 0x40, 0x50, 0xC3}; // mov eax,[scene]; mov eax,[eax+50h]; ret
 
 constexpr float kGameDistance = 6.0f;
-constexpr float kStartMin = 5.0f; // the zoom's start (half of distance.max) is never nearer than this
+constexpr float kStart = 8.0f;    // where the zoom starts each game (within distance.min and distance.max)
 constexpr float kGameFov = 57.5f; // degrees, up and down: the game's default focal length, 350
 // How far the settings go (the /vana window's sliders stop short; a value typed in goes on to these): fov in degrees (170 is
 // a focal length of 17, the game's zoom 242 to 900), distance.max in units, turn and turn.vertical, battle.distance (times)
@@ -285,7 +285,7 @@ struct Game {
 
 struct Settings {
     bool distance = false;  // zoom=distance
-    float start = 15.0f;    // where the zoom starts: half of distance.max, at least kStartMin
+    float start = kStart;   // where the zoom starts: kStart, within distance.min and distance.max
     float nearest = 1.5f;   // distance.min
     float farthest = 30.0f; // distance.max
     float fov = kGameFov;   // fov: degrees, up and down, with zoom=distance; 0 where the game's zoom put it
@@ -1845,8 +1845,8 @@ void read_settings(bool first)
     next.farthest = number(L"distance.max", 30.0f, 0.5f, kFarthest);
     if (next.farthest < next.nearest)
         next.farthest = next.nearest;
-    // the zoom starts half way out, never nearer than kStartMin (nor past the ends)
-    next.start = std::min(next.farthest, std::max({next.nearest, kStartMin, next.farthest * 0.5f}));
+    // the zoom starts 8 out (nor past the ends)
+    next.start = std::clamp(kStart, next.nearest, next.farthest);
     next.turn = number(L"turn", 1.0f, kTurn[0], kTurn[1]);
     next.turn_vertical = number(L"turn.vertical", 1.0f, kTurn[0], kTurn[1]);
     next.stick_ramp = number(L"stick.ramp", 0.0f, kStickRamp[0], kStickRamp[1]);
@@ -1906,7 +1906,7 @@ void read_settings(bool first)
     // fov: the game's default (57.5) unless set; game leaves it where the game's zoom put it
     const std::wstring fov = read(L"fov", L"");
     next.fov = _wcsicmp(fov.c_str(), L"game") == 0 ? 0.0f : number(L"fov", kGameFov, kFov[0], kFov[1]);
-    // every game's zoom starts at half of distance.max (the zoom isn't saved); a change while the game runs leaves the zoom
+    // every game's zoom starts at kStart (the zoom isn't saved); a change while the game runs leaves the zoom
     // where it is, only pulled in if it's past the new farthest
     if (first)
         g_target = g_now = next.start;

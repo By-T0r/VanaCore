@@ -16,7 +16,7 @@
 namespace vanacore::camera {
 
 // `ini` (vanacore.ini): [camera] is read from it, and again whenever it changes. Every game's zoom starts
-// half way to [camera] distance.max (at least 5); the zoom itself isn't saved.
+// 8 out (within [camera] distance.min and distance.max); the zoom itself isn't saved.
 void install(const wchar_t* ini);
 
 // Once a frame on the game's thread: finds the game's camera the first time zoom=distance wants it (once

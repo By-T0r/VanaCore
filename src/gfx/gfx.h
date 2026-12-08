@@ -291,6 +291,9 @@ typedef struct GfxDraw
                       * meets whole, 1 too wide to lay its cover in them, 2 too wide for its light too (the sky's domes, a haze dish) */
     uint8_t is_char; /* a character's draw (players, NPCs, monsters and what they wear: d3d8.c is_character): the back end marks its
                       * pixels in the stencil while ao_chars needs them told from the world (gfx_d3d12.c cmask_usable) */
+    uint8_t game_water; /* a draw of the game's own water models (a pond's or a river's layers, a waterfall: d3d8.c water_model): the
+                         * back end marks its pixels in the stencil while the settling snow lies, and the snow lies on none of
+                         * them, nor on the bed seen through them (gfx_d3d12.c WATER_STENCIL, cmask_pass; gfx_d3d12_snow_hlsl.h) */
     uint8_t sought; /* a piece of the zone round the player, drawn by the game for the sun's maps alone whatever the camera sees
                      * (d3d8.c seek_note, VanaCore's caster pass): kept as a caster (gfx_d3d12.c caster_only), never drawn into
                      * the scene; 2 in world space (u.wvp its world matrix alone: a fixed-function draw), 1 through the camera */

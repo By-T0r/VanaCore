@@ -256,7 +256,9 @@ static float g_snow_relief;
     "    float3 E = P + U * m, W = snow_world(E), D = Th - E, N2; float l2, top;\n" \
     "    float hang = 0.1 + 0.18 * snow_noise((W.xz + W.y * float2(0.37, -0.29)) * 3.1 + 7.0);\n" \
     "    [branch] if (!front && rise < hang) {\n" \
-    "      [branch] if (dot(D, D) < 0.03 && !(u.aoc.w > 0.0 && texel(10, int2(hx)).r > 0.5)) top = max(snow_lies(2, hx, Th, N2, l2), 0.0);\n" \
+    "      float2 hm = u.aoc.w > 0.0 ? texel(10, int2(hx)).rg : float2(0.0, 0.0);\n" /* (a character's top; the game's water's) */ \
+    "      [branch] if (hm.g > 0.5 && hm.r <= 0.5) top = 0.0;\n" \
+    "      else [branch] if (dot(D, D) < 0.03 && hm.r <= 0.5) top = max(snow_lies(2, hx, Th, N2, l2), 0.0);\n" \
     "      else top = snow_top(W, foot);\n" \
     "      lip = top * (1.0 - smoothstep(0.6 * hang, hang, rise));\n" \
     "    }\n" \
@@ -268,7 +270,10 @@ static float g_snow_relief;
     "  float3 P = view_pos(fpx, z), up = -u.snowy.xyz, N;\n" \
     "  float cover, lump = 0.5, lip = 0.0, rel = 1.0, fg;\n" \
     "  bool grs = u.snowq.w > 0.5 && texel(8, int2(fpx)).r != texel(2, int2(fpx)).r;\n" \
-    "  bool chr = !grs && u.aoc.w > 0.0 && texel(10, int2(fpx)).r > 0.5;\n" \
+    "  float2 cm = !grs && u.aoc.w > 0.0 ? texel(10, int2(fpx)).rg : float2(0.0, 0.0);\n" \
+    "  bool chr = cm.r > 0.5;\n" \
+    /* (the game's water, or the bed seen through it: the mask's green, gfx_d3d12_cmask.h wmask_usable) */ \
+    "  if (!chr && cm.g > 0.5) return float4(c, 0.0);\n" \
     "  if (grs) {\n" \
     "    N = up; fg = 1.0;\n" \
     "    cover = 0.9 * snow_top(snow_world(P), 2.0 * abs(z) / max(abs(u.proj.x) * u.vp.z, 1e-3));\n" \

@@ -6233,6 +6233,7 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     const int water_kept = water_draw(d, prim, count, nverts, up_data, d->water, water_lo, water_hi);
     if (water_kept == 1)
         return;
+    d->game_water = d->water != 0; /* no settling snow under it (gfx.h) */
     uncentre_half_pixels(d);
 #ifdef VANACORE
     const uint32_t scene_was = g_scene.draws;

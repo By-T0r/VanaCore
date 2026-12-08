@@ -84,7 +84,7 @@
      * its floor) - darker by how far it is tilted from the sky and by how deep, lit by the sun as it faces it against how \
      * level snow does */ \
     "float4 snow_prints(float3 c0, float3 c, float2 fpx, float z, float k) {\n" \
-    "  if (u.aoc.w > 0.0 && texel(10, int2(fpx)).r > 0.5) return float4(c, k);\n" \
+    "  if (u.aoc.w > 0.0 && any(texel(10, int2(fpx)).rg > 0.5)) return float4(c, k);\n" /* (a character; the game's water) */ \
     "  float3 P = view_pos(fpx, z), W = snow_world(P);\n" \
     "  float2 off = abs(W.xz - u.snowp.xy);\n" \
     "  float fo = max(off.x, off.y);\n" \

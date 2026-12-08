@@ -1,5 +1,5 @@
-/* gfx_d3d12.c's characters' mask: the stencil bit their draws write (CHAR_STENCIL), turned into an R8 mask for the effects
- * (cmask_usable, cmask_pass). An include unit of gfx_d3d12.c, moved out for its length as gfx_d3d12_sky.h was: it uses that
+/* gfx_d3d12.c's characters' mask: the stencil bit their draws write (CHAR_STENCIL), turned into a mask for the effects (its red;
+ * its green the game's water's, WATER_STENCIL, for the settling snow) (cmask_usable, wmask_usable, cmask_pass). An include unit of gfx_d3d12.c, moved out for its length as gfx_d3d12_sky.h was: it uses that
  * file's statics and is no file of its own. */
 #pragma once
 
@@ -39,8 +39,15 @@ static int cmask_usable(const GfxTex* ds)
            InterlockedCompareExchange(&g_fx.state, 2, 2) == 2 && g_fx.pso[FX_CMASK];
 }
 
-/* The characters' mask: into `to` (R8, the scene's size) white where the scene's stencil has the characters' bit, which their
- * draws wrote (pipeline, d3d8.c is_character). The depth-stencil is bound read-only and kept readable as a texture for the passes
+/* Whether the game's water marks the stencil (WATER_STENCIL, its draws: GfxDraw game_water) for the mask's green: while the
+ * settling snow lies, which lies on none of it. Else its draws keep their pipelines as they were */
+static int wmask_usable(const GfxTex* ds)
+{
+    return g_fx_snow > 0.0f && g_fx.cmask_water && cmask_usable(ds);
+}
+
+/* The characters' mask: into `to` (R8G8, the scene's size) red where the scene's stencil has the characters' bit, which their
+ * draws wrote (pipeline, d3d8.c is_character), and green where it has the game's water's (wmask_usable). The depth-stencil is bound read-only and kept readable as a texture for the passes
  * after. Cleared first, so a frame with no character leaves none. */
 static void cmask_pass(GfxTex* depth, FxTex* to)
 {
@@ -64,6 +71,8 @@ static void cmask_pass(GfxTex* depth, FxTex* to)
     float vp[4] = { 0, 0, (float)to->w, (float)to->h };
     g_fx_dsv = &dsv, g_fx_sref = CHAR_STENCIL;
     fx_draw(heap_cpu(&g_rtv, to->rtv), to->w, to->h, g_fx.pso[FX_CMASK], vp, NULL, NULL, 0, 0, 0);
+    if (wmask_usable(depth)) /* the game's water, into green (the characters' are red) */
+        g_fx_sref = WATER_STENCIL, fx_draw(heap_cpu(&g_rtv, to->rtv), to->w, to->h, g_fx.cmask_water, vp, NULL, NULL, 0, 0, 0);
     g_fx_dsv = NULL;
     fx_state(to, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 }

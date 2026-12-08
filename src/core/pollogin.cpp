@@ -54,9 +54,9 @@ constexpr std::ptrdiff_t kCheckModel = 0x214, kCheckedSlot = 0x28, kKeptId = 0x5
 // The code above as this app.dll has it, checked before any of it is called: each spot's bytes (as app.dll's file has
 // them at its preferred base; a spot's address in them, if any, at `fixed` and moved back from where app.dll is loaded)
 struct Spot {
-    std::uintptr_t at;
-    std::uint8_t bytes[16];
-    std::size_t size;
+    std::uintptr_t at = 0;
+    std::uint8_t bytes[16] = {};
+    std::size_t size = 0;
     std::ptrdiff_t fixed = -1;
 };
 constexpr std::uintptr_t kFileBase = 0x10000000;

@@ -581,8 +581,9 @@ Window::Window(const void* window, const char* layout)
     short rect[4];
     const bool items = wanted(), slots = equip_wanted(), stats = stats_wanted(), lists = party_wanted();
     const bool runs = runs_wanted(VANA_FONT_CHAT) || runs_wanted(VANA_FONT_MENUS) || runs_wanted(VANA_FONT_LISTS);
-    g_veiled = window != nullptr && (items || slots || stats || lists || runs) && gameui::veiled(window);
-    if (window == nullptr || !(items || slots || stats || lists || runs) || g_veiled || !read_rect(window, rect))
+    const bool any = items || slots || stats || lists || runs || chatfont::labels_on(); // (labeltext.cpp's are cut by them too)
+    g_veiled = window != nullptr && any && gameui::veiled(window);
+    if (window == nullptr || !any || g_veiled || !read_rect(window, rect))
         return;
     if (g_window_count == kWindowsMost) // (the interface hidden: nothing draws, so nothing takes them)
         g_window_count = 0, g_count = 0, g_square_count = 0, g_icon_count = 0, g_run_count = 0;
@@ -712,6 +713,34 @@ int run_window()
     placed.window = &g_run_mark;
     placed.rect[0] = placed.rect[1] = -32768, placed.rect[2] = placed.rect[3] = 32767;
     return g_window_count++;
+}
+
+int window_now()
+{
+    return g_veiled || g_cur < 0 || g_cur >= g_window_count ? -1 : g_cur;
+}
+
+int uncovered(int index, const Rect& own, unsigned width, unsigned height, Rect* out, int most)
+{
+    Pieces pieces;
+    pieces.add({own.left, own.top, own.right, own.bottom});
+    for (int w = index + 1; index >= 0 && w < g_window_count && pieces.count > 0; ++w) {
+        const short* r = g_windows[w].rect;
+        Box box;
+        // (a window too small to hide anything doesn't, as in draw's frame; nor the mark for letters printed in none, no window)
+        if (g_windows[w].window != &g_run_mark && r[2] - r[0] >= kMinCover && r[3] - r[1] >= kMinCover &&
+            to_box(g_windows[w].rect, width, height, box))
+            cut(pieces, box);
+    }
+    int n = 0;
+    for (; n < pieces.count && n < most; ++n)
+        out[n] = {pieces.box[n].left, pieces.box[n].top, pieces.box[n].right, pieces.box[n].bottom};
+    return n;
+}
+
+float layer_scale(unsigned width, unsigned height)
+{
+    return layer_ratio(width, height);
 }
 
 bool keep_run(const Run& run, const std::wstring& text)

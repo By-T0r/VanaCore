@@ -113,6 +113,9 @@ bool g_debug = false;
 // [client] macrobar.prefix=0: the macro bar's keys show their numbers alone, whichever letters (d3d8_chatfont.h cf_macro_prefix:
 // the macro bar's windows are told apart and the labels' sprites known for it, with True Font off too)
 bool g_macro_bare = false;
+// [client] mainmenu.font.fixed (1 unset): a main menu label the game squeezes drawn at the font's full size (labeltext.cpp takes
+// one whole only then; 0 leaves it to the letters laid one by one, narrowed as the game's are: d3d8_chatfont_labels.h)
+bool g_label_fixed = true;
 // [client] equip.font=hide: the Equipment window's slot names left out (vanacore_gfx_hide_letters; its window told apart and
 // the labels' sprites known for it, with True Font off too)
 bool g_equip_hide = false;
@@ -1245,7 +1248,8 @@ void reload(const wchar_t* ini)
     macrotext::look(colour_of(colour), g_macro_bare); // (the labels drawn whole: macrotext.cpp)
     // a main menu label the game squeezes to fit its button ("Communication"): at the font's full size (mainmenu.font.fixed,
     // on unset: "still small" at 85% wide, 2026-11-09), else (0) its letters narrowed as the game's are, to 85% at most
-    vanacore_gfx_label_fixed(GetPrivateProfileIntW(L"client", L"mainmenu.font.fixed", 1, ini) != 0 ? 1 : 0);
+    g_label_fixed = GetPrivateProfileIntW(L"client", L"mainmenu.font.fixed", 1, ini) != 0;
+    vanacore_gfx_label_fixed(g_label_fixed ? 1 : 0);
     wchar_t slots[16] = {}; // the Equipment window's slot names: game, sharp (True Font) or hide (left out)
     GetPrivateProfileStringW(L"client", kArea[kEquip].prefix, L"", slots, 16, ini);
     g_equip_hide = _wcsicmp(slots, L"hide") == 0;
@@ -1459,5 +1463,7 @@ bool caption_letter(int u, int v, char& c, int& base)
             }
     return false;
 }
+
+#include "chatfont_whole.h" // label_fixed, area_shadow, shadow_picture: what the texts drawn whole take from an area's font
 
 } // namespace vanacore::chatfont

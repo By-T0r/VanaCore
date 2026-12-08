@@ -271,7 +271,7 @@ void __fastcall shape_hook(void* shape, void* edx, ShapeArgs args)
     g_now = drawing_of(shape, args.at[kArgColour], args.at[kArgSkip]);
     const macrotext::Key key(shape, static_cast<int>(args.at[0]), static_cast<int>(args.at[1]), std::bit_cast<float>(args.at[2]),
                              std::bit_cast<float>(args.at[3]), args.at[kArgColour]); // a macro bar key's label: VanaCore's text
-    const labeltext::Shape whole(shape); // a Config window's labels: read, to be drawn whole (labeltext.cpp)
+    const labeltext::Shape whole(shape); // a Config or main menu window's labels: read, to be drawn whole (labeltext.cpp)
     const sliders::Shape gauges(shape);  // ... and its sliders' parts found, to be drawn flat (sliders.cpp)
     if (g_now.button)
         vanacore_gfx_button_drawing(1);
@@ -768,7 +768,7 @@ bool on_quad(const char* quad, int& x, int& y, float sx, float sy, std::uint32_t
         y += static_cast<int>(std::lround(g_style->text_y * sy));
     }
     if (labeltext::letter(quad, x, y, sx, sy, colour))
-        return true; // (a Config window's label: drawn whole, in the colour and at the place worked out here)
+        return true; // (a Config or main menu window's label: drawn whole, in the colour and at the place worked out here)
     return later(quad, x, y, sx, sy, colour, flags);
 }
 

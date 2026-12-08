@@ -17,11 +17,21 @@
 //   Its letters are left out of the game's draw one by one (itemslot.cpp's picture hook), and the text kept with the draw's
 //   place and colour (the cursor's option gold, buttons.text's colours): in the buttons' font (buttons.font) for a shape with
 //   a button's bars in it, the frame's wells too, else the titles' (titles.font), as the letters were before. A font with no
-//   outline gets the game's shadow under it, a black copy as far down and right.
+//   outline gets the game's shadow under it, a black copy as far down and right; an area with a soft shadow
+//   (<area>.font.shadow) its soft shadow instead, made as the letters laid one by one have theirs (chatfont::shadow_picture).
+// The main menu's windows the same way (chatfont::main_menu_window: "menuwind" and "socialme", VanaCore's one list of them,
+// and the menus they open in its place, the Config list and its Windows and Log lists among them): their buttons' labels in
+// the main menu's font (mainmenu.font). Laid one letter at a time from the game's, the same letter came out a pixel different
+// from one label to the next ("Bazaar" not quite like the rest, 2026-12-08). A label the game squeezes to fit its button
+// ("Communication", "Alter Ego Points": its letters drawn narrower than their texels) is taken too while mainmenu.font.fixed is
+// on (unset), drawn at the font's full size, its gaps of 2 units spaces.
+// A label is drawn at its window's scale (hudwin's <id>.scale, mainmenu.scale) about the window's point, sized for the layer
+// (listtext::layer_scale: [ffxi] resolution.ui), and cut where a window drawn after its own starts (listtext::uncovered), as
+// the item lists' names are.
 // A label stays the game's letters (as before) while its area's True Font is off, where one of its sprites isn't a label's
-// letter or isn't drawn a texel to a unit, in a shape drawn at a scale (a picked option's flash), where it doesn't stand
-// whole inside its window (the game cuts what's past it), and in a window an addon hides (vana.gameui.hide). The Config
-// list itself and the lists it opens (Windows, Log) are the main menu's: not taken.
+// letter or isn't drawn a texel to a unit (but a squeezed main menu label's, above), in a shape drawn at a scale (a picked
+// option's flash), where it doesn't stand whole inside its window (the game cuts what's past it), and in a window an addon
+// hides (vana.gameui.hide). The Action Menu's windows (action.font) aren't taken.
 namespace vanacore::labeltext {
 
 // Whether `layout` (a window's, its +4) is a Config window's: "menu    conf...", "cfilter", "fxfilter", "textcol...", not the
@@ -29,8 +39,8 @@ namespace vanacore::labeltext {
 bool config_window(const char* layout);
 
 // Around the game's drawing of a window (chat.cpp's window draw), its layout (the window's +4; null none): a Config window
-// ("menu    conf...", "cfilter", "fxfilter", "textcol...") told apart, whose labels are taken. Its texts of a draw before
-// are let go, and those of another window that stand under it.
+// ("menu    conf...", "cfilter", "fxfilter", "textcol...") or a main menu window told apart, whose labels are taken. Its
+// texts of a draw before are let go, and those of another window that stand under it.
 struct Window {
     Window(const void* window, const char* layout);
     ~Window();
@@ -40,9 +50,11 @@ struct Window {
 private:
     const void* was_;
     short was_rect_[4];
+    bool was_menu_;
+    float was_scale_[3];
 };
 
-// Around the game's draw of `shape` (buttons.cpp's shape hooks): in a Config window, its labels read
+// Around the game's draw of `shape` (buttons.cpp's shape hooks): in a Config or main menu window, its labels read
 struct Shape {
     explicit Shape(const void* shape);
     ~Shape();

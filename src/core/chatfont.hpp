@@ -21,6 +21,10 @@
 // draws a chat window, its table of letter widths holds the chat font's own, so the lines are laid out by the font's
 // spacing; the other areas' letters are each centred in the game's width for it, so no window's layout moves. ASCII only:
 // every other character is the game's. The chat input line is drawn whole instead (chatline.cpp).
+#include <cstdint>
+#include <string>
+#include <vector>
+
 namespace vanacore::text {
 struct Style;
 }
@@ -107,5 +111,22 @@ bool input_style(text::Style& letters, text::Style& stroked, bool& upper);
 
 // The same for any area (VANA_FONT_*), and its outline's opacity (0 to 1): the Target window's name drawn whole (targetwin.cpp)
 bool area_style(int area, text::Style& letters, text::Style& stroked, bool& upper, float& outline_opacity);
+
+// [client] mainmenu.font.fixed (1 unset): a main menu label the game squeezes to fit its button drawn at the font's full size.
+// labeltext.cpp draws one whole only then; 0 leaves it to the letters laid one by one, narrowed as the game narrows them.
+bool label_fixed();
+
+// An area's soft shadow (<area>.font.shadow) as built, the screen's pixels: its blur (a Gaussian's sigma), how much fatter its
+// letters are, how far across and down it's moved, and how dark it is (0-1). False while the area has none (or isn't on).
+struct Shadow {
+    float blur = 0.0f, thick = 0.0f;
+    int x = 0, y = 0;
+    float opacity = 0.0f;
+};
+bool area_shadow(int area, Shadow& shadow);
+// `text` in `area`'s font, drawn whole (labeltext.cpp), with the area's soft shadow: the shadow's picture, made as each
+// letter's is for the letters laid one by one (straight-alpha ARGB, black, `width` x `height`), and where its top-left is from
+// the text's pen start and baseline (x, y: screen pixels). False while the area has no soft shadow.
+bool shadow_picture(int area, const std::wstring& text, std::vector<std::uint32_t>& pixels, int& width, int& height, int& x, int& y);
 
 } // namespace vanacore::chatfont

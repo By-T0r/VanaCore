@@ -1548,7 +1548,7 @@ void __fastcall ctrl_draw_hook(void* ctrl, void* edx)
     const char* layout = layout_of(ctrl);
     const chatfont::Area area(layout); // True Font: the text in it in its area's font (items.font, help.font, input.font)
     const macrotext::Window macro_bar(layout); // ... the macro bar's names and keys' labels VanaCore's own text, drawn whole
-    const labeltext::Window whole_labels(ctrl, layout); // ... and the Config windows' titles, settings' names and options
+    const labeltext::Window whole_labels(ctrl, layout); // ... and the Config and main menu windows' labels
     const listtext::Window whole_names(ctrl, layout);   // ... and the item lists' names (windows noted as they're drawn)
     const itemrarity::Details details(chatfont::details_window(layout) ? ctrl : nullptr); // tips.rarity: its item's colour
     // [client] window.corners: what the window draws inside its background (text, rows, item squares) kept inside its cut or

@@ -114,6 +114,24 @@ bool runs_wanted(int area);
 // into nothing: the game's letters with it), or with no room
 int run_window();
 
+// The place in this frame's windows of the window being drawn, -1 none (or one an addon hides): for a text another module keeps
+// in it (labeltext.cpp's labels), cut by the windows drawn after it as this module's are (uncovered). The windows are noted while
+// the menus' labels are drawn whole too (chatfont::labels_on).
+int window_now();
+
+// A rectangle in the drawn pixels: left and top in, right and bottom out
+struct Rect {
+    int left, top, right, bottom;
+};
+// What of `own` (a text's picture, the drawn pixels, `width` x `height` of them) the windows drawn after the one placed `index`
+// (window_now's as the text was kept) leave uncovered this frame: up to `most` rectangles into `out`, how many (0: all of it
+// covered); `own` whole for -1. Only before draw, which lets the frame's windows go (overlay.cpp draws labeltext's first).
+int uncovered(int index, const Rect& own, unsigned width, unsigned height, Rect* out, int most);
+
+// The drawn layer's pixels per interface unit over those True Font's areas are built at (1 where the window is the frame's size;
+// under 1 with the frame drawn larger, [ffxi] resolution.ui): a text sized by its area is drawn that many times its size
+float layer_scale(unsigned width, unsigned height);
+
 // How a run is placed on the game's letters: from its first letter's pen, ending where its last ends, or centred between
 enum class Align { Left, Right, Centre };
 

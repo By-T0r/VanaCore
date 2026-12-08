@@ -833,7 +833,7 @@ void __fastcall draw_hook(char* quad, void*, int x, int y, float sx, float sy, s
     if (buttons::on_quad(quad, x, y, sx, sy, colour, flags))
         return; // a button's bar with [client] buttons.style=flat: its box drawn in its place (buttons.cpp)
     if (labeltext::letter(quad, x, y, sx, sy, colour))
-        return; // a Config window's label's letter: its label is VanaCore's own text, drawn whole (labeltext.cpp)
+        return; // a Config or main menu window's label's letter: its label is VanaCore's own text, drawn whole (labeltext.cpp)
     if (std::memcmp(quad + kName, kButtonName, sizeof kButtonName - 1) == 0 && draw_button(quad, x, y, sx, sy, colour, flags))
         return; // a button bar: drawn solid, recoloured, or both
     if (name_under_icon(quad, x, y))
@@ -1039,7 +1039,7 @@ void on_frame()
     if ((g_style != Style::Game || g_equip || g_solid_wanted || buttons::bars_coloured() || buttons::active() ||
          sliders::active() ||                        // (the Config windows' sliders drawn flat)
          gamewin::wants_quads() || jplabels::on() || // (a game in Japanese: True Font's labels' words, jplabels.cpp)
-         labeltext::wants_quads() ||                 // (the Config windows' labels drawn whole)
+         labeltext::wants_quads() ||                 // (the Config and main menu windows' labels drawn whole)
          listtext::equip_wanted() ||                 // (the Equipment window's slot names drawn whole: its squares noted)
          profilewin::wants_quads()) &&               // (the Profile panel's titles' True Font)
         !g_tried)

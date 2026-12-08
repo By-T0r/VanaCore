@@ -92,7 +92,7 @@ Events: `load`, `unload`, `present`, `command`, `unhandled`, `text_in`, `text_ou
 | | |
 |---|---|
 | `vana.chat.write(text[, mode])` | A line in the chat log (mode 1 white, 2 green, 68 red, 104 yellow, 106 cream) |
-| `vana.chat.run(line[, mode])` | Run as typed, next frame |
+| `vana.chat.run(line[, mode[, from_addon]])` | Run as typed, next frame; `from_addon`: a line the addon hands the game on its own account (an alias whose command runs its own trigger doesn't run again for it) |
 | `vana.chat.preview(key, value)` | VanaCore's own: a chat window's place previewed as /vana's slider drags |
 | `vana.encoding.to_shift_jis(utf8) → sjis` | |
 | `vana.encoding.from_shift_jis(sjis) → utf8` | |

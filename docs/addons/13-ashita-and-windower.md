@@ -116,7 +116,7 @@ that wants `vana.settings`, `vana.gameui` and the rest without the layer. The na
 | `ashita.events.register('text_in', ...)` | `vana.on('text_in', fn)`, the same `e` |
 | `ashita.events.register('key', 'mouse', 'key_data', 'key_state', 'xinput_button', ...)` | the same names |
 | `AshitaCore:GetChatManager():AddChatMessage(mode, indent, text)` | `vana.chat.write(text, mode)` |
-| `AshitaCore:GetChatManager():QueueCommand(mode, line)` | `vana.chat.run(line, mode)`; lines queued in mode 2 (the game's macro stack) in one frame run last first, as in Ashita |
+| `AshitaCore:GetChatManager():QueueCommand(mode, line)` | `vana.chat.run(line, mode, true)`; lines queued in mode 2 (the game's macro stack) in one frame run last first, as in Ashita |
 | `GetMemoryManager():GetParty():GetMemberName(i)` and friends | `vana.game.party().members[i + 1].name` |
 | a party member's or entity's **maximum** HP (Ashita has none: addons note the HP when the percent is full) | `vana.game.party().members[i + 1].hp_max`, `vana.game.entity(index).hp_max`, `vana.game.vitals(id).hp_max` ([Maximum HP and MP](04-game-data.md#maximum-hp-and-mp)); guard with `if vana then` to keep the addon running in real Ashita |
 | `GetMemoryManager():GetPlayer():GetMainJob()` | `vana.game.player().main_job` |
@@ -149,8 +149,8 @@ that wants `vana.settings`, `vana.gameui` and the rest without the layer. The na
 | `windower.register_event('zone change' / 'job change' / 'login' / 'target change', fn)` | `vana.on('zone_change' / 'job_change' / 'login' / 'target_change', fn)` with a table `e` |
 | `windower.register_event('keyboard', fn)` | `vana.on('key_data', fn)` (DIK codes) or `vana.on('key', fn)` (virtual keys) |
 | `windower.add_to_chat(mode, text)` | `vana.chat.write(text, mode)` |
-| `windower.send_command(line)` | `vana.chat.run(line)` |
-| `windower.chat.input(text)` | `vana.chat.run(text)` |
+| `windower.send_command(line)` | `vana.chat.run(line)`; an `input <line>` part as `vana.chat.run(line, 1, true)` |
+| `windower.chat.input(text)` | `vana.chat.run(text, 1, true)` |
 | `windower.ffxi.get_player()` | `vana.game.player()`, `vana.game.self()`, `vana.game.character()` |
 | `windower.ffxi.get_party()` | `vana.game.party()` |
 | `windower.ffxi.get_mob_by_index(i)` | `vana.game.entity(i)` |

@@ -334,6 +334,8 @@ void Home::start_migrate(migrate::Kind kind)
                        plural(static_cast<int>(found->scripts.size()), L"script", L"scripts");
     if (!found->configs.empty())
         ask += L", their settings (config\\)";
+    if (!found->libs.empty())
+        ask += L", " + plural(static_cast<int>(found->libs.size()), L"library", L"libraries") + L" its addons use that VanaCore doesn't carry";
     if (!found->script.empty())
         ask += L"\n" + found->script.substr(found->script.find_last_of(L'\\') + 1) + L": " + plural(found->loads, L"addon or plugin", L"addons and plugins") +
                L" it loads, and its other lines, for " + current().name + L"'s " + boot;
@@ -375,7 +377,7 @@ void Home::run_migrate(std::vector<std::shared_ptr<migrate::Found>> found, const
                     PostMessageW(window, ui::kRedraw, 0, 0);
                 },
                 boot);
-            all.addons += r.addons, all.plugins += r.plugins, all.configs += r.configs, all.scripts += r.scripts;
+            all.addons += r.addons, all.plugins += r.plugins, all.configs += r.configs, all.scripts += r.scripts, all.libs += r.libs;
             all.files += r.files, all.kept += r.kept, all.failed += r.failed, all.lines += r.lines, all.loads += r.loads;
             all.boot_failed = all.boot_failed || r.boot_failed;
         }
@@ -481,9 +483,10 @@ void Home::page_addons(const D2D1_RECT_F& r)
         canvas_.bar(x + 8, by + 6, room, migration_->progress);
     } else if (done) {
         const bool bad = result.failed > 0 || result.boot_failed;
-        const std::wstring line = result.addons + result.plugins == 0 && result.lines == 0
+        const std::wstring line = result.addons + result.plugins + result.libs == 0 && result.lines == 0
                                       ? L"Nothing new: VanaCore had it all already"
-                                      : plural(result.addons, L"addon", L"addons") + L", " + plural(result.plugins, L"plugin", L"plugins") + L" copied" +
+                                      : plural(result.addons, L"addon", L"addons") + L", " + plural(result.plugins, L"plugin", L"plugins") +
+                                            (result.libs > 0 ? L", " + plural(result.libs, L"library", L"libraries") : L"") + L" copied" +
                                             (result.loads > 0 ? L", " + plural(result.loads, L"load", L"loads") + L" added" : L"") +
                                             (bad ? L" (some couldn't be)" : L"");
         canvas_.text(canvas_.fit(line, ui::Font::Small, room, false), ui::Font::Small, x + 8, by, ui::rgb(bad ? ui::pal::amber : ui::pal::teal));

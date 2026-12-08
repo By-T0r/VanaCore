@@ -872,12 +872,16 @@ int chat_write(lua_State* L)
     return 0;
 }
 
-// chat.run(line[, mode]): runs the line as if typed, on the next frame.
+// chat.run(line[, mode[, from_addon]]): runs the line as if typed, on the next frame. from_addon: it's a line the addon hands
+// the game on its own account, as Windower's input and Ashita's QueueCommand do (chat::kFromAddon: an alias whose command
+// runs its own trigger doesn't run again for it).
 int chat_run(lua_State* L)
 {
     size_t length = 0;
     const char* line = luaL_checklstring(L, 1, &length);
-    const int mode = static_cast<int>(luaL_optinteger(L, 2, 1));
+    int mode = static_cast<int>(luaL_optinteger(L, 2, 1)) & ~(chat::kTyped | chat::kFromAddon);
+    if (lua_toboolean(L, 3))
+        mode |= chat::kFromAddon;
     chat::run(mode, std::string(line, length));
     return 0;
 }

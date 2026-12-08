@@ -29,8 +29,15 @@ bool command(std::string_view line);
 // trigger is after the last). Triggers match whole words, in any case, with or without their slashes; only a line that
 // starts with / is looked at, so plain chat is left alone. Of several lines, one that still starts with an alias (one that
 // leads back to itself) starts with kExpanded: it's to run as it is, without the mark, or it would never end.
+//
+// `from_addon`: the line is one an addon or plugin hands the game (chat::kFromAddon). Then a /<trigger> line (one slash) of
+// an alias whose command runs that same trigger again isn't expanded: it's the game's command, which the alias's own
+// command sent on. /alias /dismount /all /dismount (Windower's alias dismount all /dismount) makes /dismount
+// /send @all /dismount, and Send's input /dismount, here and on every character it reaches, is the game's /dismount, not
+// the alias again (which sent it round for ever, and nobody got off their mount). Typed, a macro's, the Mounts menu's or a
+// bind's /dismount still runs the alias; //dismount always does.
 constexpr char kExpanded = '\x01';
-bool expand(std::string_view line, std::vector<std::string>& out);
+bool expand(std::string_view line, std::vector<std::string>& out, bool from_addon = false);
 
 // IChatManager's GetSilentAliases / SetSilentAliases
 bool silent();

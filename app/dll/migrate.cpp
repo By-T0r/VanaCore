@@ -260,17 +260,10 @@ bool windower_own(const std::string& word)
     return word == "setkey" || word == "showfps" || word == "unload" || word == "u";
 }
 
-void windower_line(std::string line, const Found& f, Found& out)
+// A Windower script's line (not a // one) as boot.txt's
+void windower_convert(const std::string& line, const Found& f, Found& out)
 {
-    if (line.rfind("//", 0) == 0) {
-        const std::size_t at = line.find_first_not_of('/');
-        if (at == std::string::npos)
-            return;
-        line = line.substr(at, line.find_last_not_of(" 	") - at + 1);
-        line.erase(0, line.find_first_not_of(" 	"));
-        if (line.empty())
-            return;
-    } else if (line[0] == '/') {
+    if (line[0] == '/') {
         out.lines.push_back(line); // (a game command: as it is)
         return;
     }
@@ -310,6 +303,28 @@ void windower_line(std::string line, const Found& f, Found& out)
         return;
     }
     out.lines.push_back(windower_command(line));
+}
+
+// What a // line says, its slashes and spaces taken off ("" for none)
+std::string comment_text(const std::string& line)
+{
+    const std::size_t at = line.find_first_not_of("/ \t");
+    return at == std::string::npos ? std::string() : line.substr(at);
+}
+
+// A line starting with // is a comment in Windower's scripts: its own init.txt's headings (//Set console variables,
+// //Bind keys), a line taken out (// lua load bars). It stays one. Until App 0.1.13 its slashes were taken off and it was
+// run as a command (fix_windower_comments puts those right): "/Addons not loaded through the launcher" opened VanaCore's
+// /addons at every start, "/Bind keys" bound a key named keys, and a load taken out was put back in.
+void windower_line(const std::string& line, const Found& f, Found& out)
+{
+    if (line.rfind("//", 0) == 0) {
+        const std::string text = comment_text(line);
+        if (!text.empty())
+            out.lines.push_back("# " + text);
+        return;
+    }
+    windower_convert(line, f, out);
 }
 
 // The plugins Windower's launcher loads at start: settings.xml's <plugin> names
@@ -525,8 +540,25 @@ bool find(Kind kind, const std::wstring& picked, const std::wstring& vanacore, F
             if (same(c, L"addons") || same(c, L"plugins") ||
                 std::any_of(out.plugins.begin(), out.plugins.end(), [&](const std::wstring& p) { return same(p, c); }))
                 out.configs.push_back(c);
-    } else if (exists(root + L"\\scripts\\init.txt")) {
-        out.script = root + L"\\scripts\\init.txt";
+    } else {
+        if (exists(root + L"\\scripts\\init.txt"))
+            out.script = root + L"\\scripts\\init.txt";
+        // its addons' libraries VanaCore doesn't carry (a library from elsewhere, as HealBot's lor\, failed with "module
+        // 'lor/lor_utils' not found"). VanaCore's own stay its own (addons\windower\libs comes first, so a copy of Windower's
+        // would hide them), and LuaSec (ssl), whose ssl.dll can't load into VanaCore's LuaJIT, stays behind. With no
+        // libraries of VanaCore's to compare with, none.
+        const std::wstring carried = vanacore + L"\\addons\\vanacore\\libs\\windower\\libs";
+        if (is_folder(carried)) {
+            std::vector<std::wstring> names = names_in(root + L"\\addons\\libs", true);
+            for (const std::wstring& f : names_in(root + L"\\addons\\libs", false))
+                names.push_back(f);
+            for (const std::wstring& n : names) {
+                const std::size_t dot = n.find_last_of(L'.');
+                const std::wstring ext = dot == std::wstring::npos ? L"" : lower(n.substr(dot));
+                if (!exists(carried + L"\\" + n) && !same(n, L"ssl") && !same(n, L"ssl.lua") && ext != L".dll")
+                    out.libs.push_back(n);
+            }
+        }
     }
     std::vector<std::wstring> scripts;
     files_under(root + L"\\scripts", L"", scripts);
@@ -558,12 +590,18 @@ Result run(const Found& found, const std::wstring& vanacore, const std::function
 {
     Result r;
     const std::wstring kind = found.kind == Kind::Ashita ? L"ashita" : L"windower";
-    const int total = static_cast<int>(found.addons.size() + found.plugins.size() + found.configs.size()) + 2;
+    const int total = static_cast<int>(found.addons.size() + found.libs.size() + found.plugins.size() + found.configs.size()) + 2;
     int done = 0;
     for (const std::wstring& a : found.addons) {
         step(a, done++, total);
         if (copy_tree(found.root + L"\\addons\\" + a, vanacore + L"\\addons\\" + kind + L"\\" + a, r) > 0)
             ++r.addons;
+    }
+    for (const std::wstring& l : found.libs) {
+        step(L"libs\\" + l, done++, total);
+        const std::wstring from = found.root + L"\\addons\\libs\\" + l, to = vanacore + L"\\addons\\" + kind + L"\\libs\\" + l;
+        if (is_folder(from) ? copy_tree(from, to, r) > 0 : copy_file(from, to, r))
+            ++r.libs;
     }
     for (const std::wstring& p : found.plugins) {
         step(p + L".dll", done++, total);
@@ -583,6 +621,119 @@ Result run(const Found& found, const std::wstring& vanacore, const std::function
     add_to_boot(found, vanacore, boot, r);
     step(L"", done, total);
     return r;
+}
+
+namespace {
+
+// Windower's own init.txt's comments: for a boot script whose init.txt isn't there any more
+const char* const kStockComments[] = {"//Set console variables", "//Set game variables", "//Set general variables",
+                                      "//FPS Position - Use -75 1 to position it on the top right corner.",
+                                      "//fps_position 5 5 //top left", "//fps_position -75 1 //top right", "//Bind keys",
+                                      "//^ represents control, ! is alt, eg !1 is alt-1", "//Addons not loaded through the launcher",
+                                      "//Clean up before printing options", "//Messages at the end of the launch process"};
+
+using Fixes = std::vector<std::pair<std::string, std::string>>; // a line as it was made, the comment it is now
+
+// What a From Windower before App 0.1.13 made of `source`'s // lines (their slashes and the spaces after taken off, then
+// run as a command), each with the comment it is now. Not a line another of its lines makes too: that one stays.
+Fixes old_comments(const std::vector<std::string>& source, const Found& f)
+{
+    std::set<std::string> real;
+    for (const std::string& line : source)
+        if (line.rfind("//", 0) != 0) {
+            Found made;
+            windower_convert(line, f, made);
+            real.insert(made.lines.begin(), made.lines.end());
+        }
+    Fixes out;
+    for (const std::string& line : source) {
+        if (line.rfind("//", 0) != 0)
+            continue;
+        std::string stripped = line.substr(line.find_first_not_of('/'));
+        stripped.erase(0, stripped.find_first_not_of(" \t"));
+        const std::string text = comment_text(line);
+        if (stripped.empty() || text.empty())
+            continue;
+        Found made;
+        windower_convert(stripped, f, made);
+        for (const std::string& was : made.lines)
+            if (!was.empty() && was[0] != '#' && real.count(was) == 0)
+                out.emplace_back(was, "# " + text);
+    }
+    return out;
+}
+
+// The fixes for the part of a boot script under `header` ("# From Windower (<its init.txt>), <date>"): from that init.txt,
+// with the addons and plugins its Windower has (a load's " windower", as when it was brought over); from Windower's own
+// init.txt's comments when it isn't there any more. None when it was brought over without an init.txt (the header names
+// Windower's folder).
+Fixes section_fixes(const std::string& header, const std::wstring& vanacore)
+{
+    const std::wstring tail = L"\\scripts\\init.txt";
+    const std::size_t open = header.find('('), close = header.rfind("), ");
+    std::vector<std::string> source;
+    Found f;
+    if (open != std::string::npos && close != std::string::npos && close > open) {
+        const std::wstring script = wide(header.substr(open + 1, close - open - 1));
+        if (script.size() <= tail.size() || !same(script.substr(script.size() - tail.size()), tail))
+            return {};
+        std::string text;
+        if (read_file(script, text)) {
+            source = script_lines(text);
+            std::wstring why;
+            find(Kind::Windower, script.substr(0, script.size() - tail.size()), vanacore, f, why);
+        }
+    }
+    if (source.empty())
+        source.assign(std::begin(kStockComments), std::end(kStockComments));
+    return old_comments(source, f);
+}
+
+} // namespace
+
+int fix_windower_comments(const std::wstring& vanacore)
+{
+    int fixed = 0;
+    const std::wstring scripts = vanacore + L"\\scripts";
+    for (const std::wstring& name : names_in(scripts, false, L".txt")) {
+        const std::wstring path = scripts + L"\\" + name + L".txt";
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) || a.nFileSizeHigh != 0 || a.nFileSizeLow > (256u << 10))
+            continue; // (a boot script is small; a big one, a skill-up loop, isn't one)
+        std::string text;
+        if (!read_file(path, text) || text.find("# From Windower (") == std::string::npos)
+            continue;
+        Fixes fixes;
+        std::string out;
+        int here = 0;
+        for (std::size_t start = 0; start < text.size();) {
+            const std::size_t end = text.find('\n', start);
+            const std::size_t stop = end == std::string::npos ? text.size() : end;
+            std::string line = text.substr(start, stop - start), ending = end == std::string::npos ? "" : "\n";
+            start = stop + ending.size();
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back(), ending.insert(0, "\r");
+            const std::size_t a0 = line.find_first_not_of(" \t"), a1 = line.find_last_not_of(" \t");
+            const std::string trimmed = a0 == std::string::npos ? std::string() : line.substr(a0, a1 - a0 + 1);
+            if (trimmed.rfind("# From ", 0) == 0) {
+                fixes = trimmed.rfind("# From Windower (", 0) == 0 ? section_fixes(trimmed, vanacore) : Fixes{};
+            } else if (!trimmed.empty()) {
+                const auto fix = std::find_if(fixes.begin(), fixes.end(), [&](const auto& each) { return each.first == trimmed; });
+                if (fix != fixes.end()) {
+                    line = fix->second;
+                    fixes.erase(fix);
+                    ++here;
+                }
+            }
+            out += line + ending;
+        }
+        if (here == 0)
+            continue;
+        CopyFileW(path.c_str(), (path + L".before-comments").c_str(), TRUE); // (the first time only)
+        if (write_file(path, out))
+            fixed += here;
+    }
+    return fixed;
 }
 
 } // namespace vcapp::migrate

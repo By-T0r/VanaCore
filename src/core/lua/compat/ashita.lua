@@ -3097,10 +3097,12 @@ local chat_manager = partial('ChatManager', {
     ParseAutoTranslate = function (_, text, brackets)
         return vana.ashita.parse_auto_translate(tostring(text or ''), brackets and true or false)
     end,
-    -- Ashita's own modes (-1 parse, -2 script, -3 force-handle) run as typed, as the C++ QueueCommand runs them
+    -- Ashita's own modes (-1 parse, -2 script, -3 force-handle) run as typed, as the C++ QueueCommand runs them. The line
+    -- is the addon's, handed to the game (vana.chat.run's from_addon: an alias whose command runs its own trigger doesn't
+    -- run again for it)
     QueueCommand = function (_, mode, command)
         mode = tonumber(mode) or 1
-        vana.chat.run(tostring(command), mode < 0 and 1 or mode)
+        vana.chat.run(tostring(command), mode < 0 and 1 or mode, true)
     end,
     AddChatMessage = function (_, mode, indent, message)
         vana.chat.write(tostring(message), tonumber(mode) or 1)

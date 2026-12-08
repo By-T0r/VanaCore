@@ -177,6 +177,30 @@ void expand_line(const std::string& line, std::vector<std::string>& used, std::v
     used.pop_back();
 }
 
+// Whether the line's first word starts with one slash (/dismount, not //dismount: Windower's form, always an alias's)
+bool one_slash(std::string_view line)
+{
+    size_t at = 0;
+    const std::string word = next_word(line, at);
+    return word.size() > 1 && word[0] == '/' && word[1] != '/';
+}
+
+// Whether `alias`'s command, its aliases expanded, runs the alias's own trigger again: one of its words is /<trigger>
+// (/alias /dismount /all /dismount, through /alias /all /send @all: /send @all /dismount)
+bool runs_itself(const Alias& alias)
+{
+    std::vector<std::string> used{alias.key}, lines;
+    for (const std::string& each : lines_of(alias))
+        expand_line(each, used, lines);
+    for (const std::string& each : lines)
+        for (size_t at = 0; at < each.size();) {
+            const std::string word = next_word(each, at);
+            if (word.size() > 1 && word[0] == '/' && key_of(word) == alias.key)
+                return true;
+        }
+    return false;
+}
+
 void clear()
 {
     {
@@ -219,13 +243,23 @@ bool command(std::string_view line)
     return true;
 }
 
-bool expand(std::string_view line, std::vector<std::string>& out)
+bool expand(std::string_view line, std::vector<std::string>& out, bool from_addon)
 {
     const std::lock_guard lock(g_lock);
     out.clear();
     size_t at = 0;
-    if (g_aliases.empty() || alias_of(line, at) == nullptr)
+    const Alias* alias = g_aliases.empty() ? nullptr : alias_of(line, at);
+    if (alias == nullptr)
         return false;
+    if (from_addon && one_slash(line) && runs_itself(*alias)) {
+        static std::vector<std::string> logged;
+        if (std::find(logged.begin(), logged.end(), alias->key) == logged.end() && logged.size() < 32) {
+            logged.push_back(alias->key);
+            log::write(L"Aliases: %hs from an addon or plugin goes to the game, not the alias again (its command \"%hs\" "
+                       L"runs it; logged once)", alias->trigger.c_str(), alias->command.c_str());
+        }
+        return false;
+    }
     std::vector<std::string> used;
     expand_line(std::string(line), used, out);
     if (out.size() > 1)

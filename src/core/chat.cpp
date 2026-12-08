@@ -115,6 +115,7 @@ bool g_in_text = false;   // a text handler running: lines it writes go straight
 bool g_writing = false;   // flush() writing VanaCore's own lines (injected)
 bool g_installed = false;
 bool g_injecting = false; // running a line from run()
+bool g_from_addon = false; // ... one an addon or plugin handed the game (kFromAddon)
 bool g_in_handler = false;
 bool g_lines_dropped = false;
 std::deque<std::pair<int, std::string>> g_waiting; // lines for the chat log, oldest first
@@ -2849,8 +2850,10 @@ void on_frame()
             continue;
         }
         g_injecting = (mode & kTyped) == 0;
-        parse_input(line.c_str(), mode & ~kTyped);
+        g_from_addon = (mode & kFromAddon) != 0;
+        parse_input(line.c_str(), mode & ~(kTyped | kFromAddon));
         g_injecting = false;
+        g_from_addon = false;
     }
 }
 
@@ -2860,10 +2863,12 @@ void execute(int mode, const std::string& line)
         run(mode, line);
         return;
     }
-    const bool injecting = g_injecting;
+    const bool injecting = g_injecting, from_addon = g_from_addon;
     g_injecting = true;
-    parse_input(line.c_str(), mode);
+    g_from_addon = (mode & kFromAddon) != 0;
+    parse_input(line.c_str(), mode & ~kFromAddon);
     g_injecting = injecting;
+    g_from_addon = from_addon;
 }
 
 bool ready()

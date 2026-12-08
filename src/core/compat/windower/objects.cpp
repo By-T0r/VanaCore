@@ -524,7 +524,8 @@ public:
             say(calling(), console_text(text));
     }
     void __stdcall Clear() override {}
-    // A Windower console command: "input <line>" runs a game command line; anything else is a
+    // A Windower console command: "input <line>" runs a game command line (the plugin's, handed to the game:
+    // chat::kFromAddon, so an alias whose command runs its own trigger doesn't run again for it); anything else is a
     // Windower command, typed as //<command>.
     void __stdcall SendCommand(const char* command, bool) override
     {
@@ -535,11 +536,12 @@ public:
             line.erase(line.begin());
         if (line.empty())
             return;
+        int mode = 1;
         if (_strnicmp(line.c_str(), "input ", 6) == 0)
-            line.erase(0, 6);
+            line.erase(0, 6), mode |= chat::kFromAddon;
         else if (line.front() != '/')
             line = "//" + line;
-        chat::run(1, line);
+        chat::run(mode, line);
     }
 };
 

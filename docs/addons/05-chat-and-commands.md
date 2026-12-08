@@ -30,12 +30,17 @@ characters past ASCII should go through `vana.encoding.to_shift_jis` first (belo
 ## Running a command or saying something
 
 ```lua
-vana.chat.run(line[, mode])   -- runs `line` as if typed, on the next frame
+vana.chat.run(line[, mode[, from_addon]])   -- runs `line` as if typed, on the next frame
 ```
 
 Anything the player could type: a game command (`'/ma "Cure IV" <t>'`, `'/p Pulling'`, `'/equip main "Excalibur"'`), a
 VanaCore command (`'/addon reload tparty'`, `'/bind ^f1 /ja "Provoke" <t>'`), or a line of chat. It goes through every
 addon's `command` handlers like a typed line, with `e.injected` true.
+
+`from_addon` true says the line is one the addon hands the game on its own account, as Windower's `input` and Ashita's
+`QueueCommand` do. It changes one thing: an alias whose command runs its own trigger again (`/alias /dismount /all
+/dismount`) doesn't run for it, so `'/dismount'` goes to the game, where an addon passing on the alias's own command
+(Send's `input /dismount`) would otherwise start it again, round for ever. `'//dismount'` still runs the alias.
 
 Plain chat (no leading `/`) goes to the current chat mode as the game would send it. Mind what you send: the server
 sees it as the player's.

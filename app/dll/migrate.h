@@ -14,12 +14,15 @@
 //
 //   Windower (4)                             VanaCore
 //   addons\<name>\ (not libs)            ->  addons\windower\<name>\ (an addon's data\ with it: GearSwap's sets)
+//   addons\libs\ that VanaCore doesn't   ->  addons\windower\libs\ (a library from elsewhere: HealBot's lor\; VanaCore's own
+//     carry (not LuaSec's ssl)                 stay VanaCore's, and LuaSec's ssl.dll can't load into its LuaJIT)
 //   plugins\<name>.dll                   ->  plugins\windower\<name>.dll
 //   scripts\ (but init.txt)              ->  scripts\
 //   scripts\init.txt, settings.xml's     ->  scripts\boot.txt: lua load <a> as /addon load <a> windower, the launcher's
 //     autoloaded plugins                       plugins as /plugin load <p> windower, bind/alias/wait/exec/input as
 //                                              VanaCore's /bind, /alias, /wait, /exec and the command; Windower's own
-//                                              settings (console_*, game_*) as comments
+//                                              settings (console_*, game_*) and // lines (Windower's comments) as
+//                                              comments
 //
 // boot.txt gets the lines at its end under a comment naming where they came from, without the loads it has already (a second
 // run adds nothing), and is kept first as boot.txt.before-migrate (once).
@@ -40,6 +43,7 @@ struct Found {
     std::wstring root;                         // the install's own folder (the picked one, or Ashita\ / Windower4\ in it)
     std::vector<std::wstring> addons, plugins; // folder names; .dll names without .dll
     std::vector<std::wstring> configs;         // Ashita: folders under config\ to copy
+    std::vector<std::wstring> libs;            // Windower: what's in addons\libs that VanaCore doesn't carry (lor\, ...)
     std::vector<std::wstring> scripts;         // files under scripts\ (relative), the boot script left out
     std::wstring script;                       // the boot script's path, "" when there's none
     std::vector<std::string> lines;            // its lines as boot.txt's (UTF-8), comments for the ones that aren't VanaCore's
@@ -51,6 +55,7 @@ bool find(Kind kind, const std::wstring& picked, const std::wstring& vanacore, F
 
 struct Result {
     int addons = 0, plugins = 0, configs = 0, scripts = 0; // copied (with at least one file new)
+    int libs = 0;                                          // Windower libraries copied (each with at least one file new)
     int files = 0, kept = 0, failed = 0;                   // files copied; already in VanaCore's folder (left); couldn't be
     int lines = 0, loads = 0;                              // boot.txt's new lines; of them, loads
     bool boot_failed = false;                              // boot.txt couldn't be written
@@ -62,5 +67,12 @@ Result run(const Found& found, const std::wstring& vanacore, const std::function
            const std::wstring& boot = L"boot.txt");
 
 const wchar_t* name_of(Kind kind);
+
+// Boot scripts (scripts\*.txt) a From Windower before App 0.1.13 wrote with init.txt's // comments run as commands
+// ("/Set console variables", "/Addons not loaded through the launcher", which opened /addons at every start, a load taken
+// out put back in): each such line in the "# From Windower (...)" part it was added in made the comment it was, worked out
+// from that init.txt (Windower's own init.txt's comments when it's gone). A script it changes is first kept as
+// <name>.txt.before-comments (once). From the App's start: nothing left to do, it changes nothing. The lines it fixed.
+int fix_windower_comments(const std::wstring& vanacore);
 
 } // namespace vcapp::migrate

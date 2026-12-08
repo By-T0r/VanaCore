@@ -1214,8 +1214,9 @@ void run_command(int32_t mode, const char* command, bool queue)
 {
     if (command == nullptr)
         return;
-    // Ashita's own modes (parse, script, force-handle) run as typed.
-    const int game_mode = mode < 0 ? 1 : mode;
+    // Ashita's own modes (parse, script, force-handle) run as typed. The line is the plugin's or addon's, handed to the game
+    // (chat::kFromAddon: an alias whose command runs its own trigger doesn't run again for it).
+    const int game_mode = (mode < 0 ? 1 : mode) | chat::kFromAddon;
     if (queue)
         chat::run(game_mode, command);
     else

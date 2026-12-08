@@ -60,6 +60,11 @@ void echo(std::string_view text, std::string_view source = "VanaCore");
 // Runs `line` as if it were typed (mode 1), on the next frame. As injected (a script's, an addon's), unless `mode` has
 // kTyped: then as typed into the chat line (the console's command line, a typed //lua), as the player's own.
 inline constexpr int kTyped = 0x40000000;
+// In `mode` too (run or execute): a line an addon or plugin hands the game on its own account (Windower's input,
+// windower.chat.input, Ashita's QueueCommand, a Windower plugin's SendCommand). An alias whose command runs its own
+// trigger doesn't run again for one (aliases::expand): with /alias /dismount /all /dismount, Send's input /dismount
+// here and on the other characters is the game's /dismount.
+inline constexpr int kFromAddon = 0x20000000;
 void run(int mode, std::string line);
 
 // Runs `line` now, as injected (see set_command_handler), or on the next frame when a command is

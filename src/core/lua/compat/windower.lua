@@ -2681,6 +2681,9 @@ end
 -- command. Several can be separated by semicolons. The text after "input" goes to the game as it was given, its trailing
 -- spaces too: Shortcuts sends '/mo "Ixion" ' (a mount has no target) and lets through only that exact line when it comes
 -- back as outgoing text, so a trimmed one was blocked and sent again, and no mount or menu pick ever reached the game.
+-- An input line is the addon's, handed to the game (vana.chat.run's from_addon): an alias whose command runs its own
+-- trigger doesn't run again for it (Send's input /dismount for alias dismount all /dismount, as in Windower, where an
+-- alias is a console command and /dismount the game's).
 function windower.send_command(command)
     local delay = 0
     for whole in (tostring(command) .. ';'):gmatch('(.-);') do
@@ -2709,10 +2712,11 @@ function windower.send_command(command)
                     line = '//' .. part
                 end
             end
+            local from_addon = input ~= nil
             if delay > 0 then
-                vana.tasks.once(delay, vana.chat.run, line)
+                vana.tasks.once(delay, function () vana.chat.run(line, 1, from_addon) end)
             else
-                vana.chat.run(line)
+                vana.chat.run(line, 1, from_addon)
             end
         end
     end
@@ -2722,7 +2726,7 @@ end
 -- and its autocomplete reads what's typed). paste: the clipboard's text after what's in it.
 windower.chat = partial('windower.chat', {
     input = function (text)
-        vana.chat.run(tostring(text))
+        vana.chat.run(tostring(text), 1, true)
     end,
     is_open = function () return game.world().chat_open end,
     get_input = function () return (vana.chat.input()) end,

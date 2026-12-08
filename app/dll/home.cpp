@@ -96,8 +96,10 @@ Home::Home(const VanaCoreAppHost& host) : host_(host), dir_(host.dir), app_ini_(
     if (GetFileAttributesW((dir_ + L"\\VanaCore.exe").c_str()) != INVALID_FILE_ATTRIBUTES)
         game_ = dir_ + L"\\VanaCore.exe";
     reload_version();
-    if (!game_.empty()) // VanaCore's addon and plugin folders, each with its README, where they aren't there
+    if (!game_.empty()) { // VanaCore's addon and plugin folders, each with its README, where they aren't there
         vanacore::folders::make(dir_, [](const std::wstring&) {});
+        migrate::fix_windower_comments(dir_); // (boot scripts an older From Windower ran init.txt's // comments in)
+    }
     load_servers(); // (the one picked: its file is ini_)
     detect();
     load_pivot();

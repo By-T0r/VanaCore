@@ -23,8 +23,9 @@ namespace vanacore::gamepad {
 
 // A DirectInput controller's state read (DIJOYSTATE, 80 bytes, or DIJOYSTATE2, 272): changed in place
 void on_dinput_state(void* device, DWORD size, void* state);
-// Its buffered reads (DIDEVICEOBJECTDATA entries): each through the events, changed in place; blocked ones dropped
-void on_dinput_data(void* device, DWORD object_size, void* data, DWORD* count);
+// Its buffered reads (DIDEVICEOBJECTDATA entries): each through the events, changed in place; blocked ones dropped.
+// `capacity`: *count as the game passed it; `flags` the read's (for Ashita plugins' callbacks).
+void on_dinput_data(void* device, DWORD object_size, void* data, DWORD* count, DWORD capacity, DWORD flags);
 // XInputGetState's result for controller `user` (XINPUT_STATE, 16 bytes): changed in place
 void on_xinput_state(DWORD user, void* state);
 

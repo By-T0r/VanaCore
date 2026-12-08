@@ -35,6 +35,9 @@ bool typing_blocks();
 // the ini are the lasting setting, and a file change through reload() wins).
 bool block_during_input();
 void set_block_during_input(bool block);
+// keyboard.silentbinds, the same way: IKeyboard::Get/SetSilentBinds
+bool silent();
+void set_silent(bool on);
 
 // /bind, //bind, /unbind, //unbind, /unbindall: true if `line` is one of them (done).
 //   /bind [up|down] <key> <command>   the key: modifiers (^ Ctrl, ! Alt, @ Win, # Apps, + or ~ Shift; % only while

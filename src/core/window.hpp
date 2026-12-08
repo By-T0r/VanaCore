@@ -32,6 +32,10 @@ void install(HWND window);
 // The game window, once install() has it (nullptr before).
 HWND handle();
 
+// A plugin's DLL, just loaded (compat/ashita, compat/windower): its ScreenToClient, ClientToScreen and GetClientRect on
+// the game window answer in the game's pixels (its back buffer's), as Ashita and Windower plugins take the window's to be
+void plugin_pixels(HMODULE module);
+
 // The game window has been the foreground window (it has been in front since install()).
 bool was_in_front();
 

@@ -489,6 +489,33 @@ bool on_key(WPARAM key, LPARAM flags)
     return windower::on_key(key, flags, blocked) || blocked;
 }
 
+namespace {
+// The key message take_key let through from the queue, which the window procedure gets next (as binds.cpp's)
+struct LetThrough {
+    UINT message = 0;
+    WPARAM wparam = 0;
+    LPARAM lparam = 0;
+};
+LetThrough g_let_through;
+} // namespace
+
+bool take_key(UINT message, WPARAM wparam, LPARAM lparam, bool queued)
+{
+    const LetThrough last = std::exchange(g_let_through, LetThrough{});
+    if (!queued && last.message == message && last.wparam == wparam && last.lparam == lparam)
+        return false;
+    const bool press = message == WM_KEYDOWN || (message == WM_SYSKEYDOWN && wparam != VK_F4);
+    const bool taken = on_key(wparam, lparam) || addons::on_key(wparam, lparam, false) || (press && ashita::keyboard_blocked());
+    if (queued && !taken)
+        g_let_through = LetThrough{message, wparam, lparam};
+    return taken;
+}
+
+bool mouse_blocked()
+{
+    return ashita::mouse_blocked();
+}
+
 bool wants_gamepad()
 {
     return ashita::wants_gamepad();
@@ -499,9 +526,9 @@ void on_controller_state(void* device, DWORD size, void* data)
     ashita::on_controller_state(device, size, data);
 }
 
-void on_controller_data(void* device, DWORD object_size, void* data, DWORD* count)
+void on_controller_data(void* device, DWORD object_size, void* data, DWORD* count, DWORD capacity, DWORD flags)
 {
-    ashita::on_controller_data(device, object_size, data, count);
+    ashita::on_controller_data(device, object_size, data, count, capacity, flags);
 }
 
 bool on_controller_button(std::uint32_t& offset, std::int32_t& value, bool injected)
@@ -558,6 +585,33 @@ void on_present(void*, const RECT* source, const RECT* dest, HWND window, const 
 void on_scene(void* device, bool begin)
 {
     ashita::on_scene(device, begin);
+}
+
+bool wants_draws()
+{
+    return ashita::wants_draws();
+}
+
+bool on_draw_primitive(std::uint32_t type, std::uint32_t start_vertex, std::uint32_t count)
+{
+    return ashita::on_draw_primitive(type, start_vertex, count);
+}
+
+bool on_draw_indexed_primitive(std::uint32_t type, std::uint32_t min_index, std::uint32_t num_vertices, std::uint32_t start_index,
+                               std::uint32_t count)
+{
+    return ashita::on_draw_indexed_primitive(type, min_index, num_vertices, start_index, count);
+}
+
+bool on_draw_primitive_up(std::uint32_t type, std::uint32_t count, const void* vertices, std::uint32_t stride)
+{
+    return ashita::on_draw_primitive_up(type, count, vertices, stride);
+}
+
+bool on_draw_indexed_primitive_up(std::uint32_t type, std::uint32_t min_index, std::uint32_t num_vertices, std::uint32_t count,
+                                  const void* indices, std::uint32_t index_format, const void* vertices, std::uint32_t stride)
+{
+    return ashita::on_draw_indexed_primitive_up(type, min_index, num_vertices, count, indices, index_format, vertices, stride);
 }
 
 void draw_objects(void* device)

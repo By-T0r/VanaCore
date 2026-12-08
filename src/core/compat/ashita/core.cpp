@@ -24,6 +24,7 @@
 #include "../../gamepad.hpp"
 #include "../../graphics.hpp"
 #include "../../ini.hpp"
+#include "../../input.hpp"
 #include "../../log.hpp"
 #include "../../packets.hpp"
 #include "../../pivot.hpp"
@@ -31,6 +32,7 @@
 #include "../../scan.hpp"
 #include "../../window.hpp"
 #include "backend.hpp"
+#include "host.hpp"
 
 namespace vanacore::ashita {
 namespace {
@@ -785,6 +787,71 @@ struct LogImpl {
 std::mutex g_offsets_lock;
 std::map<std::pair<std::string, std::string>, int32_t> g_offsets; // (section, key), lower case
 
+// What Ashita's offset manager starts with: config\ashita\ashita.offsets.ini, the same in 4.16 and 4.30 (a key it hasn't
+// is 0, as in Ashita.dll's OffsetManager::Get). Plugins read the game's objects by them: XIUI+ takes the game's chat line
+// over for its own chat bar with [chat.inputtext], and without it the line opened hidden under XIUI+'s chat.
+struct KnownOffset {
+    const char* section;
+    const char* key;
+    int32_t offset;
+};
+constexpr KnownOffset kKnownOffsets[] = {
+    {"chat.inputtext", "inputtext.main", 0x7E30},
+    {"chat.inputtext", "inputtext.state", 0xF108},
+    {"chat.inputtext", "inputtext.history.count", 0x06BC},
+    {"chat.inputtext", "inputtext.history.index", 0x06C0},
+    {"chat.inputtext", "inputtext.raw.string", 0x06C4},
+    {"chat.inputtext", "inputtext.raw.length", 0x0888},
+    {"chat.inputtext", "inputtext.raw.caret", 0x0A58},
+    {"chat.inputtext", "inputtext.parsed.string", 0x088C},
+    {"chat.inputtext", "inputtext.parsed.length", 0x0A50},
+    {"chat.inputtext", "inputtext.parsed.lengthmax", 0x0A54},
+    {"chat.inputtext", "inputtext.display.string", 0x6E04},
+    {"chat.logfile", "offset1", 0x0000},
+    {"chat.logfile", "offset2", 0x0000},
+    {"chat.logfile", "offset3", 0x0004},
+    {"chat.logfile", "offset4", 0x02F4},
+    {"chat.parseautotranslate.this", "offset1", 0x0000},
+    {"chat.parseautotranslate.this", "offset2", 0x0000},
+    {"chat.parseautotranslate.this", "offset3", 0x7E6C},
+    {"inventory", "offset", 0x0007},
+    {"inventory.selecteditem", "name.offset1", 0x0000},
+    {"inventory.selecteditem", "name.offset2", 0x000C},
+    {"inventory.selecteditem", "name.offset3", 0x001C},
+    {"inventory.selecteditem", "name.offset4", 0x0CC8},
+    {"inventory.selecteditem", "id.offset1", 0x0000},
+    {"inventory.selecteditem", "id.offset2", 0x000C},
+    {"inventory.selecteditem", "id.offset3", 0x001C},
+    {"inventory.selecteditem", "id.offset4", 0x00B0},
+    {"inventory.selecteditem", "index.offset1", 0x0000},
+    {"inventory.selecteditem", "index.offset2", 0x000C},
+    {"inventory.selecteditem", "index.offset3", 0x0026},
+    {"player.hasability", "offset1", 0x0001},
+    {"player.hasability", "offset2", 0x000B},
+    {"player.hasability", "offset3", 0x001E},
+    {"player.hasspell", "offset1", 0x0001},
+    {"player.hasspell", "offset2", 0x000C},
+    {"player.hasspell", "offset3", 0x0018},
+    {"player.joblevels", "offset1", 0x0002},
+    {"player.joblevels", "offset2", 0x001A},
+    {"player.joblevels", "offset3", 0x002B},
+    {"player.jobmasterlevels", "offset1", 0x0002},
+    {"player.jobmasterlevels", "offset2", 0x001A},
+    {"player.loginstatus", "offset1", 0x0094},
+    {"player.pettp", "offset1", 0x000C},
+    {"target.settarget", "offset1", 0x0002},
+    {"target.settarget", "offset2", 0x0016},
+    {"target.settarget", "offset3", 0x0017},
+    {"target.target", "offset1", 0x02F4},
+};
+
+void seed_offsets()
+{
+    const std::lock_guard lock(g_offsets_lock);
+    for (const KnownOffset& known : kKnownOffsets)
+        g_offsets.try_emplace({known.section, known.key}, known.offset);
+}
+
 struct OffsetImpl {
     static void Add(void*, const char* section, const char* key, int32_t offset)
     {
@@ -1033,6 +1100,9 @@ struct InputImpl {
     static void* GetKeyboard(void* c) { return links(c).keyboard; }
     static void* GetMouse(void* c) { return links(c).mouse; }
     static void* GetXInput(void* c) { return links(c).xinput; }
+    // [input] gamepad.disable, for the session (as /vana's switch, live)
+    static bool GetDisableGamepad(void*) { return input::gamepads_disabled(); }
+    static void SetDisableGamepad(void*, bool off) { input::disable_gamepads(off); }
 };
 
 struct KeyboardImpl {
@@ -1095,12 +1165,22 @@ struct KeyboardImpl {
     static void RemoveCallback(void*, const char* alias) { input_remove(alias, InputDevice::Keyboard); }
     static bool GetBlockBindsDuringInput(void*) { return binds::block_during_input(); }
     static void SetBlockBindsDuringInput(void*, bool block) { binds::set_block_during_input(block); }
+    // The game kept from the keyboard (host.hpp), the Windows keys and the binds' chat lines: for this session, as Ashita
+    static bool GetBlockInput(void*) { return keyboard_blocked(); }
+    static void SetBlockInput(void*, bool block) { block_keyboard(block); }
+    static bool GetWindowsKeyEnabled(void*) { return input::windows_key_enabled(); }
+    static void SetWindowsKeyEnabled(void*, bool on) { input::set_windows_key_enabled(on); }
+    static bool GetSilentBinds(void*) { return binds::silent(); }
+    static void SetSilentBinds(void*, bool silent) { binds::set_silent(silent); }
 };
 
 struct MouseImpl {
     // Called with the mouse's window messages over the game window, in the game's pixels (host.cpp)
     static void AddCallback(void*, const char* alias, sdk::mousecallback_f mouse) { input_add_mouse(alias, mouse); }
     static void RemoveCallback(void*, const char* alias) { input_remove(alias, InputDevice::Mouse); }
+    // The game kept from the mouse (host.hpp)
+    static bool GetBlockInput(void*) { return mouse_blocked(); }
+    static void SetBlockInput(void*, bool block) { block_mouse(block); }
 };
 
 // IController (DirectInput controllers) and IXInput: callbacks for each read and each change (gamepad.cpp), presses
@@ -1179,6 +1259,7 @@ void build_core(Links& a, Links& b)
     b.log = make<v430::LogManagerObject, LogImpl>(&b);
     a.offsets = make<v416::OffsetManagerObject, OffsetImpl>(&a);
     b.offsets = make<v430::OffsetManagerObject, OffsetImpl>(&b);
+    seed_offsets();
     a.pointers = make<v416::PointerManagerObject, PointerImpl>(&a);
     b.pointers = make<v430::PointerManagerObject, PointerImpl>(&b);
     a.plugins = make<v416::PluginManagerObject, PluginManagerImpl>(&a);

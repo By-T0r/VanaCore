@@ -722,6 +722,18 @@ void set_block_during_input(bool block)
         log::write(L"Binds: keyboard.blockbindsduringinput=%d (set by an addon or plugin)", block ? 1 : 0);
 }
 
+bool silent()
+{
+    return g_silent;
+}
+
+void set_silent(bool on)
+{
+    if (g_silent != on)
+        log::write(L"Binds: keyboard.silentbinds=%d (set by an addon or plugin)", on ? 1 : 0);
+    g_silent = on;
+}
+
 bool typing_blocks()
 {
     if (!g_block_during_input)

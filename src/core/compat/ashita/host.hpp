@@ -107,6 +107,16 @@ void on_present(const RECT* source, const RECT* dest, HWND window, const RGNDATA
 // The game's device begins (after the real call) or ends (before it) a scene: plugins' Direct3DBeginScene and
 // Direct3DEndScene, with whether the scene draws on the back buffer. Minimap builds its map texture in the first.
 void on_scene(void* device, bool begin);
+// The game's draw calls (overlay.cpp's device hooks, outside Present): plugins' Direct3DDrawPrimitive,
+// Direct3DDrawIndexedPrimitive, Direct3DDrawPrimitiveUP and Direct3DDrawIndexedPrimitiveUP. True: one blocked the draw.
+// wants_draws() first, for each draw: true on the game's thread while a plugin uses Direct3D. XIUI+ reads the world's
+// camera in these, for its chat bubbles and target rings.
+bool wants_draws();
+bool on_draw_primitive(uint32_t type, uint32_t start_vertex, uint32_t count);
+bool on_draw_indexed_primitive(uint32_t type, uint32_t min_index, uint32_t num_vertices, uint32_t start_index, uint32_t count);
+bool on_draw_primitive_up(uint32_t type, uint32_t count, const void* vertices, uint32_t stride);
+bool on_draw_indexed_primitive_up(uint32_t type, uint32_t min_index, uint32_t num_vertices, uint32_t count, const void* indices,
+                                  uint32_t index_format, const void* vertices, uint32_t stride);
 // Draws plugins' fonts and primitives (between text::begin and text::end).
 void draw(void* device);
 
@@ -118,16 +128,26 @@ bool on_mouse(int type, int x, int y, WPARAM wparam);
 
 // The game's DirectInput keyboard reads, as DirectInput filled them (input.cpp): plugins' keyboard
 // callbacks may change them (Thirdparty holds down the keys other programs send). `capacity` is how
-// many events `data` has room for.
+// many events `data` has room for (*count as the game passed it); the callbacks get `flags`, then `capacity`, as Ashita
+// calls them.
 void on_keyboard_state(void* device, DWORD size, void* data);
 void on_keyboard_data(void* device, DWORD object_size, void* data, DWORD* count, DWORD capacity, DWORD flags);
 // A key's window message (WM_KEYDOWN, WM_KEYUP and their WM_SYS forms): the virtual key and the
 // message's flags, as a keyboard hook has them. True when a plugin's callback blocked it.
 bool on_key(WPARAM key, LPARAM flags);
+// IKeyboard::SetBlockInput and IMouse::SetBlockInput, one switch each for every plugin, as Ashita has them (XIUI+ blocks
+// the keyboard while its chat line has it and the mouse while it's over its chat). The keyboard's: the game's DirectInput
+// keyboard reads no key press, the callbacks none either (on_keyboard_state, on_keyboard_data empty them first), and
+// plugins::take_key keeps the key presses' messages from the game after the callbacks had them. The mouse's: window.cpp
+// keeps the mouse's messages from the game after the callbacks had them. Both are let go when a plugin crashes.
+bool keyboard_blocked();
+void block_keyboard(bool block);
+bool mouse_blocked();
+void block_mouse(bool block);
 // Controllers' callbacks (IController::AddCallback, IXInput::AddCallback): plugins::on_controller_* and on_xinput_*
 bool wants_gamepad();
 void on_controller_state(void* device, DWORD size, void* data);
-void on_controller_data(void* device, DWORD object_size, void* data, DWORD* count);
+void on_controller_data(void* device, DWORD object_size, void* data, DWORD* count, DWORD capacity, DWORD flags);
 bool on_controller_button(uint32_t& offset, int32_t& value, bool injected);
 void on_xinput_state(DWORD user, void* state);
 bool on_xinput_button(uint32_t& button, int32_t& value, bool injected);

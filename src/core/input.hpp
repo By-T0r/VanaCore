@@ -106,5 +106,9 @@ bool gamepads_disabled();
 
 // [input] keyboard.windowskeyenabled read again from the settings file (overlay's reload): live, no restart
 void reload(const wchar_t* ini);
+// ... as it is now, and set for this session (an Ashita plugin's IKeyboard::SetWindowsKeyEnabled): the file's value comes
+// back when it's read again with another
+bool windows_key_enabled();
+void set_windows_key_enabled(bool on);
 
 } // namespace vanacore::input

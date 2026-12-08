@@ -61,7 +61,7 @@ as before.
 The player sees your hide in the **HUD Manager** (`/hud`) as if they had switched it on themselves: the element's Hide
 switch shows on and is locked, its tooltip names your addon, and its box isn't drawn in the game. The switch goes back
 when you show the element again or unload. `vana.gameui.hidden(element)` answers who has an element hidden, as one string
-of names (or `nil`); fancychat counts for `chat_log` and `chat_input`. It doesn't include the player's own switch.
+of names (or `nil`); fancychat counts for `chat_log` and `chat_input`, and the XIUI+ plugin (`XIUIplus`) for `chat_log`. It doesn't include the player's own switch.
 
 ## The elements
 

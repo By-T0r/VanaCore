@@ -162,7 +162,8 @@ object, the input line is at +0x7E30:
   line's own drawing), so a window that isn't drawn has a stale copy: `[client] input.hide` moves the window off
   the screen rather than skipping its draw, and does so by itself while fancychat's input bar is on (its setting read
   from the addon's state with `addons::ask`). The same ask says whether fancychat pins the game's chat windows
-  closed; then the chat window's calc (0x101611a0,
+  closed, and so does the XIUI+ plugin being loaded (`plugins::details("XIUIplus")`, not crashed: it skips the logs'
+  draw itself, but a new line still opened them over its chat, issue 33); then the chat window's calc (0x101611a0,
   `A1 ?? ?? ?? ?? 83 EC 24 55 56 8B F1 8A 48 08`) is run with the line timer (+0x34, lines = timer / +0x4e)
   zeroed and its `open` argument dropped, so the window never grows.
   With `[client] menus.ontop` (default 1), each game window drawn (OnDraw, its rect at +0x3A) over fancychat's
@@ -785,7 +786,7 @@ Every call into a plugin goes through `call_plugin(plugin, "what", lambda)`:
 | `IConfigurationManager` | INI files under `config\` by alias. `boot` is vanacore.ini (read-only), and `ashita.language` its `[language]`. A value a plugin sets (`SetValue`) is written to the alias's file there and then, on its own line with the file's layout and comments kept (`ini::set`), as Ashita's does: Minimap sets each change that way and never calls `Save`. `Save` with no file named writes the file the alias was loaded from |
 | `ILogManager` | Into VanaCore's log as `[plugin] level: message` |
 | `IPointerManager` | **Ashita's own pointer table** (`config\ashita\ashita.pointers.ini` in an Ashita install: `chat.parseinputtext`, `packets.decryptbuffer`, `entitymap`, `inventory`, `player.loginstatus`, ...). These are the same patterns, modules and offsets, compiled into VanaCore and scanned on request. Plugins also add their own patterns |
-| `IOffsetManager` | Ashita's offsets table, the same way |
+| `IOffsetManager` | **Ashita's offsets table** (`config\ashita\ashita.offsets.ini`, the same in 4.16 and 4.30: `[chat.inputtext]`, `[target.target]`, `[player.joblevels]`, ...), compiled into VanaCore and there from the start; plugins add and delete their own. A key it hasn't is 0, as in Ashita. XIUI+ takes the game's chat line over for its own chat bar with `[chat.inputtext]` |
 | `IMemoryManager` | `IEntity` (all 268/270 getters and setters), `IParty` (with status icons), `IPlayer` (stats, skills, job points, buffs, key items, known spells, job levels via the game's own functions), `ITarget` (and the target window, the game's `g_pTkTarget`), `IRecast` (the abilities' 31 timer slots and the spells' recasts, in 1/60 s), `IInventory` (containers, treasure pool, equipment, check info), `IAutoFollow` and `ICastBar`. **All read and written in place** in the game's structures (2.5), through the SDK's struct layouts |
 | `IResourceManager` | Items, abilities, spells, status icons and string tables from the DATs (6.2.6); entities by index and id; DAT paths by file id. `GetTexture` isn't done yet |
 | `IFontManager` / `IPrimitiveManager` | Font objects are drawn by VanaCore's text renderer: position, font, height, colours, outline, background, right justification, parents and **anchors** (`anchor`: the corner of its own box the position goes to; `anchor_parent`: the corner of the parent, or the screen, it counts from). A background that keeps a size of its own (`auto_resize` off), has a texture or a border is a box of its own under the text, put where the font is each frame (its position and `HitTest` say so), and is drawn for a font with no text too when it keeps a size of its own (Points' compact bar is such a box); otherwise it's painted round the text at the text's size. D3DX reads Targa (`.tga`) images as well as what WIC does. Primitives are filled or textured rectangles (a texture stretched over it, tinted by its colour, moved by its offset), with their borders. Shift + left drag moves a font that can be focused and isn't locked, as Ashita does. Objects are owned by their plugin (6.2.3) |
@@ -798,17 +799,19 @@ Plugin events VanaCore raises:
 
 - `HandleCommand`;
 - `HandleIncomingPacket` and `HandleOutgoingPacket`;
+- `HandleIncomingText` and `HandleOutgoingText`;
 - `Direct3DInitialize`, `Direct3DBeginScene`, `Direct3DEndScene` (the game's scenes, with whether they draw on the back
   buffer; Minimap builds its map texture in the first, so without it the minimap never drew) and `Direct3DPresent`;
+- `Direct3DDrawPrimitive`, `Direct3DDrawIndexedPrimitive`, `Direct3DDrawPrimitiveUP` and `Direct3DDrawIndexedPrimitiveUP`:
+  each of the game's draw calls outside Present, to each plugin with `UseDirect3D` in call order and then to addons'
+  `d3d_dp` and the like, as Ashita.dll's device does it (`PluginManager::Direct3D_DrawPrimitive`): the first plugin to
+  return true has the draw skipped, and the ones after it aren't asked. XIUI+ reads the world's camera in these, for its
+  chat bubbles and target rings;
 - `HandleEvent`.
 
-Not raised yet:
-
-- `HandleIncomingText` and `HandleOutgoingText` (the chat log text hooks);
-- `Direct3DSetRenderState` and the draw-call callbacks.
-
-One consequence: the VanaView plugin's fog, which relies on `Direct3DSetRenderState`, never
-worked, so VanaCore reimplemented VanaView natively.
+Not raised yet: `Direct3DSetRenderState`. Ashita 4.16 raises it; 4.30's device doesn't (its `SetRenderState` only
+puts in Ashita's own fill mode and ambient light). One consequence: the VanaView plugin's fog, which relies on it,
+never worked, so VanaCore reimplemented VanaView natively.
 
 #### 6.2.5 Game structures in the SDK's layouts
 
@@ -919,7 +922,7 @@ overlays themselves; cexidats 1.17 reads its DATs through the game's own path in
 The typedefs are **raw `__stdcall` function pointers**, not `std::function`:
 
 ```
-HRESULT getdevicedatacallback_f(IDirectInputDevice8A*, DWORD cbObjectData, DIDEVICEOBJECTDATA* rgdod, DWORD* pdwInOut, DWORD capacity, DWORD flags)
+HRESULT getdevicedatacallback_f(IDirectInputDevice8A*, DWORD cbObjectData, DIDEVICEOBJECTDATA* rgdod, DWORD* pdwInOut, DWORD dwFlags, DWORD room)
 HRESULT getdevicestatecallback_f(IDirectInputDevice8A*, DWORD cbData, void* lpvData)
 BOOL    keyboardcallback_f(WPARAM vk, LPARAM keystrokeFlags, bool blocked)
 BOOL    mousecallback_f(uint32_t msg, WPARAM wParam, LPARAM lParam, bool blocked)
@@ -934,19 +937,58 @@ Semantics, as we worked them out:
   this for keys that external programs send through Windower's `WindowerMMFKeyboardHandler_<pid>`
   memory-mapped file.
 - **`getdevicedatacallback_f`** is called **after** the real `GetDeviceData`. `*pdwInOut` is the
-  count returned and **the 5th argument is the buffer's capacity**: the original `*pdwInOut`
-  before the call. We found that from Thirdparty's code: it appends events at
-  `rgdod[count] .. rgdod[capacity-1]` and updates `*pdwInOut`. The 6th argument is `dwFlags`.
-  Skip the call when `rgdod` is null, which is a count query.
+  count returned, **the 5th argument is the read's `dwFlags`** and **the 6th the original
+  `*pdwInOut`**, the buffer's room, as Ashita.dll's GetDeviceData wrapper pushes them (4.2 and 4.3
+  alike), for the keyboard and controllers. XIUI+ reads the 5th for `DIGDD_PEEK`. Thirdparty takes
+  the 5th for the room it appends events into (`rgdod[count] .. rgdod[room-1]`), so in Ashita it
+  gets 0 and adds none: the keys it sends reach the game through the state callback. Skip the call
+  when `rgdod` is null, which is a count query.
 - **`keyboardcallback_f`** gets each key's **window message**: WM_KEYDOWN, WM_KEYUP and the
   WM_SYS forms, with the virtual key and the message's `lParam`. That `lParam` has the same bit
   layout as a `WH_KEYBOARD` hook's (repeat count, scan code, extended bit, context, previous
   state, transition). Return TRUE to block. **A blocked key down must also be hidden from
-  DirectInput** until it's released, otherwise the game still acts on it.
+  DirectInput** until it's released, otherwise the game still acts on it. **Ask it as the game's
+  loop takes the message from the queue**, not in the window procedure: Ashita asks from a
+  `WH_KEYBOARD` hook, which runs as `PeekMessage` hands the message over, before
+  `TranslateMessage` makes its character. FFXiMain's loop acts on the key and its `WM_CHAR` before
+  dispatching them (a letter opens the chat line with Full keyboard), so a key blocked only in
+  the window procedure still typed itself into the game's chat line. VanaCore asks plugins and
+  then addons in its `PeekMessageA` hook (`plugins::take_key`), and the window procedure asks only
+  about messages that didn't come through it. XIUI+'s chat showed only the last letter typed:
+  each opened the game's line, which XIUI+ then took over.
 - **`mousecallback_f`** gets each mouse window message over the game window, with `lParam` =
   `MAKELPARAM(x, y)` **in the game's pixels**, which is where the plugin draws. Return TRUE to
   block (Minimap's drag and wheel zoom). Minimap imports neither `ScreenToClient` nor
-  `GetCursorPos`, so the coordinates must already be right.
+  `GetCursorPos`, so the coordinates must already be right. Ashita passes client coordinates for
+  every message, the wheel's too (its `WH_MOUSE` hook calls `ScreenToClient`), and `wParam` is
+  the hook's `mouseData`.
+- **The game window's client area is the game's picture's size** to a plugin: under Ashita the
+  window is the back buffer's size. VanaCore's may not be (maximized, sized), so a plugin DLL's
+  imports of `ScreenToClient`, `ClientToScreen` and `GetClientRect` answer in the game's pixels
+  for the game window (`window::plugin_pixels`). XIUI+ reads its cursor with `GetCursorPos` and
+  `ScreenToClient`; with a 2560x1600 picture in a 2560x1521 window its cursor and clicks were 5%
+  too high, about 80 pixels at the bottom.
+
+`IKeyboard::SetBlockInput` and `IMouse::SetBlockInput` are one switch each for every plugin
+(Ashita.dll 4.30: a byte at `+4` of `IKeyboard`'s and `IMouse`'s objects). What they do, from
+Ashita.dll:
+
+- **Keyboard**: the keyboard's `GetDeviceState` wrapper empties the 256 keys and its
+  `GetDeviceData` wrapper the events (count 0), **before** the plugins' callbacks see them; and
+  the `WH_KEYBOARD` hook blocks every key message after binds and the callbacks had it. VanaCore
+  keeps the releases (the buffered ones and the messages), so a key held as the block began is
+  let go in the game, and a press made during the block is hidden from DirectInput until it's
+  released, so an Enter that sent a line and ended the block doesn't reach the game after. Alt+F4
+  still closes the window. XIUI+ blocks the keyboard while its chat line has it.
+- **Mouse**: the `WH_MOUSE` hook blocks every mouse message after the callbacks and the GUI had
+  it. VanaCore lets through a button's release the game had the press of (the game toggles a
+  button's held state on each message). XIUI+ blocks the mouse while it's over its chat.
+- Both are let go when a plugin crashes (it can't let them go itself).
+
+`GetWindowsKeyEnabled`/`SetWindowsKeyEnabled` are `[input] keyboard.windowskeyenabled` and
+`GetSilentBinds`/`SetSilentBinds` `keyboard.silentbinds`, set for the session (the settings file's
+value comes back when it's read again with another). `IInputManager::GetDisableGamepad`/`SetDisableGamepad`
+is `gamepad.disable` for the session.
 
 Order: plugins' DirectInput callbacks run first, then VanaCore's own filtering (ImGui capture,
 hidden keys). Typing in an ImGui box therefore still wins.

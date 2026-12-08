@@ -3040,7 +3040,7 @@ int gameui_image(lua_State* L)
 
 // gameui.hidden(element): who has one of the game's windows hidden, as one string of names ("yunaui, hidetarget"; an
 // addon's as its folder spells it; fancychat, which keeps the chat windows closed and the chat line off the screen with no
-// vana.gameui, for 'chat_log' and 'chat_input'), or nil while nobody does. The player's own [client] <element>.hide is
+// vana.gameui, for 'chat_log' and 'chat_input'; XIUIplus, the plugin, for 'chat_log'), or nil while nobody does. The player's own [client] <element>.hide is
 // not in it. For the HUD Manager's Hide switches, which show an addon's hide as theirs.
 int gameui_hidden(lua_State* L)
 {
@@ -3052,6 +3052,8 @@ int gameui_hidden(lua_State* L)
                            (std::strcmp(element, "chat_input") == 0 && chat::input_bar_addon());
         if (fancy)
             by += by.empty() ? "fancychat" : ", fancychat";
+        if (std::strcmp(element, "chat_log") == 0 && chat::chat_plugin_pinned())
+            by += by.empty() ? "XIUIplus" : ", XIUIplus";
         std::snprintf(names, sizeof names, "%s", by.c_str());
     }
     if (names[0] == '\0')

@@ -99,6 +99,50 @@ LPARAM to_game(HWND window, LPARAM lparam)
     return MAKELPARAM(static_cast<WORD>(static_cast<short>(at.x)), static_cast<WORD>(static_cast<short>(at.y)));
 }
 
+// Plugins take the game window's client area for the game's picture, pixel for pixel: under Ashita and Windower the window
+// is the game's size. Here it may not be (maximized, sized): XIUI+, asking where the cursor is (GetCursorPos then
+// ScreenToClient), drew its cursor and tested its clicks off by the difference, further off further down. A plugin's
+// ScreenToClient, ClientToScreen and GetClientRect on the game window answer in the game's pixels (plugin_pixels), as
+// its mouse callbacks have them (mouse()).
+decltype(&ScreenToClient) g_screen_to_client = nullptr;
+decltype(&ClientToScreen) g_client_to_screen = nullptr;
+decltype(&GetClientRect) g_get_client_rect = nullptr;
+
+bool game_pixels(HWND window, unsigned& width, unsigned& height)
+{
+    ui::game_screen(width, height);
+    return window != nullptr && window == g_window && g_mouse_scale && width != 0 && height != 0;
+}
+
+BOOL WINAPI plugin_screen_to_client(HWND window, LPPOINT point)
+{
+    unsigned width = 0, height = 0;
+    const BOOL ok = g_screen_to_client(window, point);
+    if (ok && point != nullptr && game_pixels(window, width, height))
+        *point = scaled(window, *point, width, height);
+    return ok;
+}
+
+BOOL WINAPI plugin_client_to_screen(HWND window, LPPOINT point)
+{
+    unsigned width = 0, height = 0;
+    RECT client{};
+    if (point != nullptr && game_pixels(window, width, height) && GetClientRect(window, &client)) {
+        point->x = MulDiv(point->x, client.right, static_cast<int>(width));
+        point->y = MulDiv(point->y, client.bottom, static_cast<int>(height));
+    }
+    return g_client_to_screen(window, point);
+}
+
+BOOL WINAPI plugin_client_rect(HWND window, LPRECT rect)
+{
+    unsigned width = 0, height = 0;
+    const BOOL ok = g_get_client_rect(window, rect);
+    if (ok && rect != nullptr && game_pixels(window, width, height))
+        *rect = RECT{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+    return ok;
+}
+
 bool held(int key)
 {
     return (GetKeyState(key) & 0x8000) != 0;
@@ -341,9 +385,12 @@ bool mouse(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
     const bool by_plugins = !by_gui && plugins::on_mouse(type, in_game.x, in_game.y, delta, wparam);
     const bool by_addons = addons::on_mouse(type, in_ui.x, in_ui.y, in_game.x, in_game.y, delta, by_plugins || by_gui,
                                             by_gui ? &gui::taken_by() : nullptr);
-    const bool taken = by_addons || by_plugins || by_gui;
+    // an Ashita plugin's IMouse::SetBlockInput, after the callbacks as in Ashita (but a release the game had the press of:
+    // it toggles a button's held state on each, so one held as the block began would stay held)
+    const bool blocked = plugins::mouse_blocked() && !(release && (g_game_down & game_bit(message)) != 0);
+    const bool taken = by_addons || by_plugins || by_gui || blocked;
     if (taken && (press || release))
-        mousediag::on_taken(message, by_gui ? "ImGui" : by_plugins ? "a plugin" : "an addon", in_ui.x, in_ui.y);
+        mousediag::on_taken(message, by_gui ? "ImGui" : by_addons && !by_plugins ? "an addon" : "a plugin", in_ui.x, in_ui.y);
     // the game reads the mouse through DirectInput too: what a plugin or addon took, it doesn't get there
     if (taken && !by_gui && (press || wheel))
         input::mouse_taken(press, wheel);
@@ -596,11 +643,11 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     const bool key = message == WM_KEYDOWN || message == WM_SYSKEYDOWN || message == WM_KEYUP || message == WM_SYSKEYUP;
     if (((key && wparam != VK_SNAPSHOT) || message == WM_CHAR) && gui::on_key(message, wparam, lparam))
         return 0;
-    // Key binds (those the game's loop took from the queue were asked already, input.cpp), then plugins' keyboard
-    // callbacks, then [ui] hide.key: a key one takes is kept from the game's DirectInput keyboard too, until it's let go
+    // Key binds, then plugins' keyboard callbacks and addons' key events (those the game's loop took from the queue were
+    // asked already, input.cpp), then [ui] hide.key: a key one takes is kept from the game's DirectInput keyboard too,
+    // until it's let go
     const bool bound = key && binds::on_key(message, wparam, lparam);
-    if (key && (bound || plugins::on_key(wparam, lparam) || addons::on_key(wparam, lparam, false) ||
-                hideui::on_key(message, wparam, lparam))) {
+    if (key && (bound || plugins::take_key(message, wparam, lparam, false) || hideui::on_key(message, wparam, lparam))) {
         if (bound)
             addons::on_key(wparam, lparam, false, true);
         if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)
@@ -742,6 +789,13 @@ bool in_background()
 HWND handle()
 {
     return g_window;
+}
+
+void plugin_pixels(HMODULE module)
+{
+    imports::hook(module, "USER32.dll", "ScreenToClient", &plugin_screen_to_client, g_screen_to_client);
+    imports::hook(module, "USER32.dll", "ClientToScreen", &plugin_client_to_screen, g_client_to_screen);
+    imports::hook(module, "USER32.dll", "GetClientRect", &plugin_client_rect, g_get_client_rect);
 }
 
 namespace {

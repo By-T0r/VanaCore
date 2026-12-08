@@ -1198,7 +1198,7 @@ Hard-coded: manager `+0x8C` (anchors), `+0xA0` (anchor tops), window `+0x88` mar
 
 #### Chat window hide and Escape pin (`src/core/chat.cpp`)
 
-**Setting:** `[client] chat.hide`, `chat2.hide`; fancychat's Lua state (`kFancyChatAsk`, `chat_legacy.h`); `vana.gameui.hide('chat_log')`
+**Setting:** `[client] chat.hide`, `chat2.hide`; fancychat's Lua state (`kFancyChatAsk`, `chat_legacy.h`); the XIUI+ plugin loaded; `vana.gameui.hide('chat_log')`
 **What it does:** Detours the chat window's calc so a pinned log has its line timer (`+0x34`) and `+0x59` zeroed after the game's frame, and redirects the calc's cancel-key check call (`call_target(site+0x1D)`) to `chat_cancel_check`, which says "not pressed" while pinned. Hook stays on; behaviour only changes while pinned. `chat_legacy.h` and `chat_raw.h` contain no scans (Lua strings, `/raw` text parsing).
 
 | Signature | Finds | Pattern | Then |

@@ -504,11 +504,11 @@ void on_dinput_state(void* device, DWORD size, void* state_data)
         rest_d(bytes, end);
 }
 
-void on_dinput_data(void* device, DWORD object_size, void* data, DWORD* count)
+void on_dinput_data(void* device, DWORD object_size, void* data, DWORD* count, DWORD capacity, DWORD flags)
 {
     if (data == nullptr || count == nullptr || object_size < sizeof(DWORD) * 2)
         return;
-    plugins::on_controller_data(device, object_size, data, count);
+    plugins::on_controller_data(device, object_size, data, count, capacity, flags);
     auto* bytes = static_cast<std::uint8_t*>(data);
     if (*count == 0 || !listening()) {
         view_d_data(bytes, object_size, *count);

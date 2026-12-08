@@ -51,6 +51,7 @@
 #include "outline.hpp"
 #include "phraselist.hpp"
 #include "pluginapi.hpp"
+#include "plugins.hpp"
 #include "profilewin.hpp"
 #include "raise.hpp"
 #include "scan.hpp"
@@ -1121,6 +1122,10 @@ bool g_input_hide_addon = false;
 bool g_input_was_hidden = false; // input_hidden() as of the last frame: off again, the line goes back on the screen
 bool g_chat_pinned = false; // fancychat (not Show with legacy chat, not auto-hidden) keeps the game's chat windows closed
                             // (an addon's vana.gameui.hide('chat_log') is asked in chat_calc_hook)
+// The XIUI+ Ashita plugin (its file XIUIplus.dll) loaded and not crashed: it draws its own chat, so both logs are kept
+// closed the same way, as for fancychat. It skips the logs' draw itself, but under VanaCore a new line still opened them
+// over its chat (issue 33). Asked twice a second; with its own chat turned off the logs stay closed while it's loaded.
+bool g_chat_plugin = false;
 // [client] chat.hide=1, chat2.hide=1: log 1's or log 2's window kept closed the same way (the pin below) with no addon,
 // so it isn't seen: its lines never show, the chat line opening or Escape included. The chat line itself stays.
 bool g_chat_hide[2] = {};
@@ -1214,10 +1219,11 @@ int chat_log_of(const char* window)
     return -1;
 }
 
-// Whether log `which` (chat_log_of) is kept closed: by fancychat, [client] chat.hide / chat2.hide, or an addon's vana.gameui.hide
+// Whether log `which` (chat_log_of) is kept closed: by fancychat, XIUI+, [client] chat.hide / chat2.hide, or an addon's
+// vana.gameui.hide
 bool chat_log_pinned(int which)
 {
-    return which >= 0 && (g_chat_pinned || g_chat_hide[which] || gameui::hidden("chat_log"));
+    return which >= 0 && (g_chat_pinned || g_chat_plugin || g_chat_hide[which] || gameui::hidden("chat_log"));
 }
 
 void __fastcall chat_calc_hook(char* window, void* edx, char open)
@@ -2794,6 +2800,8 @@ void on_frame()
         const int bits = addons::ask("fancychat", kFancyChatAsk);
         g_input_hide_addon = (bits & 1) != 0;
         g_chat_pinned = (bits & 2) != 0 && g_chat_calc != nullptr;
+        plugins::Details xiui;
+        g_chat_plugin = g_chat_calc != nullptr && plugins::details("XIUIplus", xiui) && !xiui.crashed;
         unlatch_legacy();
         set_place_rests((bits & 8) != 0);
         int left = 0, top = 0, right = 0, bottom = 0;
@@ -3177,6 +3185,11 @@ bool input_bar_addon()
 bool chat_addon_pinned()
 {
     return g_chat_pinned;
+}
+
+bool chat_plugin_pinned()
+{
+    return g_chat_plugin;
 }
 
 bool raising()

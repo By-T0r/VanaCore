@@ -125,6 +125,9 @@ bool input_bar_addon();
 // True while fancychat keeps the game's chat windows closed (its own chat is up and not shown beside the legacy one), as
 // asked twice a second. Not [client] chat.hide, which is the player's own.
 bool chat_addon_pinned();
+// True while the XIUI+ plugin is loaded (not crashed): the game's chat windows are kept closed for it, as asked twice a
+// second
+bool chat_plugin_pinned();
 // True while the game's windows are laid over fancychat's chat and the windows of addons and plugins that ask
 // ([client] menus.ontop on, the window draw hooked and the interface's area known), as of the last half second.
 bool raising();

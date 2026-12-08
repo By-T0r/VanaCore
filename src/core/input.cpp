@@ -801,7 +801,7 @@ HRESULT get_device_data_kept(IDirectInputDevice8A* device, DWORD object_size, LP
         device != g_mouse && game_controller_read(device)) {
         if (controllers_quiet())
             *count = 0;
-        gamepad::on_dinput_data(device, object_size, data, count);
+        gamepad::on_dinput_data(device, object_size, data, count, capacity, flags);
     }
     // plugins' keyboard callbacks first (keys they send), addons' key_data, then VanaCore's own keeping keys from the game
     if (SUCCEEDED(result) && device == g_keyboard && device != nullptr && data != nullptr && count != nullptr) {
@@ -1412,6 +1412,14 @@ BOOL WINAPI peek_message(LPMSG message, HWND window, UINT first, UINT last, UINT
         // /freecam's W A S D, Q E C: with the game's keyboard set to Full a letter's press opened the chat line and typed
         // itself (reported). The press never reaches the loop, so it makes no character either.
         message->message = WM_NULL;
+    } else if (key && plugins::take_key(what, message->wParam, message->lParam, true)) {
+        // Plugins' keyboard callbacks and addons' key events, asked here as Ashita's keyboard hook asks them: a key one
+        // takes (or a press while a plugin blocks the keyboard) went on to the loop when asked in the window procedure, and
+        // its character with it. XIUI+'s chat showed only the last letter typed: each opened the game's chat line, which
+        // XIUI+ then took over. Kept from the game's keyboard until it's let go, as a bind's key.
+        if (what == WM_KEYDOWN || what == WM_SYSKEYDOWN)
+            hide_key(scan);
+        message->message = WM_NULL;
     }
     return result;
 }
@@ -1905,15 +1913,24 @@ void frame_press(bool down)
     g_frame_press = down;
 }
 
+bool windows_key_enabled()
+{
+    return windows_key();
+}
+
+void set_windows_key_enabled(bool on)
+{
+    if (g_windows_key.exchange(on) != on) {
+        log::write(L"Input: keyboard.windowskeyenabled=%d", on ? 1 : 0);
+        apply_keyboard_level();
+    }
+}
+
 // the settings read again from the file (/vana, vana.config.set): the Windows keys' only. The rest of this file's
 // settings are read once, at install: they decide which hooks go on.
 void reload(const wchar_t* ini)
 {
-    const bool keys = setting(ini, L"keyboard.windowskeyenabled", true);
-    if (g_windows_key.exchange(keys) != keys) {
-        log::write(L"Input: keyboard.windowskeyenabled=%d", keys ? 1 : 0);
-        apply_keyboard_level();
-    }
+    set_windows_key_enabled(setting(ini, L"keyboard.windowskeyenabled", true));
 }
 
 void modal(bool open)

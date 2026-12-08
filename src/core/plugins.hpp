@@ -87,6 +87,14 @@ bool on_mouse(int type, int x, int y, int delta, WPARAM wparam);
 // A key's window message (WM_KEYDOWN, WM_KEYUP and their WM_SYS forms) on the game window: the
 // virtual key and the message's flags. True when a plugin blocked it.
 bool on_key(WPARAM key, LPARAM flags);
+// The same message for plugins (on_key) and then addons' 'key' event, once: `queued` as the game's loop takes it from the
+// queue (input.cpp's PeekMessageA), before the loop acts on it (a letter opens the chat line, TranslateMessage makes its
+// character), where Ashita's keyboard hook asks them; else as the window procedure gets it, where a message the queue let
+// through isn't asked about again. True: taken (the game doesn't get it), a press also while an Ashita plugin blocks the
+// keyboard (IKeyboard::SetBlockInput, but Alt+F4).
+bool take_key(UINT message, WPARAM wparam, LPARAM lparam, bool queued);
+// An Ashita plugin blocks the mouse (IMouse::SetBlockInput): its messages are kept from the game after the callbacks.
+bool mouse_blocked();
 // The game's DirectInput keyboard reads, filled (input.cpp): plugins may change them. `capacity` is
 // how many events `data` has room for.
 void on_keyboard_state(void* device, DWORD size, void* data);
@@ -104,7 +112,8 @@ bool on_text(bool incoming, chat::Text& text);
 // it is; the button ones each change (true: blocked; the control and its value changed in place).
 bool wants_gamepad();
 void on_controller_state(void* device, DWORD size, void* data);
-void on_controller_data(void* device, DWORD object_size, void* data, DWORD* count);
+// `capacity` and `flags` as for on_keyboard_data.
+void on_controller_data(void* device, DWORD object_size, void* data, DWORD* count, DWORD capacity, DWORD flags);
 bool on_controller_button(std::uint32_t& offset, std::int32_t& value, bool injected);
 void on_xinput_state(DWORD user, void* state);
 bool on_xinput_button(std::uint32_t& button, std::int32_t& value, bool injected);
@@ -120,6 +129,16 @@ void on_present(void* device, const RECT* source, const RECT* dest, HWND window,
 // The game's device begins (`begin`, after the real call) or ends (before it) a scene: Ashita plugins'
 // Direct3DBeginScene and Direct3DEndScene. Not for the scenes VanaCore and the plugins begin in Present.
 void on_scene(void* device, bool begin);
+// The game's draw calls, outside Present: Ashita plugins' Direct3DDrawPrimitive, Direct3DDrawIndexedPrimitive,
+// Direct3DDrawPrimitiveUP and Direct3DDrawIndexedPrimitiveUP. True: a plugin blocked it (the draw isn't made).
+// wants_draws() is for each draw: true on the game's thread while an Ashita plugin uses Direct3D.
+bool wants_draws();
+bool on_draw_primitive(std::uint32_t type, std::uint32_t start_vertex, std::uint32_t count);
+bool on_draw_indexed_primitive(std::uint32_t type, std::uint32_t min_index, std::uint32_t num_vertices, std::uint32_t start_index,
+                               std::uint32_t count);
+bool on_draw_primitive_up(std::uint32_t type, std::uint32_t count, const void* vertices, std::uint32_t stride);
+bool on_draw_indexed_primitive_up(std::uint32_t type, std::uint32_t min_index, std::uint32_t num_vertices, std::uint32_t count,
+                                  const void* indices, std::uint32_t index_format, const void* vertices, std::uint32_t stride);
 // Draws Ashita's font and primitive objects (plugins' and addons'), under what plugins and addons draw
 // in their present events, as Ashita orders them: between text::begin and text::end.
 void draw_objects(void* device);

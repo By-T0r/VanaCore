@@ -240,8 +240,9 @@ HRESULT __stdcall end_scene(void* device)
     return g_end_scene(device);
 }
 
-// The game's draw calls, for addons' d3d_dp, d3d_dip, d3d_dpup and d3d_dipup (only while one listens): a draw one blocks
-// isn't made. What VanaCore and the plugins draw in Present isn't the game's, and isn't told.
+// The game's draw calls, for Ashita plugins' Direct3DDraw* (while one uses Direct3D) and then addons' d3d_dp, d3d_dip,
+// d3d_dpup and d3d_dipup (only while one listens), as the scenes go: a draw one blocks isn't made. What VanaCore and the
+// plugins draw in Present isn't the game's, and isn't told.
 using DrawPrimitive = HRESULT(__stdcall*)(void* device, DWORD type, UINT start_vertex, UINT count);
 using DrawIndexedPrimitive = HRESULT(__stdcall*)(void* device, DWORD type, UINT min_index, UINT num_vertices, UINT start_index,
                                                  UINT count);
@@ -255,22 +256,25 @@ DrawIndexedPrimitiveUP g_draw_indexed_primitive_up = nullptr;
 
 HRESULT __stdcall draw_primitive(void* device, DWORD type, UINT start_vertex, UINT count)
 {
-    if (!g_in_present && addons::wants_draws() && addons::on_draw_primitive(type, start_vertex, count))
+    if (!g_in_present && ((plugins::wants_draws() && plugins::on_draw_primitive(type, start_vertex, count)) ||
+                          (addons::wants_draws() && addons::on_draw_primitive(type, start_vertex, count))))
         return S_OK;
     return g_draw_primitive(device, type, start_vertex, count);
 }
 
 HRESULT __stdcall draw_indexed_primitive(void* device, DWORD type, UINT min_index, UINT num_vertices, UINT start_index, UINT count)
 {
-    if (!g_in_present && addons::wants_draws() &&
-        addons::on_draw_indexed_primitive(type, min_index, num_vertices, start_index, count))
+    if (!g_in_present &&
+        ((plugins::wants_draws() && plugins::on_draw_indexed_primitive(type, min_index, num_vertices, start_index, count)) ||
+         (addons::wants_draws() && addons::on_draw_indexed_primitive(type, min_index, num_vertices, start_index, count))))
         return S_OK;
     return g_draw_indexed_primitive(device, type, min_index, num_vertices, start_index, count);
 }
 
 HRESULT __stdcall draw_primitive_up(void* device, DWORD type, UINT count, const void* vertices, UINT stride)
 {
-    if (!g_in_present && addons::wants_draws() && addons::on_draw_primitive_up(type, count, vertices, stride))
+    if (!g_in_present && ((plugins::wants_draws() && plugins::on_draw_primitive_up(type, count, vertices, stride)) ||
+                          (addons::wants_draws() && addons::on_draw_primitive_up(type, count, vertices, stride))))
         return S_OK;
     return g_draw_primitive_up(device, type, count, vertices, stride);
 }
@@ -278,8 +282,11 @@ HRESULT __stdcall draw_primitive_up(void* device, DWORD type, UINT count, const 
 HRESULT __stdcall draw_indexed_primitive_up(void* device, DWORD type, UINT min_index, UINT num_vertices, UINT count,
                                             const void* indices, DWORD index_format, const void* vertices, UINT stride)
 {
-    if (!g_in_present && addons::wants_draws() &&
-        addons::on_draw_indexed_primitive_up(type, min_index, num_vertices, count, indices, index_format, vertices, stride))
+    if (!g_in_present &&
+        ((plugins::wants_draws() && plugins::on_draw_indexed_primitive_up(type, min_index, num_vertices, count, indices,
+                                                                          index_format, vertices, stride)) ||
+         (addons::wants_draws() &&
+          addons::on_draw_indexed_primitive_up(type, min_index, num_vertices, count, indices, index_format, vertices, stride))))
         return S_OK;
     return g_draw_indexed_primitive_up(device, type, min_index, num_vertices, count, indices, index_format, vertices, stride);
 }

@@ -144,6 +144,8 @@ struct Run {
     std::uint32_t colour; // the game's (A R G B, 80h full)
     float s;              // its letters' scale (their cells 16 x s units)
     Align align;
+    bool clipped;         // a chat row's: clip is the game's as it printed the row (its viewport: left, top, right, bottom)
+    int clip[4];
 };
 
 // `run` with its `text`: kept to be drawn whole. False with no room for it this frame.

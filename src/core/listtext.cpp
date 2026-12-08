@@ -366,6 +366,51 @@ Pieces visible(const Box& own, int index, bool alone, const Frame& frame)
     return pieces;
 }
 
+Box within(const Box& a, const Box& b)
+{
+    return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)};
+}
+
+// What a chat row (draw_run's `k`, from `left` to `right` across, the drawn pixels) is drawn in (`limit`); false where the game
+// shows none of it. The game draws rows its clip hides (the one over a chat window's top row, a row sliding in, the room kept for
+// the chat line while a menu is up) and rows a window drawn after covers. Its letters stand in their cells (16 x s units from y,
+// on row 14), where True Font's reach past them (descenders, a larger font): a row hidden that way showed its letters' bottoms,
+// specks over the top row of an NPC's lines (reported 2026-12-08). Not drawn: its baseline over the clip's top (no more than
+// its letters' tails would show), its cells' top rows under its bottom, or what of its cells the clip leaves all covered. Cut
+// at the clip's top or bottom where its cells cross it; inside the clip it's cut by its window, as before.
+bool row_limit(const KeptRun& k, float left, float right, unsigned width, unsigned height, const Frame& frame, bool alone,
+               Box& limit)
+{
+    constexpr int kFar = 1 << 28;
+    constexpr float kCell = 16.0f, kInk = 4.0f, kSlack = 0.5f; // (the game's cell; its letters' first row; half a unit is none)
+    limit = {-kFar, -kFar, kFar, kFar};
+    const Run& r = k.run;
+    if (!r.clipped)
+        return true;
+    const float top = static_cast<float>(r.y), bottom = top + kCell * r.s;
+    const float clip_top = static_cast<float>(r.clip[1]), clip_bottom = static_cast<float>(r.clip[3]);
+    if (top + static_cast<float>(kCellBaseline) * r.s <= clip_top + kSlack || top + kInk * r.s >= clip_bottom - kSlack)
+        return false;
+    const float at[4] = {top, bottom, clip_top, clip_bottom};
+    int ys[4] = {};
+    for (int i = 0; i < 4; ++i) {
+        float px = 0.0f, py = 0.0f, scale = 0.0f;
+        if (!uispace::to_pixels(k.ox + (static_cast<float>(r.x) - k.ox) * k.ws, k.oy + (at[i] - k.oy) * k.ws, width, height, px, py,
+                                scale))
+            return true;
+        ys[i] = static_cast<int>(std::lround(py));
+    }
+    const Box cells = {static_cast<int>(std::floor(left)), std::max(ys[0], ys[2]), static_cast<int>(std::ceil(right)),
+                       std::min(ys[1], ys[3])};
+    if (visible(cells, r.index, alone, frame).count == 0)
+        return false;
+    if (top < clip_top - kSlack)
+        limit.top = ys[2];
+    if (bottom > clip_bottom + kSlack)
+        limit.bottom = ys[3];
+    return true;
+}
+
 // `style` (look's, fitted for a text) against the size its area is built at: how many times that size the text is drawn
 float shade_scale(const Look& look, const text::Style& style)
 {
@@ -378,6 +423,7 @@ struct Clip {
     int index;
     bool alone;
     const Frame& frame;
+    const Box* limit = nullptr; // (a chat row's: row_limit)
 };
 
 // A text's soft shadow (its area's, <area>.font.shadow; none while it has none), placed `at` (textshade.hpp: its crop unused),
@@ -390,8 +436,10 @@ void draw_shade(void* device, text::MadeCache<N>& cache, const Look& look, const
     if (made == nullptr || !made->sprite.upload(device))
         return;
     const int x = textshade::left(*made, at), y = textshade::top(*made, at);
-    const Box own = {x, y, x + static_cast<int>(std::ceil(static_cast<float>(made->sprite.width()) * at.scale)),
-                     y + static_cast<int>(std::ceil(static_cast<float>(made->sprite.height()) * at.scale))};
+    Box own = {x, y, x + static_cast<int>(std::ceil(static_cast<float>(made->sprite.width()) * at.scale)),
+               y + static_cast<int>(std::ceil(static_cast<float>(made->sprite.height()) * at.scale))};
+    if (clip.limit != nullptr)
+        own = within(own, *clip.limit);
     const Pieces pieces = visible(own, clip.index, clip.alone, clip.frame);
     for (int i = 0; i < pieces.count; ++i) {
         const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
@@ -479,12 +527,15 @@ void draw_run(void* device, unsigned width, unsigned height, const Look& look, c
     const Box& own = frame.boxes[r.index];
     const bool inside = left >= static_cast<float>(own.left) - 1.0f && left <= static_cast<float>(own.right);
     const float opacity = std::min(1.0f, static_cast<float>(r.colour >> 24) / 128.0f);
+    Box limit;
+    if (!row_limit(k, left, right, width, height, frame, k.own || !inside, limit))
+        return;
     if (shade) {
         const textshade::Place at = {r.area, x + sprite->pen_left(), y + sprite->baseline(), shade_scale(look, style), opacity};
-        draw_shade(device, g_run_shades, look, shown, at, {r.index, k.own || !inside, frame});
+        draw_shade(device, g_run_shades, look, shown, at, {r.index, k.own || !inside, frame, &limit});
         return;
     }
-    const Pieces pieces = visible({x, y, x + sprite->width(), y + sprite->height()}, r.index, k.own || !inside, frame);
+    const Pieces pieces = visible(within({x, y, x + sprite->width(), y + sprite->height()}, limit), r.index, k.own || !inside, frame);
     for (int i = 0; i < pieces.count; ++i) {
         const text::Crop crop = {pieces.box[i].left, pieces.box[i].top, pieces.box[i].right, pieces.box[i].bottom};
         sprite->draw(device, x, y, opacity, 1.0f, text::Wave{}, &crop);

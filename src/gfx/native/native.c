@@ -909,6 +909,7 @@ void vanacore_gfx_chat_font_debug(int on) { d3d8_chat_font_debug(on); }
 void vanacore_gfx_chat_font_report(char* text, unsigned size) { d3d8_chat_font_report(text, size); }
 int vanacore_gfx_text_area(int area) { return d3d8_text_area(area); }
 int vanacore_gfx_text_area_now(void) { return d3d8_text_area_now(); }
+void vanacore_gfx_clip_now(uint32_t xywh[4]) { d3d8_clip_now(xywh); }
 void vanacore_gfx_set_tip_parts(const VanaTipPart* parts) { d3d8_set_tip_parts(parts); }
 float vanacore_gfx_tips_extra(void) { return d3d8_tips_extra(); }
 float vanacore_gfx_tips_width(float left, float top, float right, float bottom) { return d3d8_tips_width(left, top, right, bottom); }

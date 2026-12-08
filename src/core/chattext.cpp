@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 #include "../gfx/vanacore_gfx.h"
@@ -38,6 +39,8 @@ struct Letter {
     int area;             // the True Font area it's in (VANA_FONT_*)
     int index;            // listtext::run_window's as it was printed
     Align align;
+    bool clipped;         // a chat row's letter: clip is the game's as it was printed (left, top, right, bottom)
+    int clip[4];
 };
 Letter g_letters[kLettersMost];
 int g_count = 0;
@@ -86,7 +89,8 @@ bool numeral(wchar_t c)
 // colour, scale, area, window or draw, a step back, a gap wider than the area's, or a number after a word in the menus)
 int spaces_between(const Letter& p, const Letter& l)
 {
-    if (l.y != p.y || l.colour != p.colour || l.s != p.s || l.area != p.area || l.index != p.index || l.align != p.align)
+    if (l.y != p.y || l.colour != p.colour || l.s != p.s || l.area != p.area || l.index != p.index || l.align != p.align ||
+        l.clipped != p.clipped || std::memcmp(l.clip, p.clip, sizeof l.clip) != 0)
         return -1;
     const float gap = static_cast<float>(l.x - p.x) - p.advance;
     if (gap < -1.5f)
@@ -125,6 +129,8 @@ void hand_on(int from, int to, const std::wstring& text)
     run.end = last.x + static_cast<int>(std::lround(last.advance));
     // (a number in the menus lined up by its end, as the game's columns of them are; the chat's from their pens)
     run.align = first.align != Align::Left || first.area == VANA_FONT_CHAT || !numeric(text) ? first.align : Align::Right;
+    run.clipped = first.clipped;
+    std::memcpy(run.clip, first.clip, sizeof run.clip);
     listtext::keep_run(run, text);
 }
 
@@ -204,6 +210,10 @@ bool letter(const void* renderer, int code, int x, int y, std::uint32_t colour, 
     if (g_count == kLettersMost)
         flush();
     const int width = chatfont::drawn_width(code), space = chatfont::drawn_width(0);
+    // (a chat row's clip, as the game has it now: it draws rows that clip hides, listtext.cpp draw_run)
+    std::uint32_t vp[4] = {};
+    if (g_depth > 0)
+        vanacore_gfx_clip_now(vp);
     g_letters[g_count++] = {c,
                             x,
                             y,
@@ -213,7 +223,10 @@ bool letter(const void* renderer, int code, int x, int y, std::uint32_t colour, 
                             sy,
                             area,
                             index,
-                            g_depth > 0 ? Align::Left : g_align};
+                            g_depth > 0 ? Align::Left : g_align,
+                            g_depth > 0 && vp[2] > 0 && vp[3] > 0,
+                            {static_cast<int>(vp[0]), static_cast<int>(vp[1]), static_cast<int>(vp[0] + vp[2]),
+                             static_cast<int>(vp[1] + vp[3])}};
     return true;
 }
 

@@ -181,21 +181,26 @@ static float g_snow_relief;
     /* (snow_lies2: the cover before the relief, what the relief leaves of it apart in rel, and fg how level the triangle is - \
      * the lip is looked for by those, snow_coat) */ \
     "float snow_lies2(uint dk, float2 fpx, float3 P, out float3 N, out float lump, out float rel, out float fg) {\n" \
-    "  float foot; bool paved = false;\n" \
+    "  float foot; bool paved = false, cut = false;\n" \
     "  float3 G = snow_face(dk, fpx, P, foot), up = -u.snowy.xyz;\n" \
     "  N = G; lump = 0.5; rel = 1.0; fg = dot(G, up);\n" \
     "  if (u.sunuv.w > 0.0) {\n" \
     "    float4 Ns = smooth_at(fpx, P);\n" \
-    "    if (Ns.w <= 0.0) { Ns = normal_det(1.0, fpx, P); paved = Ns.w > 0.0; }\n" \
+    "    if (Ns.w > 0.0) { float4 nd = detail_at(fpx); cut = dot(nd.xyz, nd.xyz) > 12.25; }\n" \
+    "    else { Ns = normal_det(1.0, fpx, P); paved = Ns.w > 0.0; }\n" \
     "    if (Ns.w <= 0.0) return -1.0;\n" \
-    "    N = dot(Ns.xyz, P) > 0.0 ? -Ns.xyz : Ns.xyz;\n" \
+    "    N = (cut ? dot(Ns.xyz, up) < 0.0 : dot(Ns.xyz, P) > 0.0) ? -Ns.xyz : Ns.xyz;\n" \
     "  }\n" \
     "  float fs = dot(N, up);\n" \
-    "  if (max(fs, fg) <= 0.2) return 0.0;\n" \
+    /* (a two-sided cut-out - a tree's leaves and branch cards, its smooth normal four or five long - goes by its face to the \
+     * sky alone: the depth's slope is the face the camera sees, and through the gaps in the leaves no slope at all. fg 1 \
+     * leaves it no lip, whose search runs up the face through those gaps) */ \
+    "  if (cut) fg = 1.0;\n" \
+    "  if (max(fs, cut ? fs : fg) <= 0.2) return 0.0;\n" \
     "  float3 W = snow_world(P);\n" \
     "  float amt = u.snow.x * snow_open(W);\n" \
     "  if (amt <= 0.001) return 0.0;\n" \
-    "  float fu = lerp(fs, min(fs, fg + 0.25), 1.0 - smoothstep(70.0, 120.0, length(P)));\n" \
+    "  float fu = cut ? fs : lerp(fs, min(fs, fg + 0.25), 1.0 - smoothstep(70.0, 120.0, length(P)));\n" \
     "  float2 pat = snow_pat(W.xz + W.y * float2(0.37, -0.29), foot);\n" \
     "  lump = pat.y;\n" \
     "  float th = lerp(1.32, 0.64, amt);\n" \

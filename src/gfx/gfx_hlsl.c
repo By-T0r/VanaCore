@@ -888,7 +888,8 @@ static void emit_fs_tail(Sb* b, const GfxFsKey* k, const GfxVsKey* vk, const cha
         return;
     }
     /* ... stored longer than a normal map's, so the effects tell them apart (fx normal_det, smooth_at): twice its length where the
-     * game lights the surface by it (a fixed-function draw), three times where it doesn't (a zone shader's: its baked colour) */
+     * game lights the surface by it (a fixed-function draw), three times where it doesn't (a zone shader's: its baked colour);
+     * two longer again where the caster is cut out and two-sided (sun_f.w, gfx_d3d12.c vn_replay: leaves, for the snow) */
     if (k->nmap == 6)
     {
         if (vn)
@@ -896,7 +897,7 @@ static void emit_fs_tail(Sb* b, const GfxFsKey* k, const GfxVsKey* vk, const cha
                          "  vn_n = normalize(vn_n);\n"
                          "  if (dot(vn_g, vn_p) > 0.0) vn_g = -vn_g;\n"
                          "  if (dot(vn_n, vn_g) < 0.0) vn_n = -vn_n;\n"
-                         "  return float4(vn_n * %s, vin.ez);\n}\n", vn == 2 ? "3.0" : "2.0");
+                         "  return float4(vn_n * (%s + (sun_f.w > 0.5 ? 2.0 : 0.0)), vin.ez);\n}\n", vn == 2 ? "3.0" : "2.0");
         else
             sb_printf(b, "  discard;\n  return float4(0.0, 0.0, 0.0, 0.0);\n}\n");
         return;

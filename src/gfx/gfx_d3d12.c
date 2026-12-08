@@ -5033,13 +5033,14 @@ static const char FX_HLSL_1[] =
     "}\n"
     /* the scene's smooth normal at px (vn_replay: its interpolated vertex normal, in the detail target longer than a normal
      * map's), w 1 where the game lights the surface by it (twice as long), 2 where it doesn't (three times: a zone shader's baked
-     * colour); w 0 where there's none, or something else is at P now */
+     * colour); w 0 where there's none, or something else is at P now. A two-sided cut-out's (vn_replay's sun_f.w: leaves) is
+     * two longer again, four or five times (the settling snow: snow_lies2) */
     "float4 smooth_at(float2 px, float3 P) {\n"
     "  if (u.sunuv.w > 0.0) {\n"
     "    float4 nd = detail_at(px);\n"
     "    float l2 = dot(nd.xyz, nd.xyz);\n"
     "    if (nd.w != 0.0 && l2 > 2.0 && abs(abs(nd.w) - abs(P.z)) < 0.01 * abs(P.z) + 0.05)\n"
-    "      return float4(nd.xyz * rsqrt(l2), l2 > 6.25 ? 2.0 : 1.0);\n"
+    "      return float4(nd.xyz * rsqrt(l2), l2 > 6.25 && (l2 < 12.25 || l2 > 20.25) ? 2.0 : 1.0);\n"
     "  }\n"
     "  return float4(0.0, 0.0, 0.0, 0.0);\n"
     "}\n"
@@ -8958,6 +8959,10 @@ static int vn_replay(GfxTex* color, GfxTex* depth, const GfxScene* s)
     ID3D12GraphicsCommandList_RSSetScissorRects(l, 1, &sc);
     set_viewport(s->vp);
     ID3D12GraphicsCommandList_SetGraphicsRoot32BitConstants(l, ROOT_SUN, 4, g_vn_f, 16); /* (gfx_hlsl.c emit_fs_tail: sun_f) */
+    /* sun_f.w 1 while the caster is cut out by its alpha and drawn from both sides (D3DCULL_NONE: a tree's leaves and branch
+     * cards, a grate): emit_fs_tail stores its normal two longer, so the settling snow lies on its face to the sky, not the one
+     * the camera sees (a drooping branch's snow came and went as the camera crossed its plane) */
+    float vn_cut = 0.0f;
     g_targets_bound = 0;
     drawn_forget();
     D3D12_GPU_VIRTUAL_ADDRESS bound_vb[GFX_NSTREAMS];
@@ -9003,6 +9008,9 @@ static int vn_replay(GfxTex* color, GfxTex* depth, const GfxScene* s)
                 continue; /* building: next frame */
         }
         cs->vn_ps = ps, last = cs->lib, last_topo = cs->topo, last_ps = ps;
+        const float cut = at && cs->cull == 1 ? 1.0f : 0.0f;
+        if (cut != vn_cut)
+            ID3D12GraphicsCommandList_SetGraphicsRoot32BitConstant(l, ROOT_SUN, *(const UINT*)&cut, 19), vn_cut = cut;
         if (at)
         {
             for (int t = 0; t < 8; ++t)

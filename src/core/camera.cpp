@@ -512,22 +512,31 @@ bool follow(float ticks)
     return true;
 }
 
-// The camera along its line to the point it looks at: `ratio` times as far, or (ratio < 0) at g_now
-void move_camera(std::uint8_t* camera, float ratio)
+float wall_room(const float* at, const float* eye, float distance, float want, float* hit_distance); // camera_walls.h
+
+// The camera along its line to the point it looks at, with the zoom gone from `before` to g_now (before < 0: put at g_now, after a
+// pause): as many times as far as the zoom went, its distance a share of the zoom's as the game's follow left it. Held in nearer
+// than the zoom by a wall, it isn't moved in till the zoom's nearer than it, nor out past the wall (wall_room): it was, and each
+// frame the game's ray took it back in or lock's ease back out to the wall, the camera shaking in and out while the zoom moved
+// (zooming in, logged in by a wall at the zoom's start, 2026-12-08)
+void move_camera(std::uint8_t* camera, float before)
 {
     if (camera == nullptr)
         return;
     auto* eye = reinterpret_cast<float*>(camera + kEye);
     const auto* at = reinterpret_cast<const float*>(camera + kAt);
-    if (ratio < 0) {
-        const float x = eye[0] - at[0], y = eye[1] - at[1], z = eye[2] - at[2];
-        const float length = std::sqrt(x * x + y * y + z * z);
-        if (!(length > 0.01f))
-            return;
-        ratio = g_now / length;
-    }
+    const float x = eye[0] - at[0], y = eye[1] - at[1], z = eye[2] - at[2];
+    const float length = std::sqrt(x * x + y * y + z * z);
+    if (!(length > 0.01f))
+        return;
+    const float scaled = before > 0 ? length * (g_now / before) : g_now;
+    float hit = -1.0f;
+    const float want = scaled < length ? std::max(scaled, std::min(length, g_now))
+                                       : std::max(length, wall_room(at, eye, length, scaled, &hit));
+    if (want == length)
+        return;
     for (int i = 0; i < 3; ++i)
-        eye[i] = at[i] + (eye[i] - at[i]) * ratio;
+        eye[i] = at[i] + (eye[i] - at[i]) * (want / length);
     *g_game.controlled = 10;
 }
 
@@ -576,7 +585,7 @@ void __cdecl zoom_free(std::uint8_t* camera)
         g_now = g_target;
         move_camera(camera, -1.0f);
     } else if (follow(ticks)) {
-        move_camera(camera, g_now / before);
+        move_camera(camera, before);
     }
     keep_fov(ticks);
     scale_rules(g_now / kGameDistance);
@@ -1246,7 +1255,7 @@ void fly_frame(bool world)
         g_game.clear_wheel();
 }
 
-#include "camera_walls.h" // wall_ray, keep_out, drawn_eye, find_walls, patch_walls: walls, and the game's checks on its camera with an offset
+#include "camera_walls.h" // wall_ray, keep_out, drawn_eye, wall_room, find_walls, patch_walls: walls, and the game's checks on its camera with an offset
 #include "camera_stick.h" // stick_turn, find_stick, stick_frame: [camera] stick.ramp, stick.stop
 
 // The camera's view as the game built it, before its copy into the camera (`field`, the camera's +4): the camera moved along its
@@ -1471,28 +1480,11 @@ void __cdecl lock_follow(float* at)
         return;
     if (!(distance > 0.01f) || !(distance < want * 0.99f))
         return;
-    float next = distance + (want - distance) * (1.0f - std::exp(-kLockEase * seconds));
     float hit_distance = -1.0f;
-    if (g_wall_ray != nullptr) {
-        // the game's own ray, out to where the camera's going and a little past: a wall there stops it short. Along the camera as
-        // drawn (with an offset, as the game's checks have it: camera_ray()), the hit as far along the game's line
-        float to[3], hit[8] = {}, drawn[3];
-        drawn_eye(at, eye, drawn);
-        const float dx = drawn[0] - at[0], dy = drawn[1] - at[1], dz = drawn[2] - at[2];
-        const float stretch = std::sqrt(dx * dx + dy * dy + dz * dz) / distance; // the drawn line's length against the game's
-        const float reach = (next + kLockWallGap) / distance;
-        for (int i = 0; i < 3; ++i)
-            to[i] = at[i] + (drawn[i] - at[i]) * reach;
-        if (wall_ray(at, to, hit) && stretch > 0) {
-            const float hx = hit[0] - at[0], hy = hit[1] - at[1], hz = hit[2] - at[2];
-            hit_distance = std::sqrt(hx * hx + hy * hy + hz * hz) / stretch;
-            const float clear = hit_distance - kLockWallGap;
-            if (clear < next)
-                next = clear;
-        }
-        if (!(next > distance))
-            return;
-    }
+    const float next =
+        wall_room(at, eye, distance, distance + (want - distance) * (1.0f - std::exp(-kLockEase * seconds)), &hit_distance);
+    if (!(next > distance))
+        return;
     {
         TraceRow row{};
         row.kind = L'E';

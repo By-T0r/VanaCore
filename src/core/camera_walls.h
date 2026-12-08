@@ -1,5 +1,6 @@
 // [camera] walls, and the game's own checks of its camera with an offset (camera.cpp): wall_ray, keep_out (the view as
-// drawn kept out of walls), drawn_eye (the camera as the offset draws it), and the game's checks against the zone made on
+// drawn kept out of walls), drawn_eye (the camera as the offset draws it), wall_room (how far out the camera can go before a
+// wall: lock's ease and the zoom), and the game's checks against the zone made on
 // that (kWallSites: camera_ray, floor_drawn, ceiling_drawn, slide_drawn; find_walls, patch_walls). camera.cpp includes this
 // inside its anonymous namespace, after the free camera and the trace, before shift_view; it is no file of its own.
 #pragma once
@@ -122,6 +123,28 @@ bool drawn_eye(const float* at, const float* eye, float* drawn)
     for (int i = 0; i < 3; ++i)
         drawn[i] = eye[i] - right * x[i] - up * y[i];
     return true;
+}
+
+// How far out along its line the camera (the game's `eye`, `distance` from `at`, the point it looks at) can go toward `want`: the
+// game's own ray, out to there and a little past, along the camera as drawn (with an offset, as the game's checks have it:
+// camera_ray()); a wall there stops it kLockWallGap short, the hit (`hit_distance`, -1 for none) as far along the game's line
+float wall_room(const float* at, const float* eye, float distance, float want, float* hit_distance)
+{
+    *hit_distance = -1.0f;
+    if (g_wall_ray == nullptr || !(distance > 0.01f))
+        return want;
+    float to[3], hit[8] = {}, drawn[3];
+    drawn_eye(at, eye, drawn);
+    const float dx = drawn[0] - at[0], dy = drawn[1] - at[1], dz = drawn[2] - at[2];
+    const float stretch = std::sqrt(dx * dx + dy * dy + dz * dz) / distance; // the drawn line's length against the game's
+    const float reach = (want + kLockWallGap) / distance;
+    for (int i = 0; i < 3; ++i)
+        to[i] = at[i] + (drawn[i] - at[i]) * reach;
+    if (!wall_ray(at, to, hit) || !(stretch > 0))
+        return want;
+    const float hx = hit[0] - at[0], hy = hit[1] - at[1], hz = hit[2] - at[2];
+    *hit_distance = std::sqrt(hx * hx + hy * hy + hz * hz) / stretch;
+    return std::min(want, *hit_distance - kLockWallGap);
 }
 
 // The game's own checks of its camera against the zone, in its camera's frame (FUN_1001EC70; the camera there is

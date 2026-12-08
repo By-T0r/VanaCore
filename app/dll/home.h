@@ -372,10 +372,9 @@ private:
         std::vector<Item> queue;
         std::size_t next = 0;
         HANDLE process = nullptr;
-        std::vector<unsigned long> before;
-        unsigned long pol = 0;
-        ULONGLONG up = 0, since = 0;
-        bool waiting = false; // one started and not done with yet
+        std::vector<unsigned long> before; // the pol.exe running before the one waited for was started
+        ULONGLONG since = 0;
+        bool waiting = false; // one started and its PlayOnline not up yet
         std::wstring failed;  // a line each
         bool running = false;
     };

@@ -11,8 +11,7 @@
 // software keyboard and presses Connect, and with a One-Time Password (two-step) that one's keyboard is left open for the
 // player. No password saved: PlayOnline asks as usual. From the member list on, PlayOnline gets no mouse till it's done (the
 // mouse is held still for it, its DirectInput mouse reads nothing and its window's mouse messages are dropped), so a mouse
-// moved over it can't pick another member or button; and %TEMP%\VanaCore\vanacore.<pid>.login says "working", then "done",
-// for VanaCore App's AUTO START, which starts the next PlayOnline once it's done.
+// moved over it can't pick another member or button.
 // Anything it doesn't find as it expects (another PlayOnline build, fewer members than n) ends it for this start, with a
 // line in the log; it never tries twice.
 namespace vanacore::pollogin {

@@ -10,7 +10,6 @@
 #include "imports.hpp"
 #include "input.hpp"
 #include "log.hpp"
-#include "settings.hpp"
 
 #pragma comment(lib, "advapi32.lib")
 
@@ -180,23 +179,6 @@ void mouse_off(bool off)
     input::frame_press(off);
 }
 
-// VanaCore App's AUTO START starts the next PlayOnline once this one's login is over: settings::folder()'s
-// vanacore.<pid>.login says "working" from the start and "done" once it's over, however it ended (settings.cpp's sweep
-// takes it out once this process has gone)
-void mark(const char* state)
-{
-    if (settings::folder().empty())
-        return;
-    const std::wstring path = settings::folder() + L"\\vanacore." + std::to_wstring(GetCurrentProcessId()) + L".login";
-    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
-                                    FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-        return;
-    DWORD written = 0;
-    WriteFile(file, state, static_cast<DWORD>(std::strlen(state)), &written, nullptr);
-    CloseHandle(file);
-}
-
 void finish(const wchar_t* why)
 {
     log::write(L"PlayOnline login (slot %d): %ls", g_slot, why);
@@ -205,7 +187,6 @@ void finish(const wchar_t* why)
     mouse_off(false);
     SecureZeroMemory(g_typing.data(), g_typing.size() * sizeof(wchar_t));
     g_typing.clear();
-    mark("done");
 }
 
 // The adapter's item count, as PlayOnline asks it each time it draws the list: whose list is on screen, and when
@@ -600,7 +581,6 @@ void install(const wchar_t* ini)
         return;
     g_slot = slot;
     g_stage = Stage::Patch;
-    mark("working");
     log::write(L"PlayOnline login: member slot %d is picked for you ([client] retail.slot)", slot);
 }
 

@@ -5879,9 +5879,10 @@ static int world_character(const GfxDraw* d, uint32_t up_data)
     return d->vs.lighting && !d->water && !d->fs.water && is_character(d, up_data);
 }
 
+static int kerb_drawing(void); /* (VanaCore's kerbs: the zone's ground, under the identity too - d3d8_kerb.h) */
 static int is_character(const GfxDraw* d, uint32_t up_data)
 {
-    if (d->vs.rhw || d->vs.prog)
+    if (d->vs.rhw || d->vs.prog || kerb_drawing())
         return 0;
     const float* W = g_dev.cur.xf[24];
     if (W[12] != 0.0f || W[13] != 0.0f || W[14] != 0.0f)

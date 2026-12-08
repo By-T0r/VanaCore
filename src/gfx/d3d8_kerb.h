@@ -38,6 +38,14 @@ static void kerb_set_zone(int zone)
 
 static void kerb_present(void) { ++g_kerb_frame; }
 
+/* The kerbs are being drawn (kerb_after): the zone's ground, not a character's (d3d8.c is_character). A DrawPrimitiveUP's
+ * vertices under the identity are what the characters are, and the kerbs were taken for one: they wrote the characters'
+ * stencil bit, and the world drawn over them after - they go out with the frame's first paving - left it there, so a
+ * balcony or a wall in front of a kerb took a character's snow, occlusion and reflections in the kerb's shape (the
+ * "reflection of the kerb" seen through the world in San d'Oria, Whitegate and Port Bastok, 2026-12-08); and the kerbs
+ * were lit by characters.brightness, brighter than the paving beside them */
+static int kerb_drawing(void) { return g_kerb_busy; }
+
 /* The device lost: the texture object's colour went with the others' (d3d8_device_lost); its maps are ours */
 static void kerb_lost(void)
 {

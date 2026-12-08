@@ -3,10 +3,10 @@
 // and each private server the player added (its icon, else its initials), and + to add one. Right of it, the server picked:
 // its name and line (VanaCore's own settings, the gear, beside the close X), its tabs (Overview, Accounts, Addons, Pivot,
 // Graphics; Errors, red, when something's wrong) and their page, and under the page a glass bar floating like it: the account
-// (a private server's) and START.
+// (a private server's) and START, and on Retail AUTO START beside it.
 // The pages: home_pages.cpp (Overview, Graphics, Pivot), home_servers.cpp (the servers, Accounts, Add a server: Directory,
 // From an install, By hand), home_addons.cpp, home_settings.cpp and home_profiles.cpp (VanaCore's Settings and Logs; Errors),
-// home_bundled.cpp (the bundled addons, on the Addons tab).
+// home_bundled.cpp (the bundled addons, on the Addons tab), home_autostart.cpp (AUTO START: the Auto Start profiles at once).
 
 #include <windows.h>
 
@@ -54,6 +54,7 @@ private:
         kAccount,    // the glass bar's account button
         kRailAdd,    // the rail's +
         kRailApp,    // the head's gear: VanaCore's own settings
+        kAutoStart,  // the glass bar's AUTO START (Retail): every profile with Auto Start on (home_autostart.cpp)
         kTab = 10,   // + the server's Tab
         kAddTab = 18, // + the Add a server tab (kDirectory, kInstall, kByHand)
         kAppTab = 21, // + VanaCore's tab (AppTab)
@@ -85,7 +86,8 @@ private:
         kMenu = 80, // the account pick-list: + the account; kMenuManage its last row
         kMenuManage = 99,
         kRow = 100,
-        kAccountRow = 1000, // the Accounts (Retail: Profiles) tab's rows: + row * 5 + part (0 pick, 1 edit, 2 delete, 3 shortcut, 4 duplicate)
+        kAccountRow = 1000, // the Accounts (Retail: Profiles) tab's rows: + row * kAccountParts + part (0 pick, 1 edit, 2 delete,
+                            // 3 shortcut, 4 duplicate, 5 a profile's Auto Start switch)
         kDrop = 5000,       // the drop-downs: + the drop-down
         kSetting = 5300,    // the Settings tab's rows: + the row
         kDirRow = 5400,     // the Directory's Add buttons: + the listing
@@ -102,6 +104,7 @@ private:
         kAddonRow = 9000,   // the Addons tab's switches: + the addon
         kDropItem = 100000, // the open drop-down's list: + the choice (above them all: the font list has hundreds)
     };
+    static constexpr int kAccountParts = 6; // (kAccountRow's ids a row)
     // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's, then the server form's, then the Settings
     // tab's VanaCore version
     enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kLoginVersion, kVanaCoreVersion, kPolSlot, kDrops };
@@ -137,9 +140,12 @@ private:
     };
     // A private server's account: its name, its password sealed for this Windows user (DPAPI, as hex). Retail's are its
     // profiles (PlayOnline does the login): a name and a settings file of its own (`file`, in VanaCore's folder: vanacore.ini,
-    // vanacore.profile-<n>.ini)
+    // vanacore.profile-<n>.ini), its PlayOnline member slot as its file has it ([client] retail.slot, "" none), and whether AUTO
+    // START starts it ([app.autostart] lists their files)
     struct Account {
         std::wstring user, sealed, file;
+        std::wstring slot;
+        bool autostart = false;
     };
     // A server: Retail (always the first: id "", vanacore.ini, PlayOnline's login) or a private one, servers\<id>\ (its
     // server.ini, its settings file vanacore.ini, its icon). `version`: the XI Loader version its login reports ("" Auto);
@@ -208,6 +214,7 @@ private:
     void press(int hit);
     bool play();
     bool can_play() const;
+    bool launch(std::wstring& args, HANDLE* process);
     static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     LRESULT handle(UINT message, WPARAM wparam, LPARAM lparam);
     void mouse(UINT message, LPARAM lparam);
@@ -354,6 +361,29 @@ private:
     bool press_settings(int hit);
     std::vector<Choice> font_choices() const;
 
+    // home_autostart.cpp: AUTO START, beside START on Retail: every profile with Auto Start on started, one after another, the
+    // App shut after the last. A run: the profiles (their names and files as it began), the next to start, the VanaCore.exe last
+    // started till it's done (and how many pol.exe there were before it), when that began or ended, what didn't start
+    struct AutoRun {
+        struct Item {
+            std::wstring user, file;
+        };
+        std::vector<Item> queue;
+        std::size_t next = 0;
+        HANDLE process = nullptr;
+        unsigned pols = 0;
+        ULONGLONG since = 0;
+        std::wstring failed; // a line each
+        bool running = false;
+    };
+    std::vector<int> auto_list() const; // Retail's profiles with Auto Start on
+    bool can_auto_start() const;
+    bool start_auto(); // (false: the App's shut)
+    bool auto_step();
+    bool draw_auto(float x, float w, float mid);
+    static constexpr UINT_PTR kAutoTimer = 3; // (home.cpp's kTipTimer is 1, kMarqueeTimer 2)
+    static constexpr UINT kAutoTick = 250;    // ms between looks at the VanaCore.exe last started
+
     // home_profiles.cpp: the Errors and Logs pages
     std::vector<Error> errors() const;
     void page_errors(const D2D1_RECT_F& r);
@@ -366,6 +396,7 @@ private:
     std::wstring game_;                // VanaCore.exe beside the app, "" when it isn't there
     std::wstring vanacore_;            // its version (VanaCore.Core.dll's ProductVersion), "" when it has none
     std::wstring error_;               // what went wrong starting it (the Errors tab says)
+    AutoRun auto_;                     // AUTO START's run
     std::shared_ptr<Update> update_ = std::make_shared<Update>(); // (shared with its threads, which may outlive the window)
     std::shared_ptr<Bundled> bundled_ = std::make_shared<Bundled>();
     std::shared_ptr<News> news_ = std::make_shared<News>();

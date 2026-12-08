@@ -35,8 +35,9 @@ constexpr wchar_t play = 0xE037, undo = 0xE166, download = 0xF090, check = 0xF0B
                   close = 0xE5CD, settings = 0xE8B8, folder = 0xE2C8, up = 0xE316, down = 0xE313, gamepad = 0xEA28,
                   open = 0xE89E, cancel = 0xE888, edit = 0xF097, add = 0xE145, trash = 0xE92E, circle = 0xE836, shortcut = 0xF57A;
 }
-// (Play: the home's big one, a blue gradient in a cyan border; Purple: a purple gradient left to right, Discord's)
-enum class Button { Accent, Secondary, Ghost, Play, Purple };
+// (Play: the home's big one, a blue gradient in a cyan border; Orange: Play's face in orange, the home's AUTO START; Purple: a
+// purple gradient left to right, Discord's)
+enum class Button { Accent, Secondary, Ghost, Play, Purple, Orange };
 // A button's height, and the room either side of its icon and label (button_width)
 constexpr float kButtonH = 32, kButtonPad = 12;
 
@@ -162,7 +163,7 @@ private:
     Image* named(const wchar_t* name);
     void shade(float y0, float y1, float a0, float a1);
     void gradient(const D2D1_RECT_F& r, float radius, D2D1_COLOR_F c0, D2D1_COLOR_F c1, bool across);
-    void play_face(const D2D1_RECT_F& r, float t, float alpha);
+    void play_face(const D2D1_RECT_F& r, float t, float alpha, bool orange);
     void size_window(bool centre);
     IDWriteTextLayout* layout(const std::wstring& text, Font font) const;
 

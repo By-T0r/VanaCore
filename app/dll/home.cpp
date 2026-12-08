@@ -4,6 +4,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cwchar>
 #include <cwctype>
 #include <vector>
@@ -22,6 +23,7 @@ namespace {
 constexpr float kW = 720, kH = 540, kRailW = 68, kHead = 64, kBar = 86, kGap = 12, kPlayW = 140, kPlayH = 42;
 constexpr float kRailTop = 60, kRailRow = 44, kRailBottom = kH - 12; // the rail's servers, a row each
 constexpr float kCloseX = 7.5f;                                           // the close X's size (either side of its middle)
+constexpr float kAutoW = 150, kAutoSep = 12; // AUTO START's width, the room either side of the line before it
 constexpr std::uint32_t kVersionColour = 0xF3DE9C; // the head's version: a light yellow
 constexpr std::uint32_t kNewColour = 0xFFD84A;     // a tab's NEW: a bright yellow
 constexpr wchar_t kClass[] = L"VanaCoreApp.Home";
@@ -130,19 +132,29 @@ bool Home::play()
         args += L" --ini \"" + s.accounts[s.account].file + L"\""; // (Retail's profile)
     if (!s.accounts.empty() || !s.retail())
         write_launch(server_ini(s), s.retail() ? s.accounts[s.account].user : s.name);
+    return launch(args, nullptr);
+}
+
+// VanaCore.exe with `args` (wiped after: a private server's password is in them), in the App's folder; its process in *process
+// when that's asked for (null: not known). False: error_ says why.
+bool Home::launch(std::wstring& args, HANDLE* process)
+{
     struct Wipe { // (the password's in it)
         std::wstring& s;
         ~Wipe() { SecureZeroMemory(s.data(), s.size() * sizeof(wchar_t)); }
     } wipe{args};
     SHELLEXECUTEINFOW info{sizeof info};
-    info.fMask = SEE_MASK_NOASYNC;
+    info.fMask = SEE_MASK_NOASYNC | (process != nullptr ? SEE_MASK_NOCLOSEPROCESS : 0);
     info.hwnd = window_;
     info.lpFile = game_.c_str();
     info.lpParameters = args.c_str();
     info.lpDirectory = host_.dir;
     info.nShow = SW_SHOWNORMAL;
-    if (ShellExecuteExW(&info))
+    if (ShellExecuteExW(&info)) {
+        if (process != nullptr)
+            *process = info.hProcess;
         return true;
+    }
     const DWORD error = GetLastError();
     error_ = error == ERROR_CANCELLED ? L"Windows asked for administrator rights and they weren't given. VanaCore needs them to start the game: press START again and choose Yes."
                                      : L"Windows couldn't start " + game_ + L" (error " + std::to_wstring(error) + L"). Check it's there and that nothing (an antivirus) is holding it.";
@@ -308,18 +320,24 @@ void Home::draw_head()
     tip(kRailApp, L"VanaCore settings and logs");
 }
 
-// The glass bar under the page: the server's account (Retail's profile) and START side by side in its middle
+// The glass bar under the page: the server's account (Retail's profile) and START side by side in its middle; on Retail, AUTO
+// START after them, a short line between
 void Home::draw_footer()
 {
     const float top = kH - kBar, bottom = kH - kGap, left = kRailW + kGap, w = kW - kRailW - 2 * kGap;
     float mid = (top + bottom) / 2;
     if (draw_update(left, w, bottom, mid)) // (VanaCore being updated: its line and bar in their place, home_update.cpp)
         return;
+    if (draw_auto(left, w, mid)) // (AUTO START starting its profiles: which, and how far along, home_autostart.cpp)
+        return;
     const Server& s = current();
     const float gap = 10;
+    const bool autos = s.retail();
+    const std::wstring autostart = L"AUTO START";
+    const float aw = autos ? std::max(kAutoW, canvas_.text_width(autostart, ui::Font::Status) + 40) : 0, sep = autos ? 2 * kAutoSep : 0;
     const std::wstring name = s.accounts.empty() ? L"NO ACCOUNT" : upper(s.accounts[s.account].user);
     const float pw = std::min(220.0f, std::max(150.0f, canvas_.text_width(name, ui::Font::Status) + 64));
-    float x = left + (w - pw - gap - kPlayW) / 2;
+    float x = left + (w - pw - gap - kPlayW - sep - aw) / 2;
     const D2D1_RECT_F p = draw_picker(x, pw, mid, name, kAccount, menu_);
     tip(kAccount, s.retail() ? L"Pick a profile" : s.accounts.empty() ? L"Add the account you log in with" : L"Pick an account");
     x = p.right + gap;
@@ -329,6 +347,22 @@ void Home::draw_footer()
     canvas_.button(play, L"START", ui::Button::Play, t, on, 0, ui::Font::Play);
     if (on)
         hits_.add(kPlay, play);
+    if (!autos)
+        return;
+    const float lx = std::round(play.right + kAutoSep) + 0.5f; // (a hairline, on a pixel)
+    canvas_.line(lx, mid - 13, lx, mid + 13, ui::rgb(ui::pal::white, 0.22f));
+    // dimmed with no profile on the list: pressed, it opens the Profiles tab to switch some on
+    const D2D1_RECT_F a = D2D1::RectF(play.right + sep, play.top, play.right + sep + aw, play.bottom);
+    const std::size_t count = auto_list().size();
+    const bool there = can_auto_start(), ready = there && count > 0;
+    const float ta = !ready || hover_ != kAutoStart ? 0.0f : pressed_ == kAutoStart ? 1.0f : 0.6f;
+    canvas_.button(a, autostart, ui::Button::Orange, ta, ready, 0, ui::Font::Status);
+    if (!there)
+        return;
+    hits_.add(kAutoStart, a);
+    tip(kAutoStart, count == 0 ? L"Switch on Auto Start for profiles on the Profiles tab"
+                    : count == 1 ? L"Starts the one profile with Auto Start on"
+                                 : L"Starts the " + std::to_wstring(count) + L" profiles with Auto Start on, each in its own PlayOnline");
 }
 
 // The glass bar's account button `w` wide from `left`: dark glass, the account in START's lettering (cut to fit), a caret; its
@@ -492,6 +526,8 @@ void Home::draw_tabs(float x, float y)
 
 void Home::press(int hit)
 {
+    if (auto_.running && hit != kClose) // (AUTO START starting its profiles: the App waits for it; its X shuts it)
+        return;
     if (drop_ >= 0) { // a click anywhere with a drop-down open: it shuts (a pick in its list kept)
         if (hit >= kDropItem)
             pick(hit - kDropItem);
@@ -538,6 +574,16 @@ void Home::press(int hit)
         }
         view_ = kServerView;
         tab_ = kErrors;
+    } else if (hit == kAutoStart) {
+        if (!can_auto_start() || updating() || migration_->running)
+            return;
+        if (auto_list().empty()) { // (none on yet: the Profiles tab, where their switches are)
+            view_ = kServerView;
+            tab_ = kAccounts;
+            note_ = L"Switch on Auto Start for the profiles AUTO START starts";
+        } else if (!start_auto()) {
+            return; // (all started: the App's shut)
+        }
     } else if (hit == kAccount) {
         if (current().accounts.empty()) { // (none yet: the Accounts tab, its form open)
             view_ = kServerView;
@@ -780,6 +826,11 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
         if (wparam == kMarqueeTimer) { // (a marquee's next frame: it sets the timer again while it's still drawn)
             KillTimer(window_, kMarqueeTimer);
             render();
+            return 0;
+        }
+        if (wparam == kAutoTimer) { // (AUTO START's next move; false: the App's shut)
+            if (auto_step())
+                render();
             return 0;
         }
         break;

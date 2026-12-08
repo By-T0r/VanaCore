@@ -335,6 +335,14 @@ void Home::load_servers()
     }
     if (std::none_of(retail.accounts.begin(), retail.accounts.end(), [](const Account& a) { return same(a.file, L"vanacore.ini"); }))
         retail.accounts.insert(retail.accounts.begin(), Account{L"Default", L"", L"vanacore.ini"});
+    // each one's PlayOnline slot (its own file's), and those AUTO START starts ([app.autostart] <n>=<file>)
+    std::vector<std::wstring> autos;
+    for (const std::wstring& key : keys_of(app_ini_, L"app.autostart"))
+        autos.push_back(trimmed(ini_get(L"app.autostart", key.c_str())));
+    for (Account& a : retail.accounts) {
+        a.slot = trimmed(read_ini(dir_ + L"\\" + a.file, L"client", L"retail.slot"));
+        a.autostart = std::any_of(autos.begin(), autos.end(), [&](const std::wstring& file) { return same(file, a.file); });
+    }
     const std::wstring profile = ini_get(L"app", L"profile");
     for (std::size_t i = 0; i < retail.accounts.size(); ++i)
         if (same(retail.accounts[i].user, profile))
@@ -428,15 +436,20 @@ void Home::save_servers()
 }
 
 // Its server.ini as it is now (its icon by its file's name when the file's in its folder); Retail's profiles in
-// [app.profiles] (its keys taken out one by one: the section's notes stay), [app] profile the one picked
+// [app.profiles] (its keys taken out one by one: the section's notes stay), [app] profile the one picked, [app.autostart] the
+// files of those with Auto Start on
 void Home::save_server(const Server& s)
 {
     if (s.retail()) {
-        for (const std::wstring& key : keys_of(app_ini_, L"app.profiles"))
-            ini_set(L"app.profiles", key.c_str(), nullptr);
+        for (const wchar_t* section : {L"app.profiles", L"app.autostart"})
+            for (const std::wstring& key : keys_of(app_ini_, section))
+                ini_set(section, key.c_str(), nullptr);
+        int autos = 0;
         for (std::size_t i = 0; i < s.accounts.size(); ++i) {
             const std::wstring value = s.accounts[i].user + L"|" + s.accounts[i].file;
             ini_set(L"app.profiles", std::to_wstring(i).c_str(), &value);
+            if (s.accounts[i].autostart)
+                ini_set(L"app.autostart", std::to_wstring(autos++).c_str(), &s.accounts[i].file);
         }
         if (!s.accounts.empty())
             ini_set(L"app", L"profile", &s.accounts[s.account].user);
@@ -1056,22 +1069,32 @@ void Home::page_accounts(const D2D1_RECT_F& r)
     }
     account_scroll_ = std::max(0, std::min(account_scroll_, count - rows));
     for (int k = 0; k < rows && account_scroll_ + k < count; ++k) {
-        const int i = account_scroll_ + k, id = kAccountRow + i * 5;
+        const int i = account_scroll_ + k, id = kAccountRow + i * kAccountParts;
         const float cy = top + k * row + row / 2;
-        const bool picked = i == s.account, over = hover_ >= id && hover_ < id + 5;
+        const bool picked = i == s.account, over = hover_ >= id && hover_ < id + kAccountParts;
         if (over || picked)
             canvas_.fill(r.left - 6, cy - row / 2 + 1, r.right - r.left + 12, row - 2, 4, ui::rgb(picked ? ui::pal::accent : ui::pal::white, picked ? 0.1f : 0.04f));
         canvas_.glyph(picked ? ui::icon::check : ui::icon::circle, ui::Font::IconBig, r.left + 10, cy, ui::rgb(picked ? ui::pal::teal : ui::pal::faint));
         const float nx = r.left + 32, buttons = r.right - (profiles ? 120 : 60);
-        const float name_room = profiles ? 220 : buttons - 12 - nx;
+        const float name_room = profiles ? 200 : buttons - 12 - nx;
         canvas_.text(canvas_.fit(s.accounts[i].user, ui::Font::Body, name_room, false), ui::Font::Body, nx, cy - 1,
                      ui::rgb(picked || over ? ui::pal::white : ui::pal::text2));
-        if (profiles) // (its settings file)
-            canvas_.text(canvas_.fit(s.accounts[i].file, ui::Font::Small, buttons - 12 - (nx + 232), true), ui::Font::Small, nx + 232, cy, ui::rgb(ui::pal::faint));
+        if (profiles) { // its settings file, then its Auto Start switch before the buttons
+            const Account& p = s.accounts[i];
+            const std::wstring label = L"Auto Start";
+            const float lw = canvas_.text_width(label, ui::Font::Small), sx = buttons - 14 - lw - 36;
+            const bool lit = hover_ == id + 5;
+            canvas_.text(canvas_.fit(p.file, ui::Font::Small, sx - 16 - (nx + 212), true), ui::Font::Small, nx + 212, cy, ui::rgb(ui::pal::faint));
+            canvas_.toggle(sx, cy, p.autostart, lit);
+            canvas_.text(label, ui::Font::Small, sx + 36, cy, ui::rgb(p.autostart || lit ? ui::pal::white : ui::pal::dim));
+            hits_.add(id + 5, D2D1::RectF(sx - 4, cy - 12, sx + 36 + lw + 4, cy + 12));
+            tip(id + 5, p.slot.empty() ? L"AUTO START starts it too (no PlayOnline slot: PlayOnline asks which member)"
+                                       : L"AUTO START starts it too, logged in to PlayOnline slot " + p.slot);
+        }
         hits_.add(id, D2D1::RectF(r.left - 6, cy - row / 2, buttons - 4, cy + row / 2));
         // a profile's desktop shortcut and duplicate, then edit, delete (not vanacore.ini's)
-        static const int kAccountParts[] = {1, 2}, kProfileParts[] = {3, 4, 1, 2};
-        const int* parts = profiles ? kProfileParts : kAccountParts;
+        static const int kAccountButtons[] = {1, 2}, kProfileButtons[] = {3, 4, 1, 2};
+        const int* parts = profiles ? kProfileButtons : kAccountButtons;
         for (int n = 0; n < (profiles ? 4 : 2); ++n) {
             const int part = parts[n];
             if (part == 2 && profiles && same(s.accounts[i].file, L"vanacore.ini"))
@@ -1101,7 +1124,7 @@ void Home::page_accounts(const D2D1_RECT_F& r)
     }
     // (the buttons before the row under them: Hits::at takes the first match)
     std::stable_partition(hits_.list.begin(), hits_.list.end(),
-                          [](const auto& h) { return h.first < kAccountRow || h.first >= kDrop || (h.first - kAccountRow) % 5 != 0; });
+                          [](const auto& h) { return h.first < kAccountRow || h.first >= kDrop || (h.first - kAccountRow) % kAccountParts != 0; });
 }
 
 // The directory: each listing's icon, name and host, Added when a server has its host, else Add (the form, filled in)
@@ -1332,6 +1355,7 @@ bool Home::press_servers(int hit)
         }
         // its PlayOnline slot in its own file ([client] retail.slot, none taken out), the slot's password typed to Windows
         set_in(dir_ + L"\\" + s.accounts[saved].file, L"client", L"retail.slot", account_slot_.empty() ? nullptr : &account_slot_);
+        s.accounts[saved].slot = account_slot_;
         if (!account_slot_.empty() && !account_password_.empty() && !save_slot_password(account_slot_, account_password_))
             note_ = L"Windows didn't keep the password (Credential Manager): type it again";
         SecureZeroMemory(account_password_.data(), account_password_.size() * sizeof(wchar_t));
@@ -1428,7 +1452,7 @@ bool Home::press_servers(int hit)
         return true;
     }
     if (hit >= kAccountRow && hit < kDrop) {
-        const int i = (hit - kAccountRow) / 5, part = (hit - kAccountRow) % 5;
+        const int i = (hit - kAccountRow) / kAccountParts, part = (hit - kAccountRow) % kAccountParts;
         if (i >= static_cast<int>(s.accounts.size()))
             return true;
         if (part == 0) {
@@ -1441,6 +1465,9 @@ bool Home::press_servers(int hit)
             field_ = s.retail() ? kFieldUser : kFieldPassword;
         } else if (part == 3) {
             make_shortcut(i);
+        } else if (part == 5 && s.retail()) { // its Auto Start switch
+            s.accounts[i].autostart = !s.accounts[i].autostart;
+            save_server(s);
         } else if (part == 4 && s.retail()) { // a profile's copy: its settings file copied, "<name> copy", under it (not picked)
             const Account p = s.accounts[i];
             const std::wstring file = free_profile_file(dir_, s.accounts);
@@ -1448,7 +1475,7 @@ bool Home::press_servers(int hit)
                 note_ = L"Couldn't copy " + p.file;
                 return true;
             }
-            s.accounts.insert(s.accounts.begin() + i + 1, {free_name(s.accounts, p.user + L" copy", -1), L"", file});
+            s.accounts.insert(s.accounts.begin() + i + 1, {free_name(s.accounts, p.user + L" copy", -1), L"", file, p.slot}); // (Auto Start off)
             if (s.account > i)
                 ++s.account;
             save_server(s);

@@ -791,9 +791,15 @@ void Canvas::gradient(const D2D1_RECT_F& r, float radius, D2D1_COLOR_F c0, D2D1_
 }
 
 // Button::Play's face: a soft drop shadow, deep blue to bright blue left to right, a gloss on its upper half and a bright cyan
-// border; lighter under the mouse, pressed: a pixel down on a shorter shadow
-void Canvas::play_face(const D2D1_RECT_F& at, float t, float alpha)
+// border; lighter under the mouse, pressed: a pixel down on a shorter shadow. `orange`: Button::Orange's, burnt orange to
+// amber in a pale gold border.
+void Canvas::play_face(const D2D1_RECT_F& at, float t, float alpha, bool orange)
 {
+    struct Face {
+        std::uint32_t from, from_lit, to, to_lit, edge;
+    };
+    constexpr Face kBlue{0x1438B8, 0x1E4FD8, 0x2A8CF2, 0x45A8FF, 0x5FF0FF}, kOrange{0xB2400E, 0xCC5318, 0xF08A22, 0xFFA640, 0xFFD58A};
+    const Face& face = orange ? kOrange : kBlue;
     constexpr float kR = 4;
     const float press = t >= 1.0f ? 1.0f : 0.0f, glow = t >= 1.0f ? 0.0f : t;
     const D2D1_RECT_F r = D2D1::RectF(at.left, at.top + press, at.right, at.bottom + press);
@@ -804,18 +810,18 @@ void Canvas::play_face(const D2D1_RECT_F& at, float t, float alpha)
         fill(r.left - g, r.top - g + drop, r.right - r.left + 2 * g, r.bottom - r.top + 2 * g, kR + g,
              rgb(0x020818, 0.075f * alpha));
     }
-    // the body, blue across, lighter under the mouse
-    gradient(r, kR, mix(0x1438B8, 0x1E4FD8, glow, alpha), mix(0x2A8CF2, 0x45A8FF, glow, alpha), true);
+    // the body, blue (orange) across, lighter under the mouse
+    gradient(r, kR, mix(face.from, face.from_lit, glow, alpha), mix(face.to, face.to_lit, glow, alpha), true);
     // the gloss: white fading out down the upper half
     gradient(D2D1::RectF(r.left + 1, r.top + 1, r.right - 1, r.top + (r.bottom - r.top) * 0.55f), kR - 1,
              rgb(pal::white, (0.22f + glow * 0.08f) * alpha), rgb(pal::white, 0), false);
-    // the border: bright cyan, its glow a fainter ring outside it under the mouse
+    // the border: bright cyan (pale gold), its glow a fainter ring outside it under the mouse
     if (glow > 0) {
-        brush_->SetColor(rgb(0x5FF0FF, 0.35f * glow * alpha));
+        brush_->SetColor(rgb(face.edge, 0.35f * glow * alpha));
         rt_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1), kR + 1, kR + 1),
                                   brush_, 2.0f);
     }
-    brush_->SetColor(rgb(0x5FF0FF, alpha));
+    brush_->SetColor(rgb(face.edge, alpha));
     rt_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), kR, kR),
                               brush_, 1.0f);
 }
@@ -918,8 +924,8 @@ void Canvas::button(const D2D1_RECT_F& r, const std::wstring& label, Button styl
     if (!on)
         t = 0;
     D2D1_COLOR_F fg;
-    if (style == Button::Play) {
-        play_face(r, t, alpha);
+    if (style == Button::Play || style == Button::Orange) {
+        play_face(r, t, alpha, style == Button::Orange);
         fg = rgb(pal::white, on ? 1.0f : 0.7f);
     } else if (style == Button::Accent) {
         fill(r.left, r.top, w, h, 4, mix(pal::accent, pal::accent2, t * 0.6f, alpha));
@@ -938,7 +944,7 @@ void Canvas::button(const D2D1_RECT_F& r, const std::wstring& label, Button styl
         fg = mix(pal::text2, pal::text, t, alpha);
     }
     const Font icons = font == Font::Play ? Font::IconBig : Font::Icon;
-    const bool play = style == Button::Play;
+    const bool play = style == Button::Play || style == Button::Orange;
     const float cy = r.top + h / 2 + (play && t >= 1 ? 1.0f : 0.0f);
     const D2D1_COLOR_F under = rgb(0x06123A, 0.55f * alpha); // Play's: a dark shadow a pixel under its label
     if (icon == 0 || fonts_[static_cast<int>(icons)] == nullptr) {

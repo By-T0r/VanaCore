@@ -80,7 +80,11 @@ and Graphics, and START. Retail is always first (PlayOnline as installed, with i
 PlayOnline does Retail's login, so in place of accounts it has profiles, picked beside START the same way: a name and a
 settings file each (`vanacore.ini`, always there, then `vanacore.profile-<n>.ini`, each made as a copy of the one in use),
 listed in `[app.profiles]` as `<n>=<name>|<file>`, `[app] profile` the one picked; START passes `--ini <file>`, and each can
-have a desktop shortcut. The gear at the rail's foot is VanaCore's own Settings (written to every server's and profile's
+have a desktop shortcut. A profile's Auto Start switch puts its file in `[app.autostart]` (`<n>=<file>`), and AUTO START
+(orange, after START on Retail) starts every one of those as START would, each its own PlayOnline logging in to its PlayOnline
+slot: one after another, the next once the one before has its `pol.exe` running (or its VanaCore.exe has ended) and 3 seconds
+after that, so each one's administrator prompt comes up on its own. The App shuts after the last, or shows on its Errors tab
+which didn't start. The gear at the rail's foot is VanaCore's own Settings (written to every server's and profile's
 settings file) and Logs.
 
 A private server lives in `servers\<id>\`:

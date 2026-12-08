@@ -74,6 +74,8 @@ std::vector<Home::Error> Home::errors() const
                        kTab + kConfig, L"Config"});
     if (!error_.empty())
         out.push_back({L"VanaCore didn't start", error_, kPlay, L"Try again"});
+    if (!auto_.failed.empty()) // (the rest started: AUTO START again would start them twice, so no button)
+        out.push_back({L"AUTO START didn't start every profile", auto_.failed.substr(0, auto_.failed.size() - 1)});
     return out;
 }
 

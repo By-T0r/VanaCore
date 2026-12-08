@@ -293,6 +293,11 @@ end
 -- status.font, which follows the menus' in turn), as VanaCore reads it (chatfont.cpp key_for). An area that follows
 -- another that follows a third (the Target window's title the titles', those the buttons'): FOLLOWS, the second's
 local FOLLOWS = { ['titles.font'] = 'buttons.font' }
+-- The areas that follow the menus' switch (menu.font) while their own is unset (chatfont.cpp read_want): the menus' switch
+-- (Menus > Menu Font Style) sets those still unset to what they are first, so they stay as they were (area_switch)
+local MENU_FOLLOWERS = { 'items.font', 'tips.font', 'help.font', 'buttons.font', 'status.font', 'clock.font', 'input.font',
+                         'phrases.font', 'trade.font', 'gil.font', 'profile.font', 'equip.font', 'equip.stats.font', 'buffs.font',
+                         'lists.font', 'macrobar.name.font' }
 local function area_sharp(prefix, follows)
     local value = vana.config.get('client', prefix) or ''
     if value == '' and type(follows) == 'string' then
@@ -305,8 +310,8 @@ local function area_sharp(prefix, follows)
 end
 -- An area's True Font switch, at the end of its font line (row.switch: vana.lua draw_font_row; each was a Letters row of
 -- Game's and True Font above it till the switch was asked for, 2026-11-08): on, `prefix` sharp, off game, read as
--- area_sharp has it; `pinned`: a key following this one while unset (the titles the buttons'), set to what it is first so it
--- stays as it was (as True Font's page's switches do). `section`: a [graphics] key's own (the damage numbers', the
+-- area_sharp has it; `pinned`: a key following this one while unset (the titles the buttons'), or a list of them (the
+-- menus': MENU_FOLLOWERS), set to what it is first so it stays as it was (as True Font's page's switches do). `section`: a [graphics] key's own (the damage numbers', the
 -- nameplates': no following), the renderer's settings read again. A line's reset leaves it as it is, as a sub-panel's switch;
 -- Vanilla UI takes it out (its `section` and `key`: vana.lua vanilla_ui).
 local function area_switch(prefix, follows, pinned, section)
@@ -320,8 +325,11 @@ local function area_switch(prefix, follows, pinned, section)
             return area_sharp(prefix, follows)
         end,
         set = function (on)
-            if pinned ~= nil and (vana.config.get('client', pinned) or '') == '' then
-                vana.config.set('client', pinned, area_sharp(prefix, follows) and 'sharp' or 'game')
+            local now = area_sharp(prefix, follows) and 'sharp' or 'game'
+            for _, key in ipairs(type(pinned) == 'table' and pinned or { pinned }) do
+                if (vana.config.get('client', key) or '') == '' then
+                    vana.config.set('client', key, now)
+                end
             end
             vana.config.set(section or 'client', prefix, on and 'sharp' or 'game')
             if section == 'graphics' then
@@ -2723,7 +2731,7 @@ TIPS.rows = {
     ['client.chat.history'] = 'How many lines you have sent that Up and Down bring back in the chat line. The game keeps 9.',
     ['client.chat.shadow'] = 'A dark shadow or outline behind the game font\'s chat text, so it reads over bright scenery. True Font has its own Outline.',
     ['client.chat.shadow.opacity'] = 'How dark the chat text shadow is.',
-    ['client.truefont.disable'] = 'Every True Font area of the interface off at once: the game\'s own letters in the menus, buttons, lists, windows and chat, wherever each area\'s switch is (Buttons and Equipment are on Game Options). The nameplates and damage numbers keep their own switches. Each area\'s settings are kept for when this is turned off.',
+    ['client.truefont.disable'] = 'Every True Font area of the interface off at once: the game\'s own letters in the menus, buttons, lists, windows and chat, wherever each area\'s switch is (Menus, Buttons and Equipment are on Game Options). The nameplates and damage numbers keep their own switches. Each area\'s settings are kept for when this is turned off.',
     ['client.truefont.family'] = 'The font every True Font area uses unless it has its own. Custom Fonts adds any .ttf or .otf to the lists.',
     ['client.truefont.japanese'] = 'The font for kana, kanji and other full-width letters in every True Font area. Each area\'s font uses Windows\' Japanese font where it has none.',
     ['client.truefont.outline'] = 'A black outline round True Font\'s letters, this many pixels wide. 0 is none. Each area\'s own Outline (under its font) once that is moved.',
@@ -2734,7 +2742,7 @@ TIPS.rows = {
     ['client.chat.font.spacing'] = 'More room between the chat\'s letters, or less below 0.',
     ['client.menu.font'] = 'What draws the letters in menus and lists: the game\'s own font, or True Font. Each letter keeps the game\'s spacing, so no window\'s layout moves. The chat input has its own (Game Options > Chat).',
     ['client.items.font'] = 'What draws the item lists\' letters (Items, storage, Equipment, trades, shops, the auction house).',
-    ['client.lists.font'] = 'What draws the Merit Points menu\'s lists. Each setting follows General until it\'s set here.',
+    ['client.lists.font'] = 'What draws the Merit Points menu\'s lists. Each setting follows Menus > Menu Font Style until it\'s set here.',
     ['client.tips.font'] = 'What draws an item\'s details: the box that comes up for the item the cursor is on.',
     ['client.tips.font.lineheight'] = 'How far apart the details\' lines are. The game\'s are 16; the box grows to hold them. True Font only.',
     ['client.tips.font.padding.top'] = 'Moves the details\' text down from the top of the box. The box grows to hold it. True Font only.',
@@ -2775,10 +2783,10 @@ TIPS.rows = {
     ['client.tips.rarity.gradient.strength'] = 'How strong the colour is at the very top.',
     ['client.tips.rarity.gradient.height'] = 'How far down the colour fades out, in pixels at the interface\'s size.',
     ['client.help.font'] = 'What draws the help bar, spell details and comments.',
-    ['client.input.font'] = 'What draws the chat input line and its Say / Shout / Linkshell tab. Follows General until it\'s set here.',
+    ['client.input.font'] = 'What draws the chat input line and its Say / Shout / Linkshell tab. Follows Menus > Menu Font Style until it\'s set here.',
     ['client.input.font.family'] = 'This area\'s own font, or the default font.',
     ['client.input.font.size'] = 'The font\'s size, in pixels at the interface\'s size. Each word starts where the game\'s does.',
-    ['client.phrases.font'] = 'What draws the auto-translate list (Tab while typing). Follows General until it\'s set here.',
+    ['client.phrases.font'] = 'What draws the auto-translate list (Tab while typing). Follows Menus > Menu Font Style until it\'s set here.',
     ['client.phrases.font.family'] = 'This area\'s own font, or the default font.',
     ['client.phrases.font.size'] = 'The font\'s size, in pixels at the interface\'s size. Each word starts where the game\'s does.',
     ['client.party.font'] = 'What draws the party list\'s names and numbers. Each setting follows Labels & Stats until it\'s set here.',
@@ -2835,7 +2843,7 @@ TIPS.rows = {
     ['client.equip.stats.font.family'] = 'This area\'s own font, or the default font.',
     ['client.equip.stats.font.size'] = 'The font\'s size, in pixels at the interface\'s size.',
     ['client.macrobar.font'] = 'What draws the macro bar\'s key labels: Ctrl or Alt and the number under each macro. The macros\' names have their own, Name Font. Only the settings here change it.',
-    ['client.macrobar.name.font'] = 'What draws the macros\' names under the keys. True Font writes each whole name in its key, in the font below. Each setting follows General until it\'s set here.',
+    ['client.macrobar.name.font'] = 'What draws the macros\' names under the keys. True Font writes each whole name in its key, in the font below. Each setting follows Menus > Menu Font Style until it\'s set here.',
     ['client.macrobar.name.font.family'] = 'This area\'s own font, or the default font.',
     ['client.macrobar.name.font.size'] = 'The font\'s size, in pixels at the interface\'s size.',
     ['client.macrobar.font.family'] = 'This area\'s own font, or the default font.',
@@ -3009,7 +3017,7 @@ TIPS.rows = {
     ['client.buffs.y'] = 'Where the bottom of the first row of status icons is, as a percent of the screen. More rows go below it.',
     ['client.buffs.scale'] = 'How big the status icons and their timers are, as a percent of the game\'s. The icons grow from the box\'s top left, with the square that picks one, and a click lands on the icon it is on.',
     ['client.buffs.columns'] = 'How many status icons go in a row before the next row starts. The game\'s is 9; 32 puts every status on one line.',
-    ['client.buffs.font'] = 'What draws the status icons\' timers. Follows General until it\'s set here.',
+    ['client.buffs.font'] = 'What draws the status icons\' timers. Follows Menus > Menu Font Style until it\'s set here.',
     ['client.buffs.font.family'] = 'This area\'s own font, or the default font.',
     ['client.buffs.font.size'] = 'The font\'s size, in pixels at the interface\'s size. Each timer stays centred under its icon.',
     ['client.map.fullscreen'] = 'The map (Main menu > Map) over the whole screen, as the game has it. Off, it\'s a square box you place.',
@@ -6406,7 +6414,8 @@ local TABS = {
         -- nameplates.cpp), Game Options' first sub-tab (merged before Interface: merge_tabs below; /vana truefont opens it). The
         -- default font, the fonts added to every list, then under Fonts each area left here on one line: its font, italic,
         -- bold, uppercase, size and outline, its switch (its renderer) at the end. The chat's, the damage numbers', the tooltips', the buttons', the
-        -- help's, the item lists' and the nameplates' are on their own pages (area_font).
+        -- help's, the item lists', the menus' (Menus > Menu Font Style, General here until 2026-12-08) and the nameplates' are on their
+        -- own pages (area_font).
         name = 'True Font',
         search = true,
         aliases = { 'truefont', 'font', 'fonts', 'letters' },
@@ -6419,10 +6428,8 @@ local TABS = {
             -- (every area but the chat's follows the menus' switch while unset, chatfont.cpp read_want: Clock, Trade Windows,
             -- Current Gil and Equipment were left out, and Menus & Lists' switch flipped Clock's, reported 2026-11-06; the titles,
             -- the main menu, the party and alliance lists follow buttons.font or status.font, pinned with them)
-            local FOLLOWING = { ['menu.font'] = { 'items.font', 'tips.font', 'help.font', 'buttons.font', 'status.font', 'clock.font',
-                                                  'input.font', 'phrases.font', 'trade.font', 'gil.font', 'profile.font', 'equip.font',
-                                                  'equip.stats.font', 'buffs.font', 'lists.font', 'macrobar.name.font' },
-                                ['status.font'] = { 'target.font' }, ['titles.font'] = { 'target.title.font' } }
+            local FOLLOWING = { ['menu.font'] = MENU_FOLLOWERS, ['status.font'] = { 'target.font' },
+                                ['titles.font'] = { 'target.title.font' } }
             local function sharp(section, key, follows)
                 local value = get(section, key)
                 if value ~= '' or not follows then
@@ -6502,14 +6509,12 @@ local TABS = {
                 row.switch = switched('client', prefix, follows)
                 rows[#rows + 1] = row
             end
-            area('General', 'menu.font', 15, nil,
-                 'The text in most menus and lists: Config, the Magic and Abilities lists, the skill and job menus, quests and missions, Search, Linkshell, the Mog House, the macros\' names.\n'
-                 .. 'Each area here that isn\'t set yet follows its switch.')
-            -- (the Merit Points menu's text, General's until it was asked for apart, 2026-11-08: chatfont.cpp kListWindows;
-            -- each part General's until set, as VanaCore reads it, key_for)
+            -- (the menus' own, General here until 2026-12-08, is Menus > Menu Font Style. The Merit Points menu's text was the
+            -- menus' until it was asked for apart, 2026-11-08: chatfont.cpp kListWindows; each part the menus' until set, as
+            -- VanaCore reads it, key_for)
             area('Menu Lists', 'lists.font', 15, 'menu.font',
                  'The Merit Points menu\'s lists: its categories, the merits and their points box. Their buttons stay Main Commands\', their numbers Labels & Stats\'.\n'
-                 .. 'Each setting follows General until it\'s set here.')
+                 .. 'Each setting follows Menus > Menu Font Style until it\'s set here.')
             area('Titles', 'titles.font', 11, 'buttons.font',
                  'The windows\' titles and the menus\' other labels, the ones not on a button. Each setting follows Buttons until it\'s set here.')
             area('Labels & Stats', 'status.font', 11, true,
@@ -6799,6 +6804,14 @@ local TABS = {
                 slider('Chat Scrollback', 'client', 'chat.scrollback', 12500, 100, 12500, 100, '%d lines'),
                 toggle('Save chat logs', 'client', 'chatlog', false),
                 header('Menus'),
+                -- the menus' and lists' text (menu.font, True Font's General until 2026-12-08: asked for here, as Inventory has
+                -- the item lists'): its switch sets the areas still following it to what they are first (MENU_FOLLOWERS)
+                subheader('Menu Font Style'),
+                (function (row)
+                    row.tip = 'The text in most menus and lists: Config, the Magic and Abilities lists, the skill and job menus, quests and missions, Search, Linkshell, the Mog House, the macros\' names.\n'
+                        .. 'The other True Font areas follow it until theirs are set.'
+                    return row
+                end)(area_font('menu.font', 15, nil, MENU_FOLLOWERS)),
                 subheader('List rows'),
                 slider('Selection menu rows', 'client', 'menu.rows', 3, 3, 10, 1, '%d'),
                 slider('Auction house list rows', 'client', 'auction.rows', 10, 10, 50, 1, '%d'),
@@ -6873,7 +6886,7 @@ local TABS = {
                 -- its keys' labels ("Ctrl1", "Alt0"): Ctrl / Alt left out (the game's letters too), and their own True Font,
                 -- macrobar.font's keys alone (chatfont.cpp kMacroBar; here, not on the True Font page), its colour True Font's
                 toggle('Show Ctrl / Alt', 'client', 'macrobar.prefix', true),
-                -- the macros' names (and the book's) under the keys: macrobar.name.font, each setting General's until it's set
+                -- the macros' names (and the book's) under the keys: macrobar.name.font, each setting the menus' until it's set
                 -- (chatfont.cpp kMacroNames, key_for), drawn whole by macrotext.cpp
                 (function (row) row.label = 'Name Font' return row end)(area_font('macrobar.name.font', 15, 'menu.font')),
                 (function (row) row.label = 'Key Font' return row end)(area_font('macrobar.font', 11, true)),

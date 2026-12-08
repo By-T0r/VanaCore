@@ -765,6 +765,17 @@ void Canvas::bar(float x, float y, float w, float t)
         fill(x, y, std::max(4.0f, w * t), 4, 2, rgb(pal::accent));
 }
 
+void Canvas::marquee(float x, float y, float w)
+{
+    constexpr ULONGLONG kLap = 1400; // ms for the stretch to cross
+    fill(x, y, w, 4, 2, rgb(pal::white, 0.1f));
+    const float seg = w * 0.3f;
+    const float at = -seg + (w + seg) * static_cast<float>(GetTickCount64() % kLap) / kLap; // (in from the left, out at the right)
+    const float l = std::max(at, 0.0f), r = std::min(at + seg, w);
+    if (r - l >= 4)
+        fill(x + l, y, r - l, 4, 2, rgb(pal::accent));
+}
+
 // A rounded rectangle filled from `c0` to `c1`: left to right (`across`), or top to bottom
 void Canvas::gradient(const D2D1_RECT_F& r, float radius, D2D1_COLOR_F c0, D2D1_COLOR_F c1, bool across)
 {

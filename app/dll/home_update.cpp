@@ -282,6 +282,7 @@ void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, con
     });
     if (!got)
         return set(Update::kFailed, L"Couldn't download VanaCore " + version);
+    set(Update::kInstalling); // (saved and its signature checked first: the marquee for that too, not a bar short of full)
     wchar_t temp[MAX_PATH] = {};
     GetTempPathW(MAX_PATH, temp);
     const std::wstring folder = std::wstring(temp) + L"VanaCore", setup = folder + L"\\VanaCoreInstaller-" + version + L".exe";
@@ -296,7 +297,6 @@ void Home::update_vanacore(const std::shared_ptr<Update>& state, bool fresh, con
         DeleteFileW(setup.c_str());
         return set(Update::kFailed, L"VanaCore " + version + L"'s installer isn't signed as it should be");
     }
-    set(Update::kInstalling);
     // this app's own files moved aside for the installer's (back again when it fails and left none)
     static const wchar_t* const kOwn[] = {L"\\VanaCoreApp.exe", L"\\VanaCoreApp.dll"};
     for (const wchar_t* f : kOwn)
@@ -331,7 +331,7 @@ bool Home::draw_update(float x, float w, float bottom, float& mid)
     }
     bool busy = stage == Update::kChecking || stage == Update::kDownloading || stage == Update::kInstalling;
     bool failed = stage == Update::kFailed;
-    float share = stage == Update::kDownloading ? update_->progress.load() : stage == Update::kInstalling ? 1.0f : -1.0f;
+    float share = stage == Update::kDownloading ? update_->progress.load() : stage == Update::kInstalling ? kShareBusy : -1.0f;
     if (!busy) { // (VanaCore's done: the bundled addons)
         bool addon_failed = false;
         busy = bundled_->busy;
@@ -341,10 +341,14 @@ bool Home::draw_update(float x, float w, float bottom, float& mid)
     }
     if (busy) {
         constexpr float bw = 300;
-        const bool bar = share >= 0; // (the download's share; full while it installs)
+        const bool bar = share >= 0; // (the download's share; a marquee while it installs)
         canvas_.text_centred(line, ui::Font::Body, cx, bar ? mid - 10 : mid, ui::rgb(ui::pal::white));
-        if (bar)
+        if (share >= kShareBusy) {
+            canvas_.marquee(cx - bw / 2, mid + 10, bw);
+            SetTimer(window_, kMarqueeTimer, kMarqueeFrame, nullptr); // (drawn again then: home.cpp's WM_TIMER)
+        } else if (bar) {
             canvas_.bar(cx - bw / 2, mid + 10, bw, share);
+        }
         return true;
     }
     if (!line.empty()) {

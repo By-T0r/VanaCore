@@ -100,7 +100,8 @@ void Home::run_bundled(const std::shared_ptr<Bundled>& state, const std::wstring
     PostMessageW(window, ui::kRedraw, 0, 0);
 }
 
-// The glass bar's line for them: what's being done, its bar's share (-1: no bar), or the first that failed (`failed`)
+// The glass bar's line for them: what's being done, its bar's share (-1: no bar; kShareBusy: installing), or the first that
+// failed (`failed`)
 std::wstring Home::bundled_line(float& share, bool& failed) const
 {
     share = -1;
@@ -111,7 +112,7 @@ std::wstring Home::bundled_line(float& share, bool& failed) const
         const Bundled::Item& item = bundled_->items[i];
         const bool downloading = item.stage == Bundled::kDownloading;
         if (busy && (downloading || item.stage == Bundled::kInstalling)) {
-            share = downloading ? item.progress : 1.0f;
+            share = downloading ? item.progress : kShareBusy;
             return (downloading ? L"Downloading " : L"Installing ") + std::wstring(bundled::list()[i].title) + L" " + item.version + L"\x2026";
         }
         if (!busy && item.stage == Bundled::kFailed) {

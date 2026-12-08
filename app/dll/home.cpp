@@ -776,6 +776,11 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
                 render();
             return 0;
         }
+        if (wparam == kMarqueeTimer) { // (a marquee's next frame: it sets the timer again while it's still drawn)
+            KillTimer(window_, kMarqueeTimer);
+            render();
+            return 0;
+        }
         break;
     case ui::kRedraw:
         updated(); // (VanaCore just updated: the head's version)

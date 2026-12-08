@@ -89,6 +89,9 @@ public:
     void glyph(wchar_t code, Font font, float cx, float cy, D2D1_COLOR_F colour);
     // A progress bar `w` wide from (x, y), `t` 0..1 of it filled
     void bar(float x, float y, float w, float t);
+    // bar()'s track with a stretch of it sliding along, round and round (work with no amount to show): drawn as it is now,
+    // so whoever draws it draws again soon after
+    void marquee(float x, float y, float w);
     // A picture from the module's RCDATA resource `name` (PNG, JPEG; loaded the first time) in `r`; `t` 0 at rest, 0.6 under
     // the mouse (lighter), 1 pressed (darker, a little smaller); `on` false: dimmed. False: no such picture.
     bool picture(const wchar_t* name, const D2D1_RECT_F& r, float t = 0, bool on = true);

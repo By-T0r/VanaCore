@@ -275,6 +275,9 @@ private:
                                 const std::wstring& dir, HWND window);
     static Bundled::Item update_bundled(net::Http& http, const std::wstring& dir, std::size_t index, const std::function<bool(const Bundled::Item&)>& set);
     static void run_bundled(const std::shared_ptr<Bundled>& state, const std::wstring& dir, HWND window);
+    static constexpr float kShareBusy = 2.0f;        // a bar's share while installing: no amount, the bar a marquee
+    static constexpr UINT_PTR kMarqueeTimer = 2;     // (home.cpp's kTipTimer is 1)
+    static constexpr UINT kMarqueeFrame = 16;        // ms till a marquee's drawn again
     std::wstring bundled_line(float& share, bool& failed) const;
     void draw_bundled(int index, float right, float cy);
     bool press_bundled(int hit);

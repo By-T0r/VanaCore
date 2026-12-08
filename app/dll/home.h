@@ -85,7 +85,7 @@ private:
         kMenu = 80, // the account pick-list: + the account; kMenuManage its last row
         kMenuManage = 99,
         kRow = 100,
-        kAccountRow = 1000, // the Accounts (Retail: Profiles) tab's rows: + row * 4 + part (0 pick, 1 edit, 2 delete, 3 shortcut)
+        kAccountRow = 1000, // the Accounts (Retail: Profiles) tab's rows: + row * 5 + part (0 pick, 1 edit, 2 delete, 3 shortcut, 4 duplicate)
         kDrop = 5000,       // the drop-downs: + the drop-down
         kSetting = 5300,    // the Settings tab's rows: + the row
         kDirRow = 5400,     // the Directory's Add buttons: + the listing
@@ -104,7 +104,7 @@ private:
     };
     // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's, then the server form's, then the Settings
     // tab's VanaCore version
-    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kLoginVersion, kVanaCoreVersion, kDrops };
+    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kLoginVersion, kVanaCoreVersion, kPolSlot, kDrops };
     // A drop-down's choice: what's written, what's shown; sep: a line between groups
     struct Choice {
         std::wstring value, label;
@@ -237,6 +237,7 @@ private:
     std::wstring drop_value(int d) const;
     std::vector<Choice> choices(int d) const;
     void draw_field(int d, const D2D1_RECT_F& field, std::wstring shown, bool hit = true);
+    std::vector<Choice> slot_choices() const;
     void draw_drop();
     void pick(int index);
     float t_of(int hit) const;
@@ -309,7 +310,7 @@ private:
     bool form_ready() const;
     std::vector<Choice> version_choices() const;
     std::wstring& field_text(int field);
-    void draw_text_field(int field, const D2D1_RECT_F& box, const wchar_t* hint, bool secret);
+    void draw_text_field(int field, const D2D1_RECT_F& box, const wchar_t* hint, bool secret, bool kept = false);
     void page_accounts(const D2D1_RECT_F& r);
     void page_directory(const D2D1_RECT_F& r);
     void page_install(const D2D1_RECT_F& r);
@@ -389,6 +390,7 @@ private:
     // the account form: -2 shut, -1 a new account, else the account being edited; its name and password (plain, till saved)
     int account_form_ = -2;
     std::wstring account_user_, account_password_;
+    std::wstring account_slot_; // a Retail profile's PlayOnline member slot ("" none, "1" to "20"): [client] retail.slot
     int field_ = -1; // the field being typed in (Field), -1 none
     std::wstring note_; // the Profiles tab's line after something was done (a shortcut made), till the tab's left
     std::vector<Log> logs_; // newest first, read again each time the tab opens

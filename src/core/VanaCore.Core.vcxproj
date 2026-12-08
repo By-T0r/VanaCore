@@ -215,6 +215,7 @@ exit /b 0</Command>
     <ClCompile Include="image.cpp" />
     <ClCompile Include="imports.cpp" />
     <ClCompile Include="client.cpp" />
+    <ClCompile Include="pollogin.cpp" />
     <ClCompile Include="polviewer.cpp" />
     <ClCompile Include="pollocks.cpp" />
     <ClCompile Include="clients.cpp" />
@@ -584,6 +585,7 @@ exit /b 0</Command>
     <ClInclude Include="resource.hpp" />
     <ClInclude Include="session.hpp" />
     <ClInclude Include="client.hpp" />
+    <ClInclude Include="pollogin.hpp" />
     <ClInclude Include="polviewer.hpp" />
     <ClInclude Include="pollocks.hpp" />
     <ClInclude Include="clients.hpp" />

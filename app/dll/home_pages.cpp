@@ -520,6 +520,8 @@ std::wstring Home::drop_value(int d) const
 {
     if (d == kLoginVersion) // (the server form's, not a file's: "" Auto)
         return form_.version;
+    if (d == kPolSlot) // (Retail's profile form's: "" none)
+        return account_slot_;
     if (d == kAddonFont) // ([client] imgui.font: unset, Agave)
         return trimmed(ini_get(L"client", L"imgui.font"));
     if (d == kVanaCoreVersion) // ([app] vanacore.version: unset, Auto)
@@ -561,6 +563,8 @@ std::vector<Home::Choice> Home::choices(int d) const
         return font_choices();
     if (d == kLoginVersion)
         return version_choices();
+    if (d == kPolSlot)
+        return slot_choices();
     if (d == kVanaCoreVersion)
         return vanacore_choices();
     if (d >= kMaxFps) { // (/vana's Max FPS, Cutscene FPS, Background FPS; a rate the file has that isn't listed too)
@@ -686,6 +690,8 @@ void Home::pick(int index)
     const std::wstring& value = list[index].value;
     if (drop_ == kLoginVersion) {
         form_.version = value;
+    } else if (drop_ == kPolSlot) {
+        account_slot_ = value;
     } else if (drop_ == kAddonFont) {
         ini_set(L"client", L"imgui.font", value.empty() ? nullptr : &value);
     } else if (drop_ == kVanaCoreVersion) {

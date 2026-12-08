@@ -14,6 +14,7 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wincrypt.h>
+#include <wincred.h>
 
 #include <algorithm>
 #include <cctype>
@@ -23,6 +24,7 @@
 #include <iterator>
 
 #pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "advapi32.lib")
 
 namespace vcapp {
 
@@ -110,6 +112,36 @@ std::wstring read_ini(const std::wstring& ini, const wchar_t* section, const wch
     wchar_t text[4096] = {};
     GetPrivateProfileStringW(section, key, L"", text, 4096, ini.c_str());
     return text;
+}
+
+// A PlayOnline member slot's password, in Windows Credential Manager (a generic credential, this Windows user's, this PC's):
+// VanaCore reads it at PlayOnline's password prompt (src\core\pollogin.cpp, the same name). Slots, not profiles: two profiles
+// on one slot share it.
+std::wstring slot_target(const std::wstring& slot)
+{
+    return L"VanaCore/PlayOnline/slot " + slot;
+}
+
+bool has_slot_password(const std::wstring& slot)
+{
+    PCREDENTIALW found = nullptr;
+    if (slot.empty() || !CredReadW(slot_target(slot).c_str(), CRED_TYPE_GENERIC, 0, &found))
+        return false;
+    CredFree(found);
+    return true;
+}
+
+bool save_slot_password(const std::wstring& slot, const std::wstring& password)
+{
+    std::wstring target = slot_target(slot), user = L"PlayOnline slot " + slot;
+    CREDENTIALW c{};
+    c.Type = CRED_TYPE_GENERIC;
+    c.TargetName = target.data();
+    c.UserName = user.data();
+    c.CredentialBlobSize = static_cast<DWORD>(password.size() * sizeof(wchar_t));
+    c.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<wchar_t*>(password.data()));
+    c.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    return CredWriteW(&c, 0) != FALSE;
 }
 
 // `text` sealed for this Windows user (CryptProtectData), as hex; "" when it couldn't be
@@ -228,6 +260,27 @@ bool write_file(const std::wstring& path, const void* bytes, DWORD size)
     const bool ok = WriteFile(file, bytes, size, &written, nullptr) && written == size;
     CloseHandle(file);
     return ok;
+}
+
+// A profile's name not yet taken among `accounts` (but by `self`, the one being renamed): `name`, else "<name> 2", 3...
+template <typename Accounts> // (Home::Account's vector)
+std::wstring free_name(const Accounts& accounts, const std::wstring& name, int self)
+{
+    std::wstring out = name;
+    for (int n = 2; std::any_of(accounts.begin(), accounts.end(), [&](const auto& a) { return same(a.user, out) && &a - accounts.data() != self; }); ++n)
+        out = name + L" " + std::to_wstring(n);
+    return out;
+}
+
+// A new profile's settings file in `dir`: vanacore.profile-<n>.ini, the first n neither there nor a profile's
+template <typename Accounts>
+std::wstring free_profile_file(const std::wstring& dir, const Accounts& accounts)
+{
+    const auto file_of = [](int k) { return L"vanacore.profile-" + std::to_wstring(k) + L".ini"; };
+    int n = 1;
+    while (exists(dir + L"\\" + file_of(n)) || std::any_of(accounts.begin(), accounts.end(), [&](const auto& a) { return same(a.file, file_of(n)); }))
+        ++n;
+    return file_of(n);
 }
 
 } // namespace
@@ -711,7 +764,8 @@ bool Home::form_key(UINT message, WPARAM wparam)
     const bool account_form = view_ == kServerView && tab_ == kAccounts && account_form_ != -2;
     if (!server_form && !account_form)
         return false;
-    const int first = server_form ? kFieldName : kFieldUser, last = server_form ? kFieldLink : current().retail() ? kFieldUser : kFieldPassword;
+    const int first = server_form ? kFieldName : kFieldUser;
+    const int last = server_form ? kFieldLink : current().retail() && account_slot_.empty() ? kFieldUser : kFieldPassword; // (a profile's password: with a slot)
     if (message == WM_KEYDOWN) {
         if (wparam == VK_RETURN) {
             if (server_form) {
@@ -764,6 +818,15 @@ bool Home::form_key(UINT message, WPARAM wparam)
         add(c);
     }
     return true;
+}
+
+// A Retail profile's PlayOnline member slot: none (PlayOnline asks, as it does without VanaCore), or the member list's 1st to 20th
+std::vector<Home::Choice> Home::slot_choices() const
+{
+    std::vector<Choice> out{{L"", L"None: pick in PlayOnline"}, {L"", L"", true}};
+    for (int n = 1; n <= 20; ++n)
+        out.push_back({std::to_wstring(n), L"Slot " + std::to_wstring(n)});
+    return out;
 }
 
 std::vector<Home::Choice> Home::version_choices() const
@@ -904,7 +967,8 @@ void Home::choose_icon()
 
 // A text field of a form: what's typed (a password's as dots; its end showing when it's longer than the field), `hint` faint
 // while it's empty, a caret when it's the field being typed in
-void Home::draw_text_field(int field, const D2D1_RECT_F& box, const wchar_t* hint, bool secret)
+// kept: a password is saved, so an empty field's placeholder is six dots, as if it held one (typing replaces them)
+void Home::draw_text_field(int field, const D2D1_RECT_F& box, const wchar_t* hint, bool secret, bool kept)
 {
     const std::wstring& text = field_text(field);
     const float w = box.right - box.left, cy = box.top + 15;
@@ -913,7 +977,7 @@ void Home::draw_text_field(int field, const D2D1_RECT_F& box, const wchar_t* hin
     canvas_.outline(box.left, box.top, w, 30, 4, typing ? ui::rgb(ui::pal::accent, 0.8f) : ui::rgb(over ? ui::pal::accent_lo : ui::pal::well_edge));
     const std::wstring shown = canvas_.fit(secret ? std::wstring(text.size(), L'\x2022') : text, ui::Font::Body, w - 24, true);
     if (shown.empty())
-        canvas_.text(canvas_.fit(hint, ui::Font::Body, w - 20, false), ui::Font::Body, box.left + 10, cy - 1, ui::rgb(ui::pal::faint));
+        canvas_.text(kept ? std::wstring(6, L'\x2022') : canvas_.fit(hint, ui::Font::Body, w - 20, false), ui::Font::Body, box.left + 10, cy - 1, ui::rgb(ui::pal::faint));
     else
         canvas_.text(shown, ui::Font::Body, box.left + 10, cy - 1, ui::rgb(ui::pal::white));
     if (typing) {
@@ -955,7 +1019,23 @@ void Home::page_accounts(const D2D1_RECT_F& r)
                                      ui::Font::Small, r.right - (r.left + w + gap), false),
                          ui::Font::Small, r.left + w + gap, fy + 27, ui::rgb(ui::pal::dim));
         }
-        const float by = fy + 64, h = ui::kButtonH / 2;
+        float by = fy + 64;
+        if (profiles) { // its PlayOnline member slot, and with one that slot's password (Windows Credential Manager)
+            const float sy = fy + 56;
+            canvas_.text(L"PLAYONLINE SLOT", ui::Font::Label, r.left, sy, ui::rgb(ui::pal::dim));
+            std::wstring shown = account_slot_;
+            for (const Choice& c : slot_choices())
+                if (!c.sep && same(c.value, account_slot_))
+                    shown = c.label;
+            draw_field(kPolSlot, D2D1::RectF(r.left, sy + 12, r.left + w, sy + 42), shown);
+            if (!account_slot_.empty()) {
+                canvas_.text(L"PASSWORD", ui::Font::Label, r.left + w + gap, sy, ui::rgb(ui::pal::dim));
+                draw_text_field(kFieldPassword, D2D1::RectF(r.left + w + gap, sy + 12, r.right, sy + 42),
+                                L"Kept in Windows Credential Manager", true, has_slot_password(account_slot_));
+            }
+            by = sy + 64;
+        }
+        const float h = ui::kButtonH / 2;
         const std::wstring save = L"Save", cancel = L"Cancel";
         const float sw = canvas_.button_width(save, ui::icon::check), cw = canvas_.button_width(cancel);
         const D2D1_RECT_F sb = D2D1::RectF(r.right - sw, by - h, r.right, by + h), cb = D2D1::RectF(sb.left - 8 - cw, by - h, sb.left - 8, by + h);
@@ -976,23 +1056,23 @@ void Home::page_accounts(const D2D1_RECT_F& r)
     }
     account_scroll_ = std::max(0, std::min(account_scroll_, count - rows));
     for (int k = 0; k < rows && account_scroll_ + k < count; ++k) {
-        const int i = account_scroll_ + k, id = kAccountRow + i * 4;
+        const int i = account_scroll_ + k, id = kAccountRow + i * 5;
         const float cy = top + k * row + row / 2;
-        const bool picked = i == s.account, over = hover_ >= id && hover_ < id + 4;
+        const bool picked = i == s.account, over = hover_ >= id && hover_ < id + 5;
         if (over || picked)
             canvas_.fill(r.left - 6, cy - row / 2 + 1, r.right - r.left + 12, row - 2, 4, ui::rgb(picked ? ui::pal::accent : ui::pal::white, picked ? 0.1f : 0.04f));
         canvas_.glyph(picked ? ui::icon::check : ui::icon::circle, ui::Font::IconBig, r.left + 10, cy, ui::rgb(picked ? ui::pal::teal : ui::pal::faint));
-        const float nx = r.left + 32, buttons = r.right - (profiles ? 90 : 60);
+        const float nx = r.left + 32, buttons = r.right - (profiles ? 120 : 60);
         const float name_room = profiles ? 220 : buttons - 12 - nx;
         canvas_.text(canvas_.fit(s.accounts[i].user, ui::Font::Body, name_room, false), ui::Font::Body, nx, cy - 1,
                      ui::rgb(picked || over ? ui::pal::white : ui::pal::text2));
         if (profiles) // (its settings file)
             canvas_.text(canvas_.fit(s.accounts[i].file, ui::Font::Small, buttons - 12 - (nx + 232), true), ui::Font::Small, nx + 232, cy, ui::rgb(ui::pal::faint));
         hits_.add(id, D2D1::RectF(r.left - 6, cy - row / 2, buttons - 4, cy + row / 2));
-        // a profile's desktop shortcut, then edit, delete (not vanacore.ini's)
-        static const int kAccountParts[] = {1, 2}, kProfileParts[] = {3, 1, 2};
+        // a profile's desktop shortcut and duplicate, then edit, delete (not vanacore.ini's)
+        static const int kAccountParts[] = {1, 2}, kProfileParts[] = {3, 4, 1, 2};
         const int* parts = profiles ? kProfileParts : kAccountParts;
-        for (int n = 0; n < (profiles ? 3 : 2); ++n) {
+        for (int n = 0; n < (profiles ? 4 : 2); ++n) {
             const int part = parts[n];
             if (part == 2 && profiles && same(s.accounts[i].file, L"vanacore.ini"))
                 continue;
@@ -1000,15 +1080,28 @@ void Home::page_accounts(const D2D1_RECT_F& r)
             const bool on = hover_ == id + part;
             if (on)
                 canvas_.fill(b.left, b.top, 26, 24, 4, ui::rgb(part == 2 ? ui::pal::rose : ui::pal::white, pressed_ == id + part ? 0.22f : 0.12f));
-            canvas_.glyph(part == 3 ? ui::icon::shortcut : part == 1 ? ui::icon::edit : ui::icon::trash, ui::Font::Icon, b.left + 13, cy,
-                          ui::rgb(on ? (part == 2 ? ui::pal::rose : ui::pal::white) : ui::pal::dim));
+            const D2D1_COLOR_F ink = ui::rgb(on ? (part == 2 ? ui::pal::rose : ui::pal::white) : ui::pal::dim);
+            if (part == 4) { // (two sheets, as Material's content_copy: symbols.ttf has no copy icon)
+                const float x = b.left + 13, w = 1.5f;
+                canvas_.line(x - 3, cy - 4, x + 5, cy - 4, ink, w);
+                canvas_.line(x + 5, cy - 4, x + 5, cy + 6, ink, w);
+                canvas_.line(x + 5, cy + 6, x - 3, cy + 6, ink, w);
+                canvas_.line(x - 3, cy + 6, x - 3, cy - 4, ink, w);
+                canvas_.line(x - 6, cy + 3, x - 6, cy - 7, ink, w);
+                canvas_.line(x - 6, cy - 7, x + 2, cy - 7, ink, w);
+            } else {
+                canvas_.glyph(part == 3 ? ui::icon::shortcut : part == 1 ? ui::icon::edit : ui::icon::trash, ui::Font::Icon, b.left + 13, cy, ink);
+            }
             hits_.add(id + part, b);
-            tip(id + part, part == 3 ? L"Desktop shortcut: starts FFXI with " + s.accounts[i].user : part == 1 ? (profiles ? L"Rename" : L"Edit") : L"Delete " + s.accounts[i].user);
+            tip(id + part, part == 3   ? L"Desktop shortcut: starts FFXI with " + s.accounts[i].user
+                           : part == 4 ? L"Duplicate: a new profile with " + s.accounts[i].user + L"'s settings"
+                           : part == 1 ? (profiles ? L"Rename" : L"Edit")
+                                       : L"Delete " + s.accounts[i].user);
         }
     }
     // (the buttons before the row under them: Hits::at takes the first match)
     std::stable_partition(hits_.list.begin(), hits_.list.end(),
-                          [](const auto& h) { return h.first < kAccountRow || h.first >= kDrop || (h.first - kAccountRow) % 4 != 0; });
+                          [](const auto& h) { return h.first < kAccountRow || h.first >= kDrop || (h.first - kAccountRow) % 5 != 0; });
 }
 
 // The directory: each listing's icon, name and host, Added when a server has its host, else Add (the form, filled in)
@@ -1209,6 +1302,7 @@ bool Home::press_servers(int hit)
         account_form_ = -1;
         account_user_.clear();
         account_password_.clear();
+        account_slot_.clear();
         field_ = kFieldUser;
         return true;
     }
@@ -1217,29 +1311,32 @@ bool Home::press_servers(int hit)
         return true;
     }
     if (hit == kFormSave && s.retail()) { // Retail's profile form: a new profile (a copy of the one in use's settings), or a new name
-        std::wstring name = trimmed(account_user_);
-        if (name.empty()) {
+        if (trimmed(account_user_).empty()) {
             field_ = kFieldUser;
             return true;
         }
-        for (int n = 2; std::any_of(s.accounts.begin(), s.accounts.end(), [&](const Account& a) { return same(a.user, name) && &a - s.accounts.data() != account_form_; }); ++n)
-            name = trimmed(account_user_) + L" " + std::to_wstring(n);
+        const std::wstring name = free_name(s.accounts, trimmed(account_user_), account_form_);
+        int saved = account_form_;
         if (account_form_ >= 0 && account_form_ < static_cast<int>(s.accounts.size())) {
             s.accounts[account_form_].user = name;
             save_server(s);
         } else {
-            int n = 1;
-            const auto file_of = [](int k) { return L"vanacore.profile-" + std::to_wstring(k) + L".ini"; };
-            while (exists(dir_ + L"\\" + file_of(n)) || std::any_of(s.accounts.begin(), s.accounts.end(), [&](const Account& a) { return same(a.file, file_of(n)); }))
-                ++n;
-            const std::wstring file = file_of(n), path = dir_ + L"\\" + file;
+            const std::wstring file = free_profile_file(dir_, s.accounts), path = dir_ + L"\\" + file;
             if (!CopyFileW(ini_.c_str(), path.c_str(), TRUE)) { // (no file to copy: an empty one, UTF-16 as VanaCore's)
                 const BYTE bom[] = {0xFF, 0xFE};
                 write_file(path, bom, sizeof bom);
             }
             s.accounts.push_back({name, L"", file});
-            use_account(static_cast<int>(s.accounts.size()) - 1);
+            saved = static_cast<int>(s.accounts.size()) - 1;
+            use_account(saved);
         }
+        // its PlayOnline slot in its own file ([client] retail.slot, none taken out), the slot's password typed to Windows
+        set_in(dir_ + L"\\" + s.accounts[saved].file, L"client", L"retail.slot", account_slot_.empty() ? nullptr : &account_slot_);
+        if (!account_slot_.empty() && !account_password_.empty() && !save_slot_password(account_slot_, account_password_))
+            note_ = L"Windows didn't keep the password (Credential Manager): type it again";
+        SecureZeroMemory(account_password_.data(), account_password_.size() * sizeof(wchar_t));
+        account_password_.clear();
+        account_slot_.clear();
         account_user_.clear();
         account_form_ = -2;
         field_ = -1;
@@ -1269,7 +1366,9 @@ bool Home::press_servers(int hit)
             close_form(false);
         } else {
             account_form_ = -2;
+            SecureZeroMemory(account_password_.data(), account_password_.size() * sizeof(wchar_t));
             account_password_.clear();
+            account_slot_.clear();
             field_ = -1;
         }
         return true;
@@ -1329,7 +1428,7 @@ bool Home::press_servers(int hit)
         return true;
     }
     if (hit >= kAccountRow && hit < kDrop) {
-        const int i = (hit - kAccountRow) / 4, part = (hit - kAccountRow) % 4;
+        const int i = (hit - kAccountRow) / 5, part = (hit - kAccountRow) % 5;
         if (i >= static_cast<int>(s.accounts.size()))
             return true;
         if (part == 0) {
@@ -1338,9 +1437,21 @@ bool Home::press_servers(int hit)
             account_form_ = i;
             account_user_ = s.accounts[i].user;
             account_password_.clear();
+            account_slot_ = s.retail() ? trimmed(read_ini(dir_ + L"\\" + s.accounts[i].file, L"client", L"retail.slot")) : L"";
             field_ = s.retail() ? kFieldUser : kFieldPassword;
         } else if (part == 3) {
             make_shortcut(i);
+        } else if (part == 4 && s.retail()) { // a profile's copy: its settings file copied, "<name> copy", under it (not picked)
+            const Account p = s.accounts[i];
+            const std::wstring file = free_profile_file(dir_, s.accounts);
+            if (!CopyFileW((dir_ + L"\\" + p.file).c_str(), (dir_ + L"\\" + file).c_str(), TRUE)) {
+                note_ = L"Couldn't copy " + p.file;
+                return true;
+            }
+            s.accounts.insert(s.accounts.begin() + i + 1, {free_name(s.accounts, p.user + L" copy", -1), L"", file});
+            if (s.account > i)
+                ++s.account;
+            save_server(s);
         } else if (part == 2 && s.retail()) { // a profile: asked, its settings file to the Recycle Bin (vanacore.ini's isn't deleted)
             const Account p = s.accounts[i];
             if (same(p.file, L"vanacore.ini"))

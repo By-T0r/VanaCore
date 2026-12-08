@@ -787,21 +787,13 @@ std::string name_session(const std::string& name)
     return "The player now sees this chat as " + text + ".";
 }
 
-void on_frame()
+namespace {
+
+std::atomic<bool> g_game_frames{false}; // the game has drawn: on_pol_frame runs nothing from here on
+
+// What the tools asked of the game's thread, in order
+void run_jobs()
 {
-    // [mcp] enabled and available, changed while the game runs (the /vana window, or the file): the server follows them
-    const ULONGLONG now = GetTickCount64();
-    if (!g_ini.empty() && now - g_ini_checked >= 2000) {
-        g_ini_checked = now;
-        const bool want = wanted(g_ini.c_str());
-        if (want && !g_running && !g_failed) {
-            start();
-        } else if (!want) {
-            g_failed = false;
-            if (g_running)
-                stop();
-        }
-    }
     for (;;) {
         std::shared_ptr<Job> job;
         {
@@ -818,6 +810,33 @@ void on_frame()
         }
         SetEvent(job->done);
     }
+}
+
+} // namespace
+
+void on_pol_frame()
+{
+    if (!g_game_frames.load(std::memory_order_relaxed))
+        run_jobs();
+}
+
+void on_frame()
+{
+    g_game_frames.store(true, std::memory_order_relaxed);
+    // [mcp] enabled and available, changed while the game runs (the /vana window, or the file): the server follows them
+    const ULONGLONG now = GetTickCount64();
+    if (!g_ini.empty() && now - g_ini_checked >= 2000) {
+        g_ini_checked = now;
+        const bool want = wanted(g_ini.c_str());
+        if (want && !g_running && !g_failed) {
+            start();
+        } else if (!want) {
+            g_failed = false;
+            if (g_running)
+                stop();
+        }
+    }
+    run_jobs();
     if (g_running)
         tools::on_frame();
     if (!chat::ready())

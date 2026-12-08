@@ -170,7 +170,8 @@ void Home::render()
     if (menu_)
         draw_menu();
     const bool drops = (view_ == kServerView && tab_ == kGraphics) || (view_ == kAppView && app_tab_ == kAppSettings) ||
-                       (view_ == kAddView && add_tab_ == kByHand) || (view_ == kServerView && tab_ == kConfig);
+                       (view_ == kAddView && add_tab_ == kByHand) || (view_ == kServerView && tab_ == kConfig) ||
+                       (view_ == kServerView && tab_ == kAccounts); // (a profile's PlayOnline slot)
     if (drop_ >= 0 && drops)
         draw_drop();
     else

@@ -20,6 +20,10 @@ void install(const wchar_t* install_dir, const wchar_t* ini);
 // Once per frame, from Present, on the game's thread: runs what the tools asked of the game's thread.
 void on_frame();
 
+// Once a PlayOnline frame, on its thread (polviewer.cpp, retail): the same, until the game's first frame. Then nothing,
+// so what the tools ask runs on one thread only.
+void on_pol_frame();
+
 // Each packet the game received or sent (its 4-byte header first), as it got or sent it (packets.cpp),
 // for the packets tool. Cheap when the server is off.
 void on_packet(bool incoming, const std::uint8_t* packet, std::size_t length);

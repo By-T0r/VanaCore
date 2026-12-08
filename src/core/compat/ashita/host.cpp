@@ -353,8 +353,10 @@ bool load(const std::string& display, const std::string& path, const std::string
     const HMODULE module = LoadLibraryExA(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     const DWORD code = GetLastError();
     plugin_memory::loaded(module, display);
-    if (module != nullptr)
+    if (module != nullptr) {
         window::plugin_pixels(module); // the game window's client area is the game's picture's size to it
+        plugin_move::plugin_module(module, display); // (and the mouse where it drew what's under it)
+    }
     // its DLL let go of, uncounted
     const auto free_module = [&] {
         FreeLibrary(module);

@@ -674,8 +674,10 @@ bool load(const std::string& display, const std::string& path, std::string& erro
     const HMODULE module = LoadLibraryExA(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     const DWORD code = GetLastError();
     plugin_memory::loaded(module, display);
-    if (module != nullptr)
+    if (module != nullptr) {
         window::plugin_pixels(module); // (as Ashita plugins')
+        plugin_move::plugin_module(module, display);
+    }
     // its DLL let go of, uncounted
     const auto free_module = [&] {
         FreeLibrary(module);

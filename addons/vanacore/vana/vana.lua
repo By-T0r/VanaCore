@@ -1931,8 +1931,9 @@ local function draw_range(row, id, sx, cy, enabled, alpha, width, value_w)
 end
 
 -- A slider row's control at sx: its reset icon (unless no_reset), the track, then the value (a press on it opens a typed
--- number). `width` and `value_w` size it (draw.lua's usual when nil)
-local function draw_slider(row, id, sx, cy, enabled, alpha, width, value_w)
+-- number). `width` and `value_w` size it (draw.lua's usual when nil); `under`: no reset, the value under the track (the
+-- HUD Manager's X, Y and Scale on one line)
+local function draw_slider(row, id, sx, cy, enabled, alpha, width, value_w, under)
     local value = M.read(row)
     -- while it's held: where it's been dragged to, not the setting. A row that writes only once it's let go (DLSS's and
     -- FSR's Quality, the chat's and camera's previews) still reads its old value, and the knob snapped back to it each
@@ -1943,8 +1944,8 @@ local function draw_slider(row, id, sx, cy, enabled, alpha, width, value_w)
     local text = slider_text(row, value)
     local can_reset = M.differs(row, value)
     local v, moved, released, value_clicked, reset_clicked = M.slider(id, sx, cy, value, row.min, row.max, row.step, enabled,
-        { text = text, reset = not row.no_reset, can_reset = can_reset, marks = row.marks, alpha = alpha, width = width, value_w = value_w,
-          curve = row.curve })
+        { text = text, reset = not row.no_reset and not under, can_reset = can_reset, marks = row.marks, alpha = alpha, width = width,
+          value_w = value_w, under = under, curve = row.curve })
     if moved then
         if st.drag == nil and M.edit_note ~= nil then
             M.edit_note(row) -- (the setting as it is before the drag's first write; the HUD Manager's undo)
@@ -5814,12 +5815,25 @@ function hud.addon_name(owner)
 end
 
 -- a window's own name in the Addon View: ImGui's without its id ("Party Finder"), "Text" for an addon's text and shapes,
--- "Drawing" for a plugin's (what it draws itself, its minimap, with its fonts and primitives)
+-- "Drawing" for a plugin's (what it draws itself, its minimap, with its fonts and primitives), and a part of a plugin's
+-- drawing by its own name (XIUI+'s elements: "Party", "Chat 2", fonts.cpp's "Party##objects/plugin/XIUIplus/party")
 function hud.window_title(w)
     if w.name:find('##objects/', 1, true) ~= nil then
+        local part = w.name:match('^(.-)##objects/')
+        if part ~= nil and part ~= '' and part ~= 'Text and shapes' then
+            return part
+        end
         return w.owner:match('^plugin/') and 'Drawing' or 'Text'
     end
     return (M.layout.title(w.name))
+end
+
+-- XIUI+'s own editor (its /xiuiplus edit), from the HUD Manager's button over its elements: the HUD Manager closed first
+-- (not back to /vana), so the editor is in front
+function hud.xiuiplus_editor()
+    M.hudman.back = nil
+    hud.close_manager()
+    vana.chat.run('/xiuiplus edit')
 end
 
 -- The Addon View's addons: each owner of a window Addons > Layout has (not this window's), as { owner, name, kind
@@ -5932,6 +5946,10 @@ function hud.addon_section(addon)
                             tip = not w.shown and 'Not on the screen now: its place is kept for when it is' or w.pinned
                                   and 'Placed by its addon: moved, it keeps that far from where the addon puts it' or nil,
                             reset = function () vana.layout.reset(w.name) end }
+    end
+    if addon.owner:lower() == 'plugin/xiuiplus' then
+        table.insert(rows, 1, { kind = 'button', label = 'Open XIUI+ Editor', run = hud.xiuiplus_editor,
+                                tip = 'XIUI+\'s own editor (/xiuiplus edit): every element\'s place, size and settings, kept by XIUI+' })
     end
     built.owner, built.signature = addon.owner, signature
     built.sec = { title = addon.name, owner = addon.owner, rows = rows }

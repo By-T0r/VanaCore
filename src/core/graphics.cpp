@@ -2005,6 +2005,17 @@ bool mover_box(int slot, float box[4])
     return g_active && vanacore_gfx_mover_box(slot, box) != 0;
 }
 
+void set_mover_parts(int slot, int count, const float* parts)
+{
+    if (g_active)
+        vanacore_gfx_set_mover_parts(slot, count, parts);
+}
+
+bool mover_part_box(int slot, int part, float box[4])
+{
+    return g_active && vanacore_gfx_mover_part_box(slot, part, box) != 0;
+}
+
 bool ui_size(unsigned& width, unsigned& height)
 {
     if (!g_active)

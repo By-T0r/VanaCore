@@ -834,7 +834,8 @@ bool exists(const FontState* font)
 
 // Each owner's objects are one window to Addons > Layout: where all of them are (their top-left corner and size, unmoved),
 // told to it, and what it has set for them kept for drawing. A plugin's own drawing on the device (its minimap) is part of
-// them (plugin_move: where it drew last frame), and moved with them. Every frame, so the tab always has them.
+// them (plugin_move: where it drew last frame), and moved with them; one drawn in parts (XIUI+'s elements) has a window for
+// each part that drew besides ("Party##objects/plugin/XIUIplus/party"). Every frame, so the tab always has them.
 void update_groups()
 {
     struct Box {
@@ -875,12 +876,26 @@ void update_groups()
         groups.push_back({"Text and shapes##objects/" + key, key, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0});
         owners.push_back(&owner);
     }
+    const size_t whole = groups.size();
+    std::vector<std::string> part_keys; // (each part's move keyed by its owner and its id: plugin_move::set_moves)
+    for (const auto& [owner, parts] : plugin_move::part_boxes())
+        for (const plugin_move::PartBox& p : parts) {
+            const std::string key = layout_owner(owner);
+            const plugin_move::Box& b = p.box;
+            groups.push_back({p.name + "##objects/" + key + "/" + p.key, key, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0});
+            part_keys.push_back(owner + "/" + p.key);
+        }
     const std::vector<layout::ObjectMove> moves = layout::objects(groups);
     g_groups.clear();
     std::map<std::string, plugin_move::Move> plugin_moves;
     for (size_t i = 0; i < groups.size() && i < moves.size(); ++i) {
+        const plugin_move::Move move{groups[i].x, groups[i].y, moves[i].dx, moves[i].dy, moves[i].scale};
+        if (i >= whole) {
+            plugin_moves[part_keys[i - whole]] = move;
+            continue;
+        }
         g_groups[*owners[i]] = {groups[i].x, groups[i].y, moves[i].dx, moves[i].dy, moves[i].scale};
-        plugin_moves[*owners[i]] = {groups[i].x, groups[i].y, moves[i].dx, moves[i].dy, moves[i].scale};
+        plugin_moves[*owners[i]] = move;
     }
     plugin_move::set_moves(std::move(plugin_moves));
 }

@@ -991,6 +991,13 @@ void vanacore_gfx_set_mover(int slot, float ax, float ay, float scale);
 /* That slot's box in the last finished frame, as the plugin put it (unmoved): x0, y0, x1, y1 in the game's pixels. 0 when it
  * drew nothing on the screen then. */
 int vanacore_gfx_mover_box(int slot, float* box);
+/* That slot's drawing in parts (XIUI+'s elements), `count` of them (up to 64), 8 floats each: where the plugin puts it (x0,
+ * y0, x1, y1, unmoved), its move (ax, ay, scale, as set_mover's) and its kind (0 a part, 1 an editor's place, where no draw
+ * joins a part by being near it). Each screen-space draw goes with the part it's in (d3d8.c mover_part) and is moved by its
+ * move; one in none goes as set_mover says. Count 0: none. */
+void vanacore_gfx_set_mover_parts(int slot, int count, const float* parts);
+/* Part `part`'s box in the last finished frame, as vanacore_gfx_mover_box's. 0 when it drew nothing then. */
+int vanacore_gfx_mover_part_box(int slot, int part, float* box);
 
 /* That layer as drawn this frame (BGRA, premultiplied alpha) into pixels with pitch, for a screenshot
  * with VanaCore's drawing (NULL pixels: only its size). 0 when nothing was drawn into it. */

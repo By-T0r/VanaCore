@@ -168,6 +168,7 @@ exit /b 0</Command>
     <ClCompile Include="compat\ashita\memory.cpp" />
     <ClCompile Include="compat\ashita\paths.cpp" />
     <ClCompile Include="compat\ashita\resources.cpp" />
+    <ClCompile Include="compat\ashita\xiuiplus.cpp" />
     <ClCompile Include="compat\windower\host.cpp">
       <!-- Not host.obj: compat\ashita\host.cpp makes that. -->
       <ObjectFileName>$(IntDir)windower_%(Filename).obj</ObjectFileName>
@@ -495,6 +496,7 @@ exit /b 0</Command>
     <ClInclude Include="compat\ashita\abi.hpp" />
     <ClInclude Include="compat\ashita\backend.hpp" />
     <ClInclude Include="compat\ashita\host.hpp" />
+    <ClInclude Include="compat\ashita\xiuiplus.hpp" />
     <ClInclude Include="compat\windower\abi.hpp" />
     <ClInclude Include="compat\windower\host.hpp" />
     <ClInclude Include="compat\windower\objects.hpp" />

@@ -38,9 +38,11 @@ void d3d8_set_squeeze(int on);
  * ([ui] aspect): text VanaCore draws over the game's windows follows the squeeze then, and only then (the game's
  * interface isn't squeezed when its menu target is of another shape than the aspect's). 0 again at Present. */
 int d3d8_ui_squeezed(uint32_t w, uint32_t h);
-/* vanacore_gfx_set_mover and vanacore_gfx_mover_box */
+/* vanacore_gfx_set_mover and vanacore_gfx_mover_box, vanacore_gfx_set_mover_parts and vanacore_gfx_mover_part_box */
 void d3d8_set_mover(int slot, float ax, float ay, float scale);
 int d3d8_mover_box(int slot, float* box);
+void d3d8_set_mover_parts(int slot, int count, const float* parts);
+int d3d8_mover_part_box(int slot, int part, float* box);
 /* where the player stands, in the world as the game draws it; known 0 when not (vanacore_gfx_set_focus) */
 void d3d8_set_focus(float x, float y, float z, int known);
 /* the characters and fixtures near the player, 4 floats each (vanacore_gfx_set_characters) */

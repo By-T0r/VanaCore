@@ -161,6 +161,11 @@ bool plugin_wheel_over(int x, int y);
 // when it drew nothing then or with a renderer that doesn't see draws (d3d9).
 void set_mover(int slot, float ax, float ay, float scale);
 bool mover_box(int slot, float box[4]);
+// That slot's drawing in parts (plugin_move: XIUI+'s elements), 8 floats each: x0, y0, x1, y1 where the plugin puts it, ax,
+// ay, scale its move, and its kind (0 a part, 1 an editor's place). Each draw goes with the part it's in, moved by its move;
+// mover_part_box, a part's box in the last finished frame (as mover_box's), false when it drew nothing then.
+void set_mover_parts(int slot, int count, const float* parts);
+bool mover_part_box(int slot, int part, float box[4]);
 
 // The size VanaCore's own interface is drawn at, with VanaCore's Direct3D 8: the window's; false with
 // Windows' own Direct3D 8 (the game's back buffer size is all there is).

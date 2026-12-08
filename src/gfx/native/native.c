@@ -954,6 +954,8 @@ int vanacore_gfx_plugin_wheel_over(int x, int y) { return d3d8_plugin_wheel_over
 void vanacore_gfx_set_mover(int slot, float ax, float ay, float scale) { d3d8_set_mover(slot, ax, ay, scale); }
 
 int vanacore_gfx_mover_box(int slot, float* box) { return d3d8_mover_box(slot, box); }
+void vanacore_gfx_set_mover_parts(int slot, int count, const float* parts) { d3d8_set_mover_parts(slot, count, parts); }
+int vanacore_gfx_mover_part_box(int slot, int part, float* box) { return d3d8_mover_part_box(slot, part, box); }
 
 int vanacore_gfx_ui_layer(uint32_t* w, uint32_t* h, void* pixels, uint32_t pitch) { return d3d8_ui_layer(w, h, pixels, pitch); }
 void vanacore_gfx_scene_shot_want(int on) { gfx_scene_shot_want(on); }

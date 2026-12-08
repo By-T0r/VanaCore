@@ -818,7 +818,8 @@ end
 
 -- A slider. `opts`: text (the value as shown), reset (a reset icon before the track, lit when `can_reset`), marks
 -- ({ { value, name }, ... } under the track), alpha, width (the whole, SLIDER_W unless given) and value_w (the value's
--- column, 48 unless given), curve (the power its value goes up by along the track: 2 gives the low end more of it; straight
+-- column, 48 unless given), under (the value under the track's middle instead, small, the track the whole width: the
+-- HUD Manager's X, Y and Scale on one line), curve (the power its value goes up by along the track: 2 gives the low end more of it; straight
 -- unless given). Returns value, changed (while dragged), released (the drag ended), value_clicked (the
 -- value's text pressed: a typed number), reset_clicked.
 function M.slider(id, x, cy, value, min, max, step, enabled, opts)
@@ -834,8 +835,8 @@ function M.slider(id, x, cy, value, min, max, step, enabled, opts)
         reset_clicked = M.reset_icon(id .. '.reset', x, cy, opts.can_reset, enabled, opts.alpha)
         x = x + S(M.RESET_W)
     end
-    local value_w = opts.value_w or S(48)
-    local track_w = (opts.width or S(M.SLIDER_W)) - value_w - S(8) - (opts.reset and S(20) or 0)
+    local value_w = opts.under and 0 or opts.value_w or S(48)
+    local track_w = (opts.width or S(M.SLIDER_W)) - (opts.under and 0 or value_w + S(8)) - (opts.reset and S(20) or 0)
     local h = S(18)
     -- the press area runs past the track's ends up to the reset icon and the value, so the knob at either end (drawn half
     -- past it) is the slider's and not the window's background (a press there dragged the window)
@@ -885,6 +886,17 @@ function M.slider(id, x, cy, value, min, max, step, enabled, opts)
     local lit = ease(id .. '.lit', (hovered or active) and enabled and 1 or 0)
     circle(dl, kx, cy, kr + S(1) * lit, active and P.accent2 or mix(P.knob, P.accent2, lit * 0.5), alpha)
     -- the value: a press on it opens a typed number
+    if opts.under then
+        local shown = opts.text or tostring(value)
+        local tw = measure(shown, fonts.text, SMALL - 1)
+        local tx, ty = x + (track_w - tw) / 2, cy + S(9)
+        local uhov, uclick = hit(id .. '.value', tx - S(4), ty, tw + S(8), S(15))
+        if uhov and enabled then
+            fill(dl, tx - S(4), ty, tw + S(8), S(15), P.hover, S(3))
+        end
+        text(dl, tx, ty + S(1), shown, P.text2, fonts.text, SMALL - 1, alpha)
+        return value, changed, released, uclick and enabled, reset_clicked
+    end
     local vx = x + track_w + S(8)
     local vhov, vclick = hit(id .. '.value', vx, cy - S(10), value_w, S(20))
     if vhov and enabled then

@@ -11141,12 +11141,18 @@ static int rt_bind_view(ID3D12GraphicsCommandList* l, const float view[16], cons
 
 #include "gfx_d3d12_lamp_maps.h" /* lamp_maps: the characters' shadows in that light */
 
-/* The light the lamps and the spells give, with its shadows (gfx_d3d12_lamp_hlsl.h), into g_el.ll[0], half the scene's size:
- * `cols` their colours (fx_els). 0: it can't be (no pipeline, no target) */
+/* The light the lamps and the spells give, with its shadows (gfx_d3d12_lamp_hlsl.h), into g_el.ll[0], half the scene's size,
+ * and no more than half the screen's each way: the scene is 3072x3072 by default, and at half its size the layer had more
+ * texels than a 1920x1080 screen, each with up to 36 lights and 4 rays (Port Windurst, a laptop's GPU at 99%, 2026-12-09).
+ * fx_lampb blurs it in 4 x 4 blocks anyway; ll_px and fx_elc read it at any size. `cols` their colours (fx_els). 0: it can't
+ * be (no pipeline, no target) */
 static int lamp_layer(FxU* u, GfxTex* depth, FxTex* cols)
 {
     static const float no_ambient[3] = { 0, 0, 0 };
-    const uint32_t w = ((uint32_t)u->vp[2] + 1) / 2, h = ((uint32_t)u->vp[3] + 1) / 2;
+    uint32_t w = ((uint32_t)u->vp[2] + 1) / 2, h = ((uint32_t)u->vp[3] + 1) / 2;
+    const uint32_t sw = (g_el.present_w + 1) / 2, sh = (g_el.present_h + 1) / 2;
+    if (g_el.present_w && g_el.present_h)
+        w = sw < w ? sw : w, h = sh < h ? sh : h;
     const DXGI_FORMAT RGBA = DXGI_FORMAT_R16G16B16A16_FLOAT;
     if (!g_fx.pso[FX_LAMP] || !g_fx.pso[FX_LAMPB] || w < 4 || h < 4 || !fx_tex(&g_el.ll[0], RGBA, w, h) || !fx_tex(&g_el.ll[1], RGBA, w, h) ||
         !rt_bind_view(list(), g_el.view, no_ambient, 0, u->slc[3] > 0.0f || u->llc[3] > 0.0f, 1))

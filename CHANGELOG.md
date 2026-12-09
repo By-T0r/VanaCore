@@ -1,6 +1,16 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.45
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.46
+
+### Changed
+- Indoor lighting: a Mog House takes Indoor lighting one step darker than the setting (to -1 at the least), as it stood far brighter than a cave or a city's rooms at the same setting, lit whole by the game's point light and its lamp light. The lamps' light now falls off on what is turned away from them (down to almost none, eased a little past side-on), where it kept 0.35 and a character's far side stood lit as its front; and it lifts dark surfaces less (0.2th power of their brightness, the 0.4th lifted every dark thing to one flat haze) with less of the lamp's own colour washed over everything in reach (0.01, was 0.06). indoor_light is one value now (g_gfx_indoor_light), its two ways worked out where used (d3d8_sun.c indoor_level, d3d8_indoor_bright) (d3d8_sun.c, d3d8_sun.h, d3d8_night.h, gfx.h, gfx_dispatch.c, gfx_d3d12.c, gfx_d3d12_lamp_hlsl.h)
+- Indoor & Dungeon Lighting: the lamp lights' layer is no larger than half the screen each way, as well as half the scene. It was half the scene alone, and the scene is 3072x3072 by default, so at 1920x1080 the layer (1536x1536) had more texels than the screen, each with up to 36 lights, the characters' shadow maps and 4 traced rays: a laptop's GPU went from 60-70% to 80-100% at Port Windurst (reported 2026-12-08). fx_lampb blurs it in 4 x 4 blocks, and ll_px and fx_elc read it at any size (gfx_d3d12.c)
+
+### Fixed
+- /vana stats is a small window: the frame's time, FPS and GPU time, the PC's and the card's readings, Record Stats Report, Pause and 5s average, in one narrow column. The breakdown of where a frame's time goes (the bars, the tree, the sampled game code) is in the report it writes and /vana stats save, no longer in the window; a size kept in config\imgui.ini from the wide window is held to the narrow one's most (stats.cpp, reference.md)
+- Stone Relief keeps the game's Bump Mapping off: with Stone Relief on, Bump Mapping is turned off whatever [graphics] bump or the game's own option says, and /vana shows its switch off and locked (its Toggles chip says why). With Bump Mapping on, the bump shaders draw the zone's ground, and Stone Relief lays its paving by world position only on the fixed-function ground (d3d8_kerb.h uvw_begin), so its stones followed the game's own coordinates, turned and shifted piece by piece (reported in Lower Jeuno, 2026-12-09). data.lua's read() takes a row's off_if (kept off by another setting: shown off) (graphics.cpp, data.lua, reference.md)
+
+## 0.9.45
 
 ### Changed
 - VanaCore App 0.1.13

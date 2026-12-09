@@ -1025,7 +1025,7 @@ ImU32 colour(int index, float alpha = 1.0f)
 }
 
 // A bar of the parts of `total`, each its width and colour, with its name when the mouse is on it; `label` before it
-void stacked_bar(const char* id, const char* label, const Node& root, double total)
+[[maybe_unused]] void stacked_bar(const char* id, const char* label, const Node& root, double total)
 {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float label_w = S(42);
@@ -1072,7 +1072,7 @@ void stacked_bar(const char* id, const char* label, const Node& root, double tot
 
 // The recording over time: each look's average frame (blue) and its slowest (amber), with what a look was when the
 // mouse is on it
-void timeline_plot(const std::vector<Point>& points)
+[[maybe_unused]] void timeline_plot(const std::vector<Point>& points)
 {
     if (points.size() < 2)
         return;
@@ -1910,7 +1910,7 @@ void header()
         std::snprintf(text, sizeof text, "GPU %.2f ms", g_gpu_ms);
         big_text(text, &kHeading, kNumber);
     }
-    std::snprintf(text, sizeof text, "%s over %s%s; hover a bar for its part", g_hold ? "Paused: averaged" : "Averaged", window_words(),
+    std::snprintf(text, sizeof text, "%s over %s%s",g_hold ? "Paused: averaged" : "Averaged", window_words(),
                   g_gpu_seen ? "" : ", GPU not timed (DirectX 12 only)");
     note(text);
 }
@@ -2128,9 +2128,11 @@ void draw()
         return;
     draw_addon_detail(g_frame_ms);
     draw_plugin_detail(g_frame_ms);
-    // 1000 wide at the least (less on a screen too narrow for it): the window's size is kept in config\imgui.ini
-    ImGui::SetNextWindowSize(ImVec2(1000.0f, 620.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(1000.0f, ImGui::GetIO().DisplaySize.x * 0.9f), 0.0f), ImVec2(FLT_MAX, FLT_MAX));
+    // One column: Record Stats Report with Pause and 5s average, the frame's numbers, the PC's and the card's readings.
+    // The frame's parts (the bars, the tree, the sampled game code) are only in the report now, not in the window.
+    // Narrow: a size kept in config\imgui.ini from when the window had the tree beside it is held to the most here.
+    ImGui::SetNextWindowSize(ImVec2(260.0f, 560.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(230.0f, 0.0f), ImVec2(360.0f, FLT_MAX));
     ImGui::SetNextWindowPos(ImVec2(60.0f, 100.0f), ImGuiCond_FirstUseEver);
     bool open = true;
     push_theme();
@@ -2140,112 +2142,15 @@ void draw()
         pop_theme();
         return;
     }
-    // left of the close button: the tree folded to its top rows (the CPU, the GPU, the counters), or opened again
-    TitleButton fold{g_tops_open ? kIconFold : kIconUnfold,
-                     g_tops_open ? "Fold the tree: its top rows only (the CPU, the GPU, the counters)" : "Open the tree's top rows again",
-                     !g_tops_open};
-    title_bar(kIconStats, "Stats", nullptr, open, &fold);
-    if (fold.clicked)
-        g_fold = g_tops_open ? 1 : 2;
+    title_bar(kIconStats, "Stats", nullptr, open);
 
-    // Two columns, a rule between them. The left (20%): Record Stats Report with Pause and 5s average, the frame's numbers,
-    // the PC's and the card's readings. The right: the power and clocks in a line, the frame's parts as bars, the search
-    // and the tree. Each scrolls on its own.
-    const ImVec2 top = ImGui::GetCursorScreenPos();
-    const float gap = S(24), left_w = std::floor((ImGui::GetContentRegionAvail().x - gap) * 0.20f);
-    const float bottom = top.y + ImGui::GetContentRegionAvail().y;
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(top.x + left_w + gap * 0.5f, top.y), ImVec2(top.x + left_w + gap * 0.5f, bottom), u32(P::line));
     const hwmon::Reading hw = hwmon::latest();
-    ImGui::BeginChild("##stats_left", ImVec2(left_w, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);
+    ImGui::BeginChild("##stats_left", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);
     controls();
     ImGui::Spacing();
     ImGui::Spacing();
     header();
     hardware_rows(hw);
-    ImGui::EndChild();
-    ImGui::SameLine(0.0f, gap);
-    ImGui::BeginChild("##stats_right", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);
-
-    // amber while something holds the PC back
-    note(hardware_line().c_str(), hw.throttled || !cpu_held(hw).empty() || (hw.power && !hw.ac) ? P::amber : P::dim);
-
-    if (g_have) {
-        ImGui::Spacing();
-        stacked_bar("cpu", "CPU", g_cpu, g_frame_ms);
-        if (g_gpu_seen)
-            stacked_bar("gpu", "GPU", g_gpu, std::max(g_gpu_ms, 0.001));
-    }
-    ImGui::Spacing();
-    {
-        static char buffer[64] = "";
-        search_box("##stats_search", "Search: an addon, a texture, a pass, a function...", buffer, sizeof buffer);
-        g_filter = buffer;
-        for (char& c : g_filter)
-            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-
-    if (g_have) {
-        ImGui::Spacing();
-        g_tops_now = false, g_tops_drawn = 0;
-
-        const auto table = [](const char* id, const auto& rows) {
-            if (ImGui::BeginTable(id, 4,ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY,
-                                  ImVec2(0.0f, ImGui::GetContentRegionAvail().y))) {
-                ImGui::TableSetupScrollFreeze(0, 1);
-                ImGui::TableSetupColumn("What", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-                ImGui::TableSetupColumn("ms", ImGuiTableColumnFlags_WidthFixed, S(66));
-                ImGui::TableSetupColumn("mem (MB)",ImGuiTableColumnFlags_WidthFixed, S(76));
-                ImGui::TableSetupColumn("cpu", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-                headers_row();
-                rows();
-                ImGui::EndTable();
-            }
-        };
-        // the CPU: the frame as one line, its parts under it; then the GPU and the counters
-        const auto frame_rows = [&] {
-            row(g_cpu, g_frame_ms, 0);
-            if (g_gpu_seen)
-                row(g_gpu, g_frame_ms, 1);
-            if (!g_counters.children.empty())
-                row(g_counters, g_frame_ms, 2);
-        };
-        if (!g_sample && !g_recording.have) {
-            table("frame", frame_rows);
-        } else if (ImGui::BeginTabBar("stats_tabs")) {
-            if (ImGui::BeginTabItem("Frame (CPU and GPU)")) {
-                table("frame", frame_rows);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Game code (sampled)")) {
-                if (!g_sampled_seen) {
-                    ImGui::TextWrapped(g_hold ? "Paused: turn Pause off, and the samples come in at the next look."
-                                              : "Sampling... the first results come in at the next look.");
-                } else {
-                    const std::string length = minutes(recording_seconds(g_recording));
-                    ImGui::TextDisabled("%s%s", g_sampled.name.c_str(), g_sampled.note.empty() ? "" : (" - " + g_sampled.note).c_str());
-                    if (sampler::running())
-                        ImGui::TextDisabled("Recording for %s, since %s: all of it so far", length.c_str(), g_recording.started);
-                    else
-                        ImGui::TextDisabled("The recording of %s from %s, stopped (%s); Record Stats Report starts another", length.c_str(),
-                                            g_recording.started, (g_saved.empty() ? std::string("not saved") : "saved to " + g_saved).c_str());
-                    timeline_plot(g_recording.timeline);
-                    table("sampled", [&] {
-                        int i = 0;
-                        for (const Node& group : g_sampled.children) {
-                            const int index = i++;
-                            row(group, g_sampled.ms, index, index == 1 ? 0.08 : 0.0); // the call tree opens down the functions that matter
-                        }
-                        if (!g_slow.children.empty())
-                            row(g_slow, g_slow.ms, i, 0.08);
-                    });
-                }
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
-        }
-        if (g_tops_drawn > 0) // (the tree button's state: as the rows now shown are)
-            g_tops_open = g_tops_now, g_fold = 0;
-    }
     ImGui::EndChild();
 
     end_window(true);

@@ -12,6 +12,7 @@
 #include "mcp.hpp"
 #include "pollogin.hpp"
 #include "scan.hpp"
+#include "shutdown.hpp"
 
 namespace vanacore::polviewer {
 namespace {
@@ -95,8 +96,38 @@ void on_polcore(HMODULE module)
 
 bool g_background = true; // [client] retail.background
 
+// FINAL FANTASY XI in this PlayOnline: FFXiMain.dll has loaded (g_game), and when it was last looked for since
+std::atomic<bool> g_game{false};
+ULONGLONG g_game_looked = 0;
+
+void on_game(HMODULE /*module*/)
+{
+    g_game.store(true, std::memory_order_relaxed);
+}
+
+// PlayOnline ends with the game. It did only when the game's teardown faulted (the crash handler ends the process); a game
+// that closed cleanly, /shutdown's included, went back to PlayOnline's screens, and players had a PlayOnline to close by
+// hand for each (five boxed with /shutdown sent to all, 2026-12-08: every one came back). Once FFXiMain.dll has gone
+// (the game's teardown done, back in PlayOnline's frames), the process ends: addons and plugins unloaded first, if the
+// game's window closing hadn't done it already. Looked at once a second, on PlayOnline's frame thread.
+void end_with_game()
+{
+    if (!g_game.load(std::memory_order_relaxed))
+        return;
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_game_looked < 1000)
+        return;
+    g_game_looked = now;
+    if (GetModuleHandleW(L"FFXiMain.dll") != nullptr)
+        return;
+    log::write(L"PlayOnline: FINAL FANTASY XI has closed; PlayOnline ends with it");
+    shutdown::run_bounded(L"FFXI has closed", 3000);
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+
 DWORD WINAPI frame_wait(DWORD ms, BOOL alertable)
 {
+    end_with_game();
     mcp::on_pol_frame();
     pollogin::on_frame();
     return (*g_sleep_slot)(ms, alertable);
@@ -222,6 +253,7 @@ void install(const wchar_t* ini)
     pollogin::install(ini); // [client] retail.slot: its frames come from the frame wait
     imports::when_loaded(L"app.dll", &on_app);
     imports::when_loaded(L"appEU.dll", &on_app);
+    imports::when_loaded(L"FFXiMain.dll", &on_game); // PlayOnline ends with the game (end_with_game)
     if (!has_ini || GetPrivateProfileIntW(L"client", L"retail.mouse", 1, ini) != 0)
         imports::when_loaded(L"PolHook.dll", &on_polhook);
     if (!has_ini || GetPrivateProfileIntW(L"client", L"retail.fastlogin", 1, ini) != 0) {

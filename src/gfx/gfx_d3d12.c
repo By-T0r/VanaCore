@@ -6535,11 +6535,11 @@ static const char FX_HLSL_2[] = "float3 ground_marks(float2 px, float z) {\n"
     "  float3 add = sg + 0.05 * min(L, 1.0);\n"
     /* ... and the spell lights on top (elight_spell), in the world and not on the screen: the surface's own colour under
      * the light's, with a little of the light itself so near-black ground still shows it */
-    /* ... and the lamps' and the spells' light (fx_lamp): more of a dark surface's colour than a bright one's, by the 0.4th power of its
-     * brightness (1 at 0.12), so a lamp still shows on dark ground; what it gives always falls as the surface does. It was multiplied by
+    /* ... and the lamps' and the spells' light (fx_lamp): more of a dark surface's colour than a bright one's, by the 0.2th power of its
+     * brightness (1 at 0.12; the 0.4th till 2026-12-09 lifted every dark thing to one flat haze), so a lamp still shows on dark ground; what it gives always falls as the surface does. It was multiplied by
      * what Dark interiors had taken off the scene instead, and a cave whose shading is baked, which that takes little off,
      * grew brighter the darker it was set (Crawlers' Nest, 2026-12-01: 75 to 124 of 255) */
-    "  if (u.llc2.w > 0.0) add += light_ease(light_layer(rp, dist) * (s * pow(0.12 / clamp(b, 0.03, 1.0), 0.4) + u.llc2.y), c.rgb + add);\n"
+    "  if (u.llc2.w > 0.0) add += light_ease(light_layer(rp, dist) * (s * pow(0.12 / clamp(b, 0.03, 1.0), 0.2) + u.llc2.y), c.rgb + add);\n"
     "  if (dbg) return float4(saturate(e + add), c.a);\n"
     "  return float4(c.rgb + add, c.a);\n"
     "}\n"
@@ -11342,7 +11342,8 @@ static void el_lights(FxU* u, GfxTex* depth, GfxTex* emit)
                 u->llc[0] = (float)lamps, u->llc[1] = ll_strength;
                 u->llc[2] = fminf(fmaxf(g_fxs.elight_lamp_radius, 1.0f), 100.0f);
                 u->llc[3] = fminf(fmaxf(g_fxs.elight_lamp_shadow, 0.0f), 1.0f);
-                u->llc2[1] = 0.06f; /* (a little of the light itself, so the blackest ground still shows it) */
+                u->llc2[1] = 0.01f; /* (a little of the light itself, so the blackest ground still shows it; 0.06 till 2026-12-09, a
+                                     * wash of the lamp's colour over everything in its reach) */
             }
             else
                 u->llc2[1] = 0.08f; /* (the spell lights alone) */

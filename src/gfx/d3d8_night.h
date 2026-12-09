@@ -79,7 +79,7 @@ static void baked_light(GfxDraw* d)
     if (d->vs.lighting || d->vs.rhw)
         return;
     const int bump = d->fs.prog && d->vs.prog;
-    const float up = g_gfx_indoor_bright * 0.2f * d3d8_inside(), scale = (1.0f + 3.0f * up) * (1.0f - 0.85f * d3d8_indoor_dark());
+    const float up = d3d8_indoor_bright() * 0.2f, scale = (1.0f + 3.0f * up) * (1.0f - 0.85f * d3d8_indoor_dark());
     float nd = 1.0f, na = 1.0f;
     if (bump)
         night_dim(&nd, &na);

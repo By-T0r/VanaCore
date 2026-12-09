@@ -126,7 +126,10 @@
     "  if (!(dd < R)) return 0.0;\n" \
     "  float t = dd / R, t2 = t * t, win = saturate(1.0 - t2 * t2);\n" \
     "  if (N.w > 0.0) nl = dot(Nl, dv / max(dd, 1e-4));\n" \
-    "  float face = N.w > 0.0 ? lerp(0.35, 1.0, saturate(nl)) : 1.0;\n" \
+    /* (how much the surface faces the light: next to none of it on what is turned away, eased over a little past side-on so a \
+      * polygon's edge isn't a line. It was 0.35 at the least, and in a Mog House a character's side away from the lamp stood lit \
+      * as its front, the room's walls as flat: Josh, 2026-12-09) */ \
+    "  float face = N.w > 0.0 ? lerp(0.04, 1.0, smoothstep(-0.2, 0.6, nl)) : 1.0;\n" \
     "  c = own ? oc.rgb : texel(8, int2(min(k, 11u), 0)).rgb;\n" \
     "  c *= (at.w * (own ? 1.0 : set.y) * face * win * win / (1.0 + 16.0 * t2));\n" \
     /* (too faint to see: no ray for it) */ \

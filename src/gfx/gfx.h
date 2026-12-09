@@ -771,13 +771,14 @@ extern float g_gfx_sun_shimmer;
 /* [graphics.effects] night, 0 to 1 (0 off): how dark the Vana'diel night makes the world's light (d3d8.c night_light), any
  * renderer (gfx_fx_set, gfx_dispatch.c); night_bright, 0 to 3 (0 off), how much brighter instead (the moon's light raised) */
 extern float g_gfx_night, g_gfx_night_bright;
-/* [graphics.effects] indoor_light, -1 to 1 (0 as the game has it): the world's light indoors. Over 0 brighter (g_gfx_indoor_bright, 5 x it:
- * the ambient and the zone's fixed light raised, d3d8_night.h night_light), under 0 darker (g_gfx_indoor_dark: the same two
+/* [graphics.effects] indoor_light, -1 to 1 (0 as the game has it): the world's light indoors, 1 lower in a Mog House (d3d8_sun.c
+ * indoor_level). Over 0 brighter (d3d8_indoor_bright, 5 x it:
+ * the ambient and the zone's fixed light raised, d3d8_night.h night_light), under 0 darker (d3d8_indoor_dark: the same two
  * lowered, so a cave or dungeon is lit by its lamps rather than by the zone's own glow). It was two settings, indoor_bright and
  * indoor_dark, till 2026-12-01 (registry.cpp); their names are still the two ways' here and in the comments. ambient_force, 0 to
  * 1 (0 off): the least ambient light every lit draw of the world has, day and night, indoors and out (Windower's
  * game_forceambientlight, Ashita's /ambient) */
-extern float g_gfx_indoor_bright, g_gfx_indoor_dark, g_gfx_ambient_force;
+extern float g_gfx_indoor_light, g_gfx_ambient_force;
 /* [graphics.effects] night_bright_ambient, 0 to 3 (0 off): Bright night's General lighting, the night's ambient raised (night_bright
  * itself raises the moon's light: d3d8_sun.c d3d8_brighten); with night_bright's switch (graphics.cpp) */
 extern float g_gfx_night_bright_ambient;

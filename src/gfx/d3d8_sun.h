@@ -19,7 +19,8 @@ float d3d8_night(void);
 /* Indoors, 0 to 1 ([graphics.effects] indoor_bright and indoor_dark: d3d8_night.h night_light): a Mog House, a zone lit by a fixed
  * light alone (its DAT, or its sun not moving with the clock for 10 seconds), as the last d3d8_sun_pick eased it */
 float d3d8_inside(void);
-/* Dark interiors as it is here, 0 to 1 (indoor_dark x d3d8_inside) */
+/* indoor_light as it is here, either way (1 lower in a Mog House): brighter, 0 to 5, and darker, 0 to 1, each x d3d8_inside */
+float d3d8_indoor_bright(void);
 float d3d8_indoor_dark(void);
 /* The world's lit draws' light raised by night_bright, night_bright_ambient (through the night), day_bright (through the sun's
  * hours) and indoor_bright (indoors), and lowered by indoor_dark (indoors): kd the directional lights' factor, ka the ambient's,

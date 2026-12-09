@@ -200,9 +200,21 @@ float d3d8_inside(void)
     return g_inside;
 }
 
+/* indoor_light as it is here: the setting, and 1 lower in a Mog House, -1 at the least - a Mog House stood far brighter than a
+ * cave or a city's rooms at the same setting (Josh, 2026-12-09), lit whole by the game's point light and its lamp light */
+static float indoor_level(void)
+{
+    return fmaxf(g_gfx_indoor_light - (g_moghouse ? 1.0f : 0.0f), -1.0f);
+}
+
+float d3d8_indoor_bright(void)
+{
+    return 5.0f * fmaxf(indoor_level(), 0.0f) * g_inside;
+}
+
 float d3d8_indoor_dark(void)
 {
-    return g_gfx_indoor_dark * g_inside;
+    return fmaxf(-indoor_level(), 0.0f) * g_inside;
 }
 
 /* [graphics.effects] night_bright: the night lit as the day is, by its light's strength: the moon's (the directional light the game
@@ -223,7 +235,7 @@ float d3d8_indoor_dark(void)
 void d3d8_brighten(float* kd, float* ka)
 {
     const float moon = g_gfx_night_bright * g_night, general = g_gfx_night_bright_ambient * g_night;
-    const float in = g_gfx_indoor_bright * g_inside, dark = d3d8_indoor_dark();
+    const float in = d3d8_indoor_bright(), dark = d3d8_indoor_dark();
     *kd = (1.0f + 2.5f * moon) * (1.0f + 0.5f * in) * (1.0f - 0.5f * dark) * (1.0f + g_gfx_day_bright * g_day) * g_turn;
     *ka = (1.0f + 0.75f * general) * (1.0f + 0.75f * in) * (1.0f - 0.85f * dark);
 }

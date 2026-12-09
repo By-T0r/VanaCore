@@ -877,8 +877,8 @@ under each.
 
 #### World and interface sound volume (`src/core/soundmix.cpp`)
 
-**Setting:** `[client] sound.world`, `sound.interface` (set from the Config > Gameplay window rows, see "Gameplay window" below, via `soundmix::set`). Hooks are made the first time either share is under 100; they stay hooked afterwards (the shares go back to 100, which passes volumes through).
-**What it does:** Detours three of the game's sound functions (`imports::detour`: the menus' sound call, the sounds' request, a playing sound's volume) and scales the volume argument by the share when the call came from a known site (return address matched against sites found by pattern). Menu sounds scale by the interface share; world and event sounds by the world share.
+**Setting:** `[client] sound.world`, `sound.interface` (set from the Config > Gameplay window rows, see "Gameplay window" below, via `soundmix::set`). The mixer tracks eligible effects from playback start, even at full volume.
+**What it does:** Detours three of the game's sound functions (`imports::detour`: the menus' sound call, the sounds' request, a playing sound's volume) and scales the volume argument by the share when the call came from a known site (return address matched against sites found by pattern). Menu sounds use the interface share. The world share applies to eligible effect requests and their subsequent volume updates. Zone scenery and shared interaction loops keep their native gain.
 
 | Signature | Finds | Pattern | Then |
 |---|---|---|---|

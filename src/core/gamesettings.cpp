@@ -103,7 +103,7 @@ struct Row {
     const char* help;
 };
 constexpr Row kRows[] = {
-    {"World Sounds Volume", L"sound.world", "How loud the world's and battle's sounds are."},
+    {"World Sounds Volume", L"sound.world", "Volume of footsteps, combat, spells and wingbeats."},
     {"Interface Sounds Volume", L"sound.interface", "How loud the menus' sounds are: the cursor, select and cancel."},
 };
 constexpr int kRowCount = static_cast<int>(std::size(kRows));
@@ -118,7 +118,6 @@ using Cursor = void(__thiscall*)(void* window, int item, int zero);
 
 std::wstring g_ini;
 bool g_on = false;          // [client] gamesettings.extended
-bool g_effects_only = false;
 int g_values[kRowCount] = {}; // sound.world, sound.interface
 
 const configmenu::Menus* g_menus = nullptr;
@@ -650,7 +649,7 @@ int row_of(int item)
 
 void apply_sound()
 {
-    soundmix::set(g_on ? g_values[0] : kMost, g_on ? g_values[1] : kMost, g_effects_only);
+    soundmix::set(g_on ? g_values[0] : kMost, g_on ? g_values[1] : kMost);
 }
 
 void save(int r)
@@ -825,7 +824,6 @@ bool found()
 void reload(const wchar_t* ini)
 {
     g_ini = ini != nullptr ? ini : L"";
-    g_effects_only = GetPrivateProfileIntW(L"client", L"sound.world.effects_only", 0, ini) != 0;
     g_on = GetPrivateProfileIntW(L"client", L"gamesettings.extended", 0, ini) != 0;
     for (int r = 0; r < kRowCount; ++r)
         g_values[r] = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"client", kRows[r].key, kMost, ini)), 0, kMost);

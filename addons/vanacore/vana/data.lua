@@ -5044,8 +5044,14 @@ local TABS = {
                 end)(),
                 -- the world's mips chosen up to 2 levels finer (tex_sharp 0 to 10, gfx.h gfx_world_filter; 2026-11-27)
                 slider('Texture Sharpness', FX, 'tex_sharp', 0, 0, 10, 1, '%d'),
-                -- the game's own Bump Mapping option, live (src/core/bumpmap.cpp): unset, [ffxi] bump_mapping decides
-                toggle('Bump mapping', 'graphics', 'bump', (vana.config.get('ffxi', 'bump_mapping') or '0') == '1'),
+                -- the game's own Bump Mapping option, live (src/core/bumpmap.cpp): unset, [ffxi] bump_mapping decides. Off and
+                -- locked while Stone Relief is on (graphics.cpp: its paving is laid by the world only on the ground the bump
+                -- shaders don't draw)
+                (function (row)
+                    row.off_if = function () return tonumber(vana.config.get('graphics', 'relief') or '') == 1 end
+                    row.lock_if = row.off_if
+                    return row
+                end)(toggle('Bump mapping', 'graphics', 'bump', (vana.config.get('ffxi', 'bump_mapping') or '0') == '1')),
                 needs_dx(toggle('Untextured', 'graphics', 'untextured', false)),
                 -- VanaCore's water (src/gfx/gfx_hlsl_water.h, d3d8_water.h): the zone's flat water tiles and level water models shaded
                 -- with waves and ripples, the bed through them by its depth, the sky in them and the sun's glint, in place of the
@@ -7461,6 +7467,9 @@ local function read(row)
     if row.hides ~= nil and hidden_by(row.hides) ~= nil then -- an addon has the window hidden: its Hide shows on (locked)
         return true
     end
+    if row.off_if ~= nil and row.off_if() then -- kept off by another setting (Bump mapping under Stone Relief): shown off
+        return false
+    end
     if row.get ~= nil then -- a setting kept elsewhere than vanacore.ini
         return row.get()
     end
@@ -7900,7 +7909,9 @@ local layers = {
         { 'Zone name', 'client', 'zonename' },
         { 'Loading screen', 'loadscreen', 'enabled' },
         { 'Less shimmer', FX, 'filter' },
-        { 'Bump mapping', 'graphics', 'bump' },
+        { 'Bump mapping', 'graphics', 'bump', why = function ()
+            return tonumber(vana.config.get('graphics', 'relief') or '') == 1 and 'Off while Stone Relief is on.' or nil
+        end },
         { 'Ink lines', FX, 'outline' },
         { 'Brightness Bands', FX, 'bands' },
         { 'Depth of Field', FX, 'dof' },

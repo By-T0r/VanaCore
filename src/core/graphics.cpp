@@ -753,6 +753,16 @@ void apply_live(When when)
         log::write(L"Graphics: bump=%ls isn't game, 1 or 0; game", bump.c_str());
         g_bump = bumpmap::Mode::Game;
     }
+    // ... and off with Stone Relief ([graphics] relief): the bump shaders draw the zone's ground, and Stone Relief lays its
+    // paving by the world only on the fixed-function ground (d3d8_kerb.h uvw_begin), so under them its stones followed the
+    // game's own coordinates, turned and shifted piece by piece (Lower Jeuno, 2026-12-09)
+    if (g_bump != bumpmap::Mode::Off && flag(L"relief", false)) {
+        static bool said = false;
+        if (!said && when != When::Quiet)
+            log::write(L"Graphics: bump mapping off while stone relief is on (relief)");
+        said = true;
+        g_bump = bumpmap::Mode::Off;
+    }
     // crowd, crowd.fps: how many characters the game gives a model at once (crowd::apply, the next frame)
     g_crowd.limit = static_cast<int>(number(L"crowd", 50.0f, 10.0f, 130.0f));
     g_crowd.fps = static_cast<int>(number(L"crowd.fps", 0.0f, 0.0f, 1000.0f));

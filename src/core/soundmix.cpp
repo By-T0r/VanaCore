@@ -208,7 +208,7 @@ void install()
     }
     std::uintptr_t ui = 0, request = 0, volume = 0;
     if (const wchar_t* missing = find_all(game, ui, request, volume)) {
-        log::write(L"Sound: %ls isn't as VanaCore knows it in FFXiMain.dll: World and Interface Sounds Volume do nothing", missing);
+        log::write(L"Sound: %ls isn't as VanaCore knows it in FFXiMain.dll: Action and Interface Sounds Volume do nothing", missing);
         return;
     }
     // The menus' calls go through the request too: hooked first, so the request is never seen half done
@@ -218,10 +218,10 @@ void install()
                         imports::detour(reinterpret_cast<UiPlay>(ui), kUiPrologue, reinterpret_cast<UiPlay>(&ui_hook), g_ui_play);
     const auto base = reinterpret_cast<std::uintptr_t>(game);
     if (!hooked) {
-        log::write(L"Sound: the game's sound calls couldn't be hooked: World and Interface Sounds Volume do nothing");
+        log::write(L"Sound: the game's sound calls couldn't be hooked: Action and Interface Sounds Volume do nothing");
         return;
     }
-    log::write(L"Sound: World and Interface Sounds Volume hooked (menus' sounds +0x%X, request +0x%X, volume +0x%X)",
+    log::write(L"Sound: Action and Interface Sounds Volume hooked (menus' sounds +0x%X, request +0x%X, volume +0x%X)",
                static_cast<unsigned>(ui - base), static_cast<unsigned>(request - base), static_cast<unsigned>(volume - base));
 }
 

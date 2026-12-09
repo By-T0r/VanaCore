@@ -1,7 +1,7 @@
 #pragma once
 
 // [client] gamesettings.extended: the game's own Config > Gameplay window ("menu    conf2win", Game Settings) with rows of
-// VanaCore's after its Music Volume: World Sounds Volume and Interface Sounds Volume (soundmix.hpp), sliders as the game's
+// VanaCore's after its Music Volume: Action Sounds Volume and Interface Sounds Volume (soundmix.hpp), sliders as the game's
 // are, drawn and run by the game's menu code (its window, cursor, sounds, help line and slider fill). The rows under them
 // (Gamma Adjustment, Inventory) move down and the window grows. Off (the default), the window is the game's.
 //

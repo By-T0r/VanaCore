@@ -991,7 +991,7 @@ Not a pattern: `find_walks` scans every byte from `setup - 0x6000` to `setup + 0
 #### Config > Gameplay window extension (`src/core/gamesettings.cpp`)
 
 **Setting:** `[client] gamesettings.extended` (default 0), `sound.world`, `sound.interface` (0-100 each; they feed `soundmix::set` whether or not the window could be put in). Put in only while the setting is on; taken out (layout and sheet removed, game's layout re-added) when it goes off or the menus are let go.
-**What it does:** Adds two slider rows (World Sounds Volume, Interface Sounds Volume) to the game's `menu    conf2win` window (366x296, ROM\119\51.DAT; "FFXiMain 2025-12-26, read live 2026-11-23"): builds a new layout payload and a new sprite sheet (`menu    vcgamset`) from the game's own DAT, swaps them in through `configmenu::menus()`'s list functions, and swaps two slots in the window handler's vtable-like table (slot 4 draw, slot 6 input) for VanaCore's `page_draw` and `page_input`. The table pointer at `handler+0` is pointed at a copy (`g_ours`) and pointed back when off.
+**What it does:** Adds two slider rows (Action Sounds Volume, Interface Sounds Volume) to the game's `menu    conf2win` window (366x296, ROM\119\51.DAT; "FFXiMain 2025-12-26, read live 2026-11-23"): builds a new layout payload and a new sprite sheet (`menu    vcgamset`) from the game's own DAT, swaps them in through `configmenu::menus()`'s list functions, and swaps two slots in the window handler's vtable-like table (slot 4 draw, slot 6 input) for VanaCore's `page_draw` and `page_input`. The table pointer at `handler+0` is pointed at a copy (`g_ours`) and pointed back when off.
 
 | Signature | Finds | Pattern | Then |
 |---|---|---|---|

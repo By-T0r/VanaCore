@@ -229,7 +229,7 @@ The log window's Maximum lines displayed (the game's Config > Windows > Window S
 
 | Key | Default | Row |
 |-----|---------|-----|
-| `sound.world` | `100` | World Sounds Volume scales footsteps, combat, spell effects and wingbeats from `0` to `100` percent of Sound Effects Volume. Weather, scenery, doors, elevators and protected interaction sounds keep their native volume. |
+| `sound.world` | `100` | Action Sounds Volume scales footsteps, combat, spell effects and wingbeats from `0` to `100` percent of Sound Effects Volume. Weather, scenery, doors, elevators and protected interaction sounds keep their native volume. |
 | `sound.interface` | `100` | Interface Sounds Volume: the menus' sounds (the cursor, select, cancel, errors), `0`–`100`, as a share of Sound Effects Volume |
 
 Both are heard as they move and saved when the slider is let go. Which sound is which goes by where the game plays it from, as By-T0r's VanaSound does it (`src/core/soundmix.cpp`): sounds played from elsewhere, and music, keep Sound Effects Volume and Music Volume alone. The shares apply only while the setting is on. The window is rebuilt from the game's own (its panel's parts from the English menu DAT the game loaded, `ROM\119\51.DAT` or pivot's overlay of it), so with a game in Japanese, or a menu DAT whose Gameplay window isn't the one VanaCore knows, it's left as it is (`Game settings: the game's Gameplay window isn't the one VanaCore knows (...)` in the log). Applies while the game runs, once the window is closed. Default: `0`. The volume options are thanks to Settra.

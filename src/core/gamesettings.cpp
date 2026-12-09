@@ -103,7 +103,7 @@ struct Row {
     const char* help;
 };
 constexpr Row kRows[] = {
-    {"World Sounds Volume", L"sound.world", "Volume of footsteps, combat, spells and wingbeats."},
+    {"Action Sounds Volume", L"sound.world", "Footsteps, combat, spells and wingbeats. Wind and rain keep their volume."},
     {"Interface Sounds Volume", L"sound.interface", "How loud the menus' sounds are: the cursor, select and cancel."},
 };
 constexpr int kRowCount = static_cast<int>(std::size(kRows));

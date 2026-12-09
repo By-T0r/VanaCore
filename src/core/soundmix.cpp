@@ -10,6 +10,8 @@
 #include <cstring>
 #include <iterator>
 
+#include "game.hpp"
+#include "zoneweather.hpp"
 #include "imports.hpp"
 #include "log.hpp"
 #include "scan.hpp"
@@ -80,6 +82,7 @@ using SetVolume = int(__cdecl*)(int sound, int volume, int time);
 
 std::atomic<int> g_world{100};
 std::atomic<int> g_ui{100};
+std::atomic<int> g_ambience{100};
 bool g_tried = false;
 UiPlay g_ui_play = nullptr;
 Request g_request = nullptr;
@@ -130,28 +133,64 @@ bool among(const std::uintptr_t (&returns)[N], std::uintptr_t from)
 int __fastcall ui_hook(void* self, void*, int pan, int volume)
 {
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-    const int ui = g_ui.load(std::memory_order_relaxed), world = g_world.load(std::memory_order_relaxed);
-    if (world < 100 && among(g_loop_starts, from))
-        volume = scaled(volume, world);
+    const int ui = g_ui.load(std::memory_order_relaxed), ambience = g_ambience.load(std::memory_order_relaxed);
+    if (ambience < 100 && among(g_loop_starts, from))
+        volume = scaled(volume, ambience);
     else if (ui < 100 && among(g_menu_returns, from))
         volume = scaled(volume, ui);
     return g_ui_play(self, pan, volume);
+}
+
+std::atomic<bool> g_selective{false};
+std::atomic<zoneweather::ScenerySounds> g_scenery;
+// A collision can leave an effect at its native level. It must never mute an
+// unknown or already playing scene sound.
+std::atomic<int> g_effect_tokens[2048]{};
+
+// Shared positional loops can belong to NPC models outside the zone scenery DAT.
+constexpr std::uint32_t kInteractionAmbience[] = {
+    2184, // Undulating Confluence
+    2250, // Veridical Conflux and avatar crystals
+    9013, // Home Point
+    9289, // Planar Rift
+};
+
+bool adjustable_effect(void* resource)
+{
+    auto sounds = g_scenery.load();
+    if (!sounds || !resource)
+        return false;
+    struct { char signature[8]; std::uint32_t id; } header{};
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), static_cast<char*>(resource) + 0x30, &header, sizeof header, &got) &&
+           got == sizeof header && !std::memcmp(header.signature, "SeSep", 5) &&
+           std::find(std::begin(kInteractionAmbience), std::end(kInteractionAmbience), header.id) == std::end(kInteractionAmbience) &&
+           !std::binary_search(sounds->begin(), sounds->end(), header.id);
 }
 
 int __fastcall request_hook(void* self, void*, void* params, int volume)
 {
     const int share = g_world.load(std::memory_order_relaxed);
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-    if (share < 100 && (from == g_kept_return || from == g_event_return))
+    const bool selective = g_selective.load(std::memory_order_relaxed);
+    const bool effect = (from == g_kept_return || from == g_event_return) && (!selective || adjustable_effect(self));
+    if (share < 100 && effect)
         volume = scaled(volume, share);
-    return g_request(self, params, volume);
+    const int token = g_request(self, params, volume);
+    if (token > 0)
+        g_effect_tokens[token % std::size(g_effect_tokens)].store(selective && effect ? token : 0);
+    // VanaSound 0.63 normalizes a failed kept request before its owner stores it.
+    return token == -1 && from == g_kept_return && g_selective.load(std::memory_order_relaxed) ? 0 : token;
 }
 
 int __cdecl volume_hook(int sound, int volume, int time)
 {
-    const int share = g_world.load(std::memory_order_relaxed);
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-    if (share < 100 && sound > 0 && (from == g_volume_return || among(g_loop_volumes, from)))
+    const bool adjustable = sound > 0 && (!g_selective.load(std::memory_order_relaxed) ||
+        g_effect_tokens[sound % std::size(g_effect_tokens)].load() == sound);
+    const int share = from == g_volume_return && adjustable ? g_world.load(std::memory_order_relaxed)
+                    : among(g_loop_volumes, from) ? g_ambience.load(std::memory_order_relaxed) : 100;
+    if (share < 100 && sound > 0)
         volume = scaled(volume, share);
     return g_set_volume(sound, volume, time);
 }
@@ -276,14 +315,26 @@ void install()
 
 } // namespace
 
-void set(int world, int ui)
+void set(int world, int ui, bool effects_only)
 {
-    const int before = g_world.exchange(std::clamp(world, 0, 100), std::memory_order_relaxed);
+    static int last_zone = 0;
+    game::PartyMember members[18];
+    game::Alliance alliance;
+    const int zone = effects_only && game::party(members, alliance) && members[0].active ? members[0].zone : 0;
+    if (zone != last_zone) {
+        g_scenery.store(zoneweather::scenery_sounds(zone));
+        last_zone = zone;
+    }
+    world = std::clamp(world, 0, 100);
+    g_world.store(world, std::memory_order_relaxed);
+    g_selective.store(effects_only, std::memory_order_relaxed);
+    const int ambience = effects_only ? 100 : world;
+    const int before = g_ambience.exchange(ambience, std::memory_order_relaxed);
     g_ui.store(std::clamp(ui, 0, 100), std::memory_order_relaxed);
-    if (!g_tried && (world < 100 || ui < 100))
+    if (!g_tried && (effects_only || world < 100 || ui < 100))
         install();
-    if (g_tried && before != g_world.load(std::memory_order_relaxed))
-        refresh_weather(g_world.load(std::memory_order_relaxed));
+    if (g_tried && before != ambience)
+        refresh_weather(ambience);
 }
 
 } // namespace vanacore::soundmix

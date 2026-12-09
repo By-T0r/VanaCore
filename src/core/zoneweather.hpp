@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,10 @@ bool weathers(int zone, std::uint32_t& mask);
 // are a sky and light alone - Alzadaal Undersea Ruins, the Temple of Uggalepih, Crawlers' Nest, the Boyahda Tree...: the game
 // draws no rain there. False (`mask` 0) when it can't be read or has none.
 bool rains(int zone, std::uint32_t& mask);
+
+// Sorted SeSep IDs from the zone's scenery, model and weather trees.
+using ScenerySounds = std::shared_ptr<const std::vector<std::uint32_t>>;
+ScenerySounds scenery_sounds(int zone);
 
 // --- zoneweather.cpp's, for weatherlook.cpp too -------------------------------------------------------------------------
 // One section of a zone DAT as walk_sections hands it over: its id, kind and size (header included), the folders open round it

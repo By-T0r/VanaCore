@@ -16,6 +16,6 @@ namespace vanacore::soundmix {
 
 // `world` and `ui`: 0 to 100, 100 as the game plays them. The hooks go in the first time either is under 100 (on the game's
 // thread, FFXiMain.dll loaded); both at 100 they pass every call through.
-void set(int world, int ui);
+void set(int world, int ui, bool effects_only);
 
 } // namespace vanacore::soundmix

@@ -118,6 +118,7 @@ using Cursor = void(__thiscall*)(void* window, int item, int zero);
 
 std::wstring g_ini;
 bool g_on = false;          // [client] gamesettings.extended
+bool g_effects_only = false;
 int g_values[kRowCount] = {}; // sound.world, sound.interface
 
 const configmenu::Menus* g_menus = nullptr;
@@ -649,7 +650,7 @@ int row_of(int item)
 
 void apply_sound()
 {
-    soundmix::set(g_on ? g_values[0] : kMost, g_on ? g_values[1] : kMost);
+    soundmix::set(g_on ? g_values[0] : kMost, g_on ? g_values[1] : kMost, g_effects_only);
 }
 
 void save(int r)
@@ -824,6 +825,7 @@ bool found()
 void reload(const wchar_t* ini)
 {
     g_ini = ini != nullptr ? ini : L"";
+    g_effects_only = GetPrivateProfileIntW(L"client", L"sound.world.effects_only", 0, ini) != 0;
     g_on = GetPrivateProfileIntW(L"client", L"gamesettings.extended", 0, ini) != 0;
     for (int r = 0; r < kRowCount; ++r)
         g_values[r] = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"client", kRows[r].key, kMost, ini)), 0, kMost);

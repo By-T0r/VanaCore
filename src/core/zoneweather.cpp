@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <functional>
@@ -69,6 +70,7 @@ constexpr std::array<const char*, 20> kFolders = {"fine", "suny", "clod", "mist"
 // What a zone's DAT says (0s: none, or not readable)
 struct Read
 {
+    ScenerySounds sounds;
     std::uint32_t sky = 0;  // the weathers it has a folder for
     std::uint32_t rain = 0; // ... those whose folder carries falling rain (rains)
 };
@@ -96,9 +98,25 @@ int folder_weather(const std::array<char, 4>& id)
 Read read_weathers(const std::wstring& path)
 {
     Read out;
-    walk_sections(path, [&out](const Section& s) {
+    auto sounds = std::make_shared<std::vector<std::uint32_t>>();
+    const bool opened = walk_sections(path, [&](const Section& s) {
         const auto& folders = *s.folders;
-        if (s.kind == 0x2F) {
+        if (s.kind == 0x3D && s.bytes >= 28 && folders.size() >= 2) {
+            const auto tree = folders[1].data();
+            // Map mechanisms can own sounds directly (Fort Ghelsba) or under "even" (Metalworks).
+            // Their four-character object names start with @ or _ and a digit.
+            const auto& object = folders.back();
+            const bool mechanism = (object[0] == '@' || object[0] == '_') && object[1] >= '0' && object[1] <= '9' &&
+                                   (folders.size() == 2 || (folders.size() == 3 && !std::memcmp(tree, "even", 4)));
+            if (mechanism || !std::memcmp(tree, "door", 4) || !std::memcmp(tree, "lift", 4) || !std::memcmp(tree, "xdoo", 4) ||
+                !std::memcmp(tree, "effe", 4) || !std::memcmp(tree, "mode", 4) || !std::memcmp(tree, "weat", 4)) {
+                struct { char signature[8]; std::uint32_t id; } sound{};
+                DWORD got = 0;
+                if (ReadFile(s.file, &sound, sizeof sound, &got, nullptr) && got == sizeof sound &&
+                    !std::memcmp(sound.signature, "SeSep", 5))
+                    sounds->push_back(sound.id);
+            }
+        } else if (s.kind == 0x2F) {
             for (std::size_t i = folders.size(); i-- > 1;) {
                 const int weather = folder_weather(folders[i]);
                 if (weather < 0)
@@ -114,6 +132,11 @@ Read read_weathers(const std::wstring& path)
                 out.rain |= 1u << weather;
         }
     });
+    if (opened) {
+        std::sort(sounds->begin(), sounds->end());
+        sounds->erase(std::unique(sounds->begin(), sounds->end()), sounds->end());
+        out.sounds = sounds;
+    }
     return out;
 }
 
@@ -141,6 +164,13 @@ bool lookup(int zone, Read& out)
 }
 
 } // namespace
+
+ScenerySounds scenery_sounds(int zone)
+{
+    Read read;
+    lookup(zone, read);
+    return read.sounds;
+}
 
 bool weathers(int zone, std::uint32_t& mask)
 {

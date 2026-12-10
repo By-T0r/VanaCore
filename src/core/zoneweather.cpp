@@ -137,7 +137,9 @@ Read read_weathers(const std::wstring& path)
                 out.rain |= 1u << weather;
         }
     });
-    if (complete && sounds_complete) {
+    if (!complete)
+        return {};
+    if (sounds_complete) {
         std::sort(sounds->begin(), sounds->end());
         sounds->erase(std::unique(sounds->begin(), sounds->end()), sounds->end());
         out.sounds = sounds;
@@ -146,54 +148,43 @@ Read read_weathers(const std::wstring& path)
 }
 
 // Cache only complete inventories. Missing paths and failed or interrupted reads may succeed on a later lookup.
-bool lookup(int zone, Read& out)
+Read lookup(int zone)
 {
-    out = Read{};
     if (zone <= 0 || zone > 0xFFFF)
-        return false;
+        return {};
     {
         std::lock_guard<std::mutex> hold(g_lock);
         const auto found = g_read.find(zone);
-        if (found != g_read.end()) {
-            out = found->second;
-            return true;
-        }
+        if (found != g_read.end())
+            return found->second;
     }
     const std::wstring path = dats::path(zone_model(zone));
     if (path.empty())
-        return false;
-    out = read_weathers(path);
-    if (!out.sounds) {
-        out = Read{};
-        return false;
-    }
+        return {};
+    Read out = read_weathers(path);
+    // A short sound payload leaves weather headers usable. Let the next audio lookup retry.
+    if (!out.sounds)
+        return out;
     std::lock_guard<std::mutex> hold(g_lock);
-    g_read[zone] = out;
-    return true;
+    return g_read.emplace(zone, out).first->second;
 }
 
 } // namespace
 
 ScenerySounds scenery_sounds(int zone)
 {
-    Read read;
-    lookup(zone, read);
-    return read.sounds;
+    return lookup(zone).sounds;
 }
 
 bool weathers(int zone, std::uint32_t& mask)
 {
-    Read read;
-    lookup(zone, read);
-    mask = read.sky;
+    mask = lookup(zone).sky;
     return mask != 0;
 }
 
 bool rains(int zone, std::uint32_t& mask)
 {
-    Read read;
-    lookup(zone, read);
-    mask = read.rain;
+    mask = lookup(zone).rain;
     return mask != 0;
 }
 

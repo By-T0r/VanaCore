@@ -59,7 +59,8 @@ using SetVolume = int(__cdecl*)(int sound, int volume, int time);
 std::atomic<int> g_world{100};
 std::atomic<int> g_ui{100};
 std::atomic<bool> g_enabled{false};
-bool g_tried = false;
+enum class InstallState { pending, ready, failed };
+InstallState g_install = InstallState::pending;
 UiPlay g_ui_play = nullptr;
 Request g_request = nullptr;
 SetVolume g_set_volume = nullptr;
@@ -202,20 +203,17 @@ const wchar_t* find_all(HMODULE game, std::uintptr_t& ui, std::uintptr_t& reques
     return nullptr;
 }
 
-void install()
+InstallState install()
 {
-    g_tried = true;
     const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
-    if (game == nullptr) {
-        g_tried = false; // at a later call
-        return;
-    }
+    if (game == nullptr)
+        return InstallState::pending;
     std::uintptr_t ui = 0, request = 0, volume = 0;
     if (const wchar_t* missing = find_all(game, ui, request, volume)) {
         log::write(L"Sound: %ls isn't as VanaCore knows it in FFXiMain.dll: Action and Interface Sounds Volume do nothing", missing);
-        return;
+        return InstallState::failed;
     }
-    // The menus' calls go through the request too: hooked first, so the request is never seen half done
+    // Leave installed hooks in pass-through mode until every original function is available.
     const bool hooked = imports::detour(reinterpret_cast<SetVolume>(volume), kVolumePrologue, &volume_hook, g_set_volume) &&
                         imports::detour(reinterpret_cast<Request>(request), kRequestPrologue, reinterpret_cast<Request>(&request_hook),
                                         g_request) &&
@@ -223,10 +221,11 @@ void install()
     const auto base = reinterpret_cast<std::uintptr_t>(game);
     if (!hooked) {
         log::write(L"Sound: the game's sound calls couldn't be hooked: Action and Interface Sounds Volume do nothing");
-        return;
+        return InstallState::failed;
     }
     log::write(L"Sound: Action and Interface Sounds Volume hooked (menus' sounds +0x%X, request +0x%X, volume +0x%X)",
                static_cast<unsigned>(ui - base), static_cast<unsigned>(request - base), static_cast<unsigned>(volume - base));
+    return InstallState::ready;
 }
 
 } // namespace
@@ -243,6 +242,10 @@ void set(bool enabled, int world, int ui)
         }
         return;
     }
+    if (g_install == InstallState::pending)
+        g_install = install();
+    if (g_install != InstallState::ready)
+        return;
     if (!g_enabled.load()) {
         // The game may have reused handles while the mixer was bypassed.
         for (auto& token : g_effect_tokens)
@@ -267,8 +270,6 @@ void set(bool enabled, int world, int ui)
     g_world.store(world, std::memory_order_relaxed);
     g_ui.store(std::clamp(ui, 0, 100), std::memory_order_relaxed);
     g_enabled.store(true);
-    if (!g_tried)
-        install();
 }
 
 } // namespace vanacore::soundmix

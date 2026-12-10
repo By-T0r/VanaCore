@@ -1,7 +1,6 @@
 // From a Visual Studio developer prompt:
 // cl /EHsc /std:c++20 /DNOMINMAX scenery_test.cpp ../zoneweather.cpp
 #include <windows.h>
-#include <cassert>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +13,13 @@ std::wstring path(std::uint32_t) { return sample.wstring(); }
 }
 
 int main() {
+    int failures = 0;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) {
+            std::fprintf(stderr, "FAIL: %s\n", message);
+            ++failures;
+        }
+    };
     wchar_t dir[MAX_PATH], name[MAX_PATH];
     if (!GetTempPathW(MAX_PATH, dir) || !GetTempFileNameW(dir, L"vcs", 0, name)) return 1;
     sample = name;
@@ -37,37 +43,44 @@ int main() {
     using vanacore::zoneweather::scenery_sounds;
     const auto valid = sample.wstring() + L".valid";
     std::filesystem::rename(sample, valid);
-    assert(!scenery_sounds(1)); // Path known, file not available yet.
+    check(!scenery_sounds(1), "missing file published an inventory");
     std::filesystem::copy_file(valid, sample);
     const auto size = std::filesystem::file_size(sample);
     for (const auto length : {0u, 32u, 35u, 52u, 80u}) {
         std::filesystem::resize_file(sample, length);
-        assert(!scenery_sounds(1)); // Empty, missing closing section, partial header or partial payload.
+        check(!scenery_sounds(1), "truncated file published an inventory");
         std::filesystem::copy_file(valid, sample, std::filesystem::copy_options::overwrite_existing);
     }
     // A short sound section amid otherwise valid sections must also invalidate the inventory.
-    {
-        dat.open(sample, std::ios::binary | std::ios::trunc);
-        section("zone", 1); section("lift", 1); section("snd0", 61); section("end ", 0); section("end ", 0);
-        dat.close();
-    }
-    assert(!scenery_sounds(1));
+    dat.open(sample, std::ios::binary | std::ios::trunc);
+    section("zone", 1); section("weat", 1); section("rain", 1);
+    section("1200", 0x2F); section("rai1", 0x20); section("end ", 0); section("end ", 0);
+    section("lift", 1); section("snd0", 61); section("end ", 0); section("end ", 0);
+    dat.close();
+    std::uint32_t mask = 0;
+    check(!scenery_sounds(1), "short sound published an inventory");
+    check(vanacore::zoneweather::weathers(1, mask) && mask == (1u << 6), "short sound lost the rain sky");
+    check(vanacore::zoneweather::rains(1, mask) && mask == (1u << 6), "short sound lost the rain texture");
+    std::filesystem::resize_file(sample, std::filesystem::file_size(sample) - 1);
+    check(!vanacore::zoneweather::weathers(1, mask) && !mask, "truncated tree published partial sky");
+    check(!vanacore::zoneweather::rains(1, mask) && !mask, "truncated tree published partial rain");
     std::filesystem::copy_file(valid, sample, std::filesystem::copy_options::overwrite_existing);
     {
         std::ofstream tail(sample, std::ios::binary | std::ios::app);
         char zero[16]{};
         tail.write(zero, sizeof zero);
     }
-    assert(!scenery_sounds(1)); // Invalid length after a complete list.
+    check(!scenery_sounds(1), "invalid trailing section published an inventory");
     std::filesystem::resize_file(sample, size);
     auto ids = scenery_sounds(1);
-    assert(ids && *ids == std::vector<std::uint32_t>({8008, 8009, 8010, 8011, 8012, 8013, 8014, 8082}));
+    check(ids && *ids == std::vector<std::uint32_t>({8008, 8009, 8010, 8011, 8012, 8013, 8014, 8082}), "unexpected protected folder IDs after retry");
     dat.open(sample, std::ios::binary | std::ios::trunc);
     section("zone", 1); section("end ", 0);
     dat.close();
     auto empty = scenery_sounds(2);
-    assert(empty && empty->empty());
-    assert(scenery_sounds(1) == ids); // Only successful reads are cached.
+    check(empty && empty->empty(), "valid empty inventory was lost");
+    check(scenery_sounds(1) == ids, "successful inventory was not cached");
     std::filesystem::remove(sample);
     std::filesystem::remove(valid);
+    return failures ? 1 : 0;
 }

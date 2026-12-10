@@ -58,6 +58,7 @@ using SetVolume = int(__cdecl*)(int sound, int volume, int time);
 
 std::atomic<int> g_world{100};
 std::atomic<int> g_ui{100};
+std::atomic<bool> g_enabled{false};
 bool g_tried = false;
 UiPlay g_ui_play = nullptr;
 Request g_request = nullptr;
@@ -103,7 +104,7 @@ int __fastcall ui_hook(void* self, void*, int pan, int volume)
 {
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
     const int ui = g_ui.load(std::memory_order_relaxed);
-    if (ui < 100 && among(g_menu_returns, from))
+    if (ui < 100 && g_enabled.load(std::memory_order_relaxed) && among(g_menu_returns, from))
         volume = scaled(volume, ui);
     return g_ui_play(self, pan, volume);
 }
@@ -136,6 +137,8 @@ bool adjustable_effect(void* resource)
 
 int __fastcall request_hook(void* self, void*, void* params, int volume)
 {
+    if (!g_enabled.load(std::memory_order_relaxed))
+        return g_request(self, params, volume);
     const int share = g_world.load(std::memory_order_relaxed);
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
     const bool effect = (from == g_kept_return || from == g_event_return) && adjustable_effect(self);
@@ -151,7 +154,8 @@ int __fastcall request_hook(void* self, void*, void* params, int volume)
 int __cdecl volume_hook(int sound, int volume, int time)
 {
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-    if (from == g_volume_return && sound > 0 && g_effect_tokens[sound % std::size(g_effect_tokens)].load() == sound)
+    if (g_enabled.load(std::memory_order_relaxed) && from == g_volume_return && sound > 0
+        && g_effect_tokens[sound % std::size(g_effect_tokens)].load() == sound && g_scenery.load())
         volume = scaled(volume, g_world.load(std::memory_order_relaxed));
     return g_set_volume(sound, volume, time);
 }
@@ -227,19 +231,42 @@ void install()
 
 } // namespace
 
-void set(int world, int ui)
+void set(bool enabled, int world, int ui)
 {
     static int last_zone = 0;
+    static ULONGLONG retry_at = 0;
+    if (!enabled) {
+        if (g_enabled.exchange(false)) {
+            g_scenery.store(nullptr);
+            last_zone = 0;
+            retry_at = 0;
+        }
+        return;
+    }
+    if (!g_enabled.load()) {
+        // The game may have reused handles while the mixer was bypassed.
+        for (auto& token : g_effect_tokens)
+            token.store(0);
+    }
     game::PartyMember members[18];
     game::Alliance alliance;
     const int zone = game::party(members, alliance) && members[0].active ? members[0].zone : 0;
     if (zone != last_zone) {
-        g_scenery.store(zoneweather::scenery_sounds(zone));
+        g_scenery.store(nullptr);
         last_zone = zone;
+        retry_at = 0;
+    }
+    if (zone > 0 && !g_scenery.load()) {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= retry_at) {
+            g_scenery.store(zoneweather::scenery_sounds(zone));
+            retry_at = now + 1000;
+        }
     }
     world = std::clamp(world, 0, 100);
     g_world.store(world, std::memory_order_relaxed);
     g_ui.store(std::clamp(ui, 0, 100), std::memory_order_relaxed);
+    g_enabled.store(true);
     if (!g_tried)
         install();
 }

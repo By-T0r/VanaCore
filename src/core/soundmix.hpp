@@ -15,7 +15,7 @@
 namespace vanacore::soundmix {
 
 // `world` and `ui`: 0 to 100, 100 as the game plays them. Track eligible effects from their start, including at full volume.
-// Scene and interaction sounds keep their native gain.
-void set(int world, int ui);
+// Disabled startup skips hook installation and scenery reads. Previously installed hooks pass through while disabled.
+void set(bool enabled, int world, int ui);
 
 } // namespace vanacore::soundmix

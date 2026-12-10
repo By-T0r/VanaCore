@@ -20,7 +20,7 @@ bool weathers(int zone, std::uint32_t& mask);
 // draws no rain there. False (`mask` 0) when it can't be read or has none.
 bool rains(int zone, std::uint32_t& mask);
 
-// Sorted SeSep IDs from the zone's scenery, model and weather trees.
+// Sorted SeSep IDs from a complete scan. A null result is retryable; an empty inventory is valid.
 using ScenerySounds = std::shared_ptr<const std::vector<std::uint32_t>>;
 ScenerySounds scenery_sounds(int zone);
 
@@ -36,7 +36,7 @@ struct Section
     void* file = nullptr;
 };
 
-// Each section of the DAT at `path` but the folders' opening and closing ones, in order; false when it can't be opened
+// Each section of the DAT at `path` but the folders' opening and closing ones, in order; false if the file cannot be read to a complete section boundary with all folders closed
 bool walk_sections(const std::wstring& path, const std::function<void(const Section&)>& visit);
 
 // --- weatherlook.cpp ----------------------------------------------------------------------------------------------------

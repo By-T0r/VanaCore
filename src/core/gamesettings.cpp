@@ -649,7 +649,7 @@ int row_of(int item)
 
 void apply_sound()
 {
-    soundmix::set(g_on ? g_values[0] : kMost, g_on ? g_values[1] : kMost);
+    soundmix::set(g_on, g_values[0], g_values[1]);
 }
 
 void save(int r)

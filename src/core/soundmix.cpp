@@ -52,6 +52,13 @@ constexpr std::ptrdiff_t kWorldEventCall = 8;
 constexpr char kWorldVolume[] = "8B 96 E0 01 00 00 6A 00 50 52 E8 ?? ?? ?? ?? 83 C4 0C 32 C0 5E 83 C4 20 C3";
 constexpr std::ptrdiff_t kWorldVolumeCall = 10;
 
+// Matched-handle branch of a timed transition. EDI selects the handle, ECX points
+// to its slot, and EAX holds the native target after the absolute load.
+constexpr char kTimedRamp[] = "3B FB 7C 08 39 B9 C0 00 00 00 75 4B 3B F3 74 1D A1 ?? ?? ?? ?? "
+                              "8B 51 70 C1 E0 0C 2B C2 89 71 6C 05 00 08 00 00 99 F7 FE 89 41 74";
+constexpr std::ptrdiff_t kRampCalculation = 21;
+std::uintptr_t g_ramp_resume = 0;
+
 using UiPlay = int(__thiscall*)(void* self, int pan, int volume);
 using Request = int(__thiscall*)(void* self, void* params, int volume);
 using SetVolume = int(__cdecl*)(int sound, int volume, int time);
@@ -152,11 +159,43 @@ int __fastcall request_hook(void* self, void*, void* params, int volume)
     return token == -1 && from == g_kept_return ? 0 : token;
 }
 
+bool tracked_action(int sound)
+{
+    return sound > 0 && g_effect_tokens[sound % std::size(g_effect_tokens)].load() == sound && g_scenery.load();
+}
+
+int __stdcall action_ramp_target(int sound, int target)
+{
+    const int share = g_world.load(std::memory_order_relaxed);
+    if (share == 100 || !g_enabled.load(std::memory_order_relaxed) || !tracked_action(sound))
+        return target;
+    // Ramp targets use mixer units; the 0..127 request-volume clamp does not apply.
+    return static_cast<int>((static_cast<std::int64_t>(target) * share + 50) / 100);
+}
+
+__declspec(naked) void ramp_hook()
+{
+    __asm {
+        pushfd
+        push ecx
+        push edx
+        push eax
+        push edi
+        call action_ramp_target
+        pop edx
+        pop ecx
+        popfd
+        // Replay the two displaced instructions before the native interpolation.
+        mov edx, [ecx + 70h]
+        shl eax, 12
+        jmp dword ptr [g_ramp_resume]
+    }
+}
+
 int __cdecl volume_hook(int sound, int volume, int time)
 {
     const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-    if (g_enabled.load(std::memory_order_relaxed) && from == g_volume_return && sound > 0
-        && g_effect_tokens[sound % std::size(g_effect_tokens)].load() == sound && g_scenery.load())
+    if (g_enabled.load(std::memory_order_relaxed) && from == g_volume_return && tracked_action(sound))
         volume = scaled(volume, g_world.load(std::memory_order_relaxed));
     return g_set_volume(sound, volume, time);
 }
@@ -213,12 +252,21 @@ InstallState install()
         log::write(L"Sound: %ls isn't as VanaCore knows it in FFXiMain.dll: Action and Interface Sounds Volume do nothing", missing);
         return InstallState::failed;
     }
+    const auto selector = scan::find(game, kTimedRamp);
+    const auto base = reinterpret_cast<std::uintptr_t>(game);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    if (!selector || scan::find(selector + 1, base + nt->OptionalHeader.SizeOfImage - selector - 1, kTimedRamp)) {
+        log::write(L"Sound: unrecognized timed sound transition; Action and Interface Sounds Volume do nothing");
+        return InstallState::failed;
+    }
+    const auto ramp = selector + kRampCalculation;
+    g_ramp_resume = ramp + 6; // mov edx,[ecx+70h]; shl eax,0Ch
     // Leave installed hooks in pass-through mode until every original function is available.
     const bool hooked = imports::detour(reinterpret_cast<SetVolume>(volume), kVolumePrologue, &volume_hook, g_set_volume) &&
                         imports::detour(reinterpret_cast<Request>(request), kRequestPrologue, reinterpret_cast<Request>(&request_hook),
                                         g_request) &&
-                        imports::detour(reinterpret_cast<UiPlay>(ui), kUiPrologue, reinterpret_cast<UiPlay>(&ui_hook), g_ui_play);
-    const auto base = reinterpret_cast<std::uintptr_t>(game);
+                        imports::detour(reinterpret_cast<UiPlay>(ui), kUiPrologue, reinterpret_cast<UiPlay>(&ui_hook), g_ui_play) &&
+                        imports::jump(reinterpret_cast<void*>(ramp), reinterpret_cast<void*>(&ramp_hook));
     if (!hooked) {
         log::write(L"Sound: the game's sound calls couldn't be hooked: Action and Interface Sounds Volume do nothing");
         return InstallState::failed;

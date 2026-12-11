@@ -10,8 +10,8 @@
 //   - action: the two requests the game makes for the sounds of the world and of battle (the calls whose results are kept at
 //     +0x1E0 of the sound's owner, and the event's sound), and the volume set on the first of them.
 // Action requests also need a recognized SeSep resource outside the zone scenery inventory and protected interaction loops.
-// A volume is scaled as VanaSound scales it: (volume x share + 50) / 100, 0 to 127. Other sounds (music, and sound effects
-// played from elsewhere) are left alone. The mixer stays inactive unless all three signatures match and all three hooks install.
+// Timed transitions scale the native mixer target only for a tracked action handle; interpolation stays with the game.
+// Request volumes use the 0 to 127 scale. The mixer stays inactive until every sound hook is installed.
 namespace vanacore::soundmix {
 
 // Both shares range from 0 to 100. The action share uses the existing sound.world setting.
